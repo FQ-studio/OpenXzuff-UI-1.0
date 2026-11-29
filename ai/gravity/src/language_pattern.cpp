@@ -101,7 +101,7 @@ LanguageDetection LanguagePatternSystem::detect(std::string_view text) const {
     std::size_t second_score = 0;
     for (const auto& entry : lexicons) {
         std::size_t score = 0;
-        for (const auto word : entry.words) if (padded.find(word) != std::string::npos) ++score;
+        for (const auto word : entry.words) if (!word.empty() && padded.find(word) != std::string::npos) ++score;
         if (score > best_score) { second_score = best_score; best_score = score; best = entry.language; }
         else if (score > second_score) second_score = score;
     }
