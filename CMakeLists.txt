@@ -146,7 +146,7 @@ add_test(NAME gravity-rv64-user-trap-dispatch COMMAND rv64-trap-dispatch-test)
 
 
 # Gravity AI: custom knowledge store, BM25 RAG and native quantized inference.
-add_library(gravity-ai-native ai/gravity/src/knowledge.cpp ai/gravity/src/shared_knowledge_pack.cpp ai/gravity/src/gail.cpp)
+add_library(gravity-ai-native ai/gravity/src/knowledge.cpp ai/gravity/src/shared_knowledge_pack.cpp ai/gravity/src/gail.cpp ai/gravity/src/language_pattern.cpp)
 target_include_directories(gravity-ai-native PUBLIC ai/gravity/include)
 target_compile_options(gravity-ai-native PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_executable(gravity-ai-test ai/gravity/tests/gravity_ai_test.cpp)
@@ -161,3 +161,9 @@ add_test(NAME gravity-gail-arithmetic-sentence COMMAND gravity-gail-test)
 
 add_executable(gravity-elf-to-gnb ai/gravity/tools/elf_to_gnb.cpp)
 target_compile_options(gravity-elf-to-gnb PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+# Gravity multilingual language-pattern baseline and regression tests.
+add_executable(gravity-language-pattern-test ai/gravity/tests/language_pattern_test.cpp)
+target_link_libraries(gravity-language-pattern-test PRIVATE gravity-ai-native)
+target_compile_options(gravity-language-pattern-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG;-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME gravity-multilingual-language-patterns COMMAND gravity-language-pattern-test)
