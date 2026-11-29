@@ -83,11 +83,11 @@ The implementation was extended after the initial checkpoint. The branch also ga
 - VisionFive 2 readiness PR [#46236604717](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604717): **SUCCESS**, host CTest **19/19** and board contract checks; no physical-board boot is claimed.
 - Win32 Gravity Bridge PR [#46236604709](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604709): **SUCCESS**, host bridge tests and RV64 adapter cross-build.
 
-The PR-triggered Core run [#46236604740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604740) subsequently completed **SUCCESS**, matching the push-triggered Core run. Both completed on code head `ada8c7657891b1d41acb52eee64133c6cea9a509`. The documentation-only head `f34b2785ae4cf64e0230acef49a105218abe7fa5` has fresh GAIL, VisionFive 2 and Win32 PR checks completed successfully; its Core and RV64 PR checks were still running at this checkpoint update.
+The PR-triggered Core run [#46236604740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604740) subsequently completed **SUCCESS**, matching the push-triggered Core run. Both completed on code head `ada8c7657891b1d41acb52eee64133c6cea9a509`. The latest documentation-only head `01a84a403731e0469488babf329ecf24f74dc397` was checked separately: GAIL/GNB PR [#46237126768](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46237126768), VisionFive 2 [#46237126740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46237126740), Win32 [#46237126817](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46237126817) and RV64 [#46237126861](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46237126861) completed **SUCCESS**. The RV64 run again recorded **146/146**, release ELF build and QEMU assertions. Core PR [#46237126809](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46237126809) was still building Luau at this update. Core had already completed **SUCCESS** on code head `ada8c7657891b1d41acb52eee64133c6cea9a509` in both push and PR runs [#46236601254](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236601254) and [#46236604740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604740).
 
-The documentation-only commits after the validated code head are:
+Documentation-only commits after the validated code head are:
 - `12c53e8` — update GLPS README with language profile and punctuation behavior.
-- The current checkpoint update is documentation-only and does not change the tested C++/Rust sources.
+- `f34b278` and `01a84a4` — update the integration checkpoint and final workflow status. These do not change tested C++ or Rust sources.
 
 ### Remaining limitations / next work
 - GAIL's source envelope and declaration detection still use token-presence checks; implement a tokenizer/parser and AST.
