@@ -27,6 +27,13 @@ std::vector<std::uint32_t> decode_utf8(std::string_view input) {
             cp = (cp << 6U) | (d & 0x3FU);
         }
         if (!valid) { out.push_back(0xFFFDU); ++i; continue; }
+        const std::uint32_t minimum = n == 2 ? 0x80U : (n == 3 ? 0x800U : 0x10000U);
+        const bool surrogate = cp >= 0xD800U && cp <= 0xDFFFU;
+        if (cp < minimum || cp > 0x10FFFFU || surrogate) {
+            out.push_back(0xFFFDU);
+            i += n;
+            continue;
+        }
         out.push_back(cp);
         i += n;
     }
@@ -67,8 +74,10 @@ LanguageDetection LanguagePatternSystem::detect(std::string_view text) const {
     if (text.empty()) return {};
     const auto cps = decode_utf8(text);
     if (has_script(cps, 0x0E00U, 0x0E7FU)) return {Language::Thai, 0.99F, true};
-    if (has_script(cps, 0x4E00U, 0x9FFFU)) return {Language::Chinese, 0.95F, true};
+    // Japanese often mixes Han ideographs with Hiragana/Katakana. Check kana
+    // before the shared Han block or ordinary Japanese sentences look Chinese.
     if (has_script(cps, 0x3040U, 0x30FFU)) return {Language::Japanese, 0.99F, true};
+    if (has_script(cps, 0x4E00U, 0x9FFFU)) return {Language::Chinese, 0.95F, true};
     if (has_script(cps, 0xAC00U, 0xD7AFU)) return {Language::Korean, 0.99F, true};
     if (has_script(cps, 0x0600U, 0x06FFU)) return {Language::Arabic, 0.99F, true};
     if (has_script(cps, 0x0900U, 0x097FU)) return {Language::Hindi, 0.99F, true};
