@@ -47,6 +47,14 @@ std::string ascii_lower(std::string_view input) {
     return result;
 }
 
+std::string normalize_words(std::string_view input) {
+    auto result = ascii_lower(input);
+    for (char& c : result) {
+        if (std::ispunct(static_cast<unsigned char>(c))) c = ' ';
+    }
+    return result;
+}
+
 bool contains_any(std::string_view text, std::initializer_list<std::string_view> words) {
     for (const auto word : words) if (text.find(word) != std::string_view::npos) return true;
     return false;
@@ -83,7 +91,7 @@ LanguageDetection LanguagePatternSystem::detect(std::string_view text) const {
     if (has_script(cps, 0x0900U, 0x097FU)) return {Language::Hindi, 0.99F, true};
     if (has_script(cps, 0x0400U, 0x04FFU)) return {Language::Russian, 0.99F, true};
 
-    const auto lower = ascii_lower(text);
+    const auto lower = normalize_words(text);
     struct Lexicon { Language language; std::array<std::string_view, 7> words; };
     static constexpr std::array<Lexicon, 8> lexicons{{
         {Language::Malay, {" saya ", " tidak ", " yang ", " untuk ", " dengan ", " apa ", " hai "}},
