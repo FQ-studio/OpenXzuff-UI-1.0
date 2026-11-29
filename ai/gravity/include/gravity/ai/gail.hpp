@@ -1,4 +1,5 @@
 #pragma once
+#include "gravity/ai/language_pattern.hpp"
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -11,14 +12,17 @@ public:
 };
 class SentenceEngine {
 public:
- std::string compose(std::string_view question, std::int64_t answer) const;
+ std::string compose(std::string_view question, std::int64_t answer,
+                     Language language = Language::Unknown) const;
 };
 struct GailResult { bool ok{}; std::int64_t answer{}; std::string sentence; std::string error; };
 class GailRuntime {
 public:
- // Loads supported GAIL arithmetic declarations and runs their mechanisms.
+ // Loads the currently supported GAIL arithmetic declaration subset.
  bool load(std::string_view source, std::string* error = nullptr);
- GailResult ask(std::string_view question) const;
+ // The chat/language layer may pass its detected response language. Unknown
+ // falls back to GLPS detection and then Malay for arithmetic-only expressions.
+ GailResult ask(std::string_view question, Language response_language = Language::Unknown) const;
  bool ready() const noexcept { return loaded_; }
 private:
  bool loaded_{false};
