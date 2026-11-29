@@ -115,13 +115,13 @@ PatternObservation LanguagePatternSystem::observe(std::string_view text) const {
     const auto detection = detect(text);
     const auto lower = ascii_lower(text);
     SentencePattern pattern = SentencePattern::Statement;
-    if (text.find('?') != std::string_view::npos ||
+    if (contains_any(" " + lower + " ", {" hello ", " hi ", " hai ", " halo ",
+        " bonjour ", " hola ", " xin chào "})) {
+        pattern = SentencePattern::Greeting;
+    } else if (text.find('?') != std::string_view::npos ||
         contains_any(" " + lower + " ", {" what ", " how ", " why ", " when ", " where ",
             " siapa ", " apa ", " bila ", " kenapa ", " bagaimana ", " pourquoi "})) {
         pattern = SentencePattern::Question;
-    } else if (contains_any(" " + lower + " ", {" hello ", " hi ", " hai ", " halo ",
-        " bonjour ", " hola ", " xin chào "})) {
-        pattern = SentencePattern::Greeting;
     } else if (text.find('!') != std::string_view::npos) {
         pattern = SentencePattern::Exclamation;
     }
@@ -181,6 +181,10 @@ std::string_view LanguagePatternSystem::language_code(Language language) noexcep
         default: return "und";
     }
 }
+LanguageProfile LanguagePatternSystem::profile(Language language) const noexcept {
+    return {language, language_code(language), language_name(language), language == Language::Arabic};
+}
+
 std::string_view LanguagePatternSystem::pattern_name(SentencePattern pattern) noexcept {
     switch (pattern) {
         case SentencePattern::Greeting: return "greeting";
