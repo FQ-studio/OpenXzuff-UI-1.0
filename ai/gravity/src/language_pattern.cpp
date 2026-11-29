@@ -86,8 +86,8 @@ LanguageDetection LanguagePatternSystem::detect(std::string_view text) const {
     const auto lower = ascii_lower(text);
     struct Lexicon { Language language; std::array<std::string_view, 6> words; };
     static constexpr std::array<Lexicon, 8> lexicons{{
-        {Language::Malay, {" saya ", " tidak ", " yang ", " untuk ", " dengan ", " apa "}},
-        {Language::Indonesian, {" aku ", " nggak ", " banget ", " karena ", " kamu ", " bagaimana "}},
+        {Language::Malay, {" saya ", " tidak ", " yang ", " untuk ", " dengan ", " hai "}},
+        {Language::Indonesian, {" aku ", " nggak ", " banget ", " karena ", " kamu ", " halo "}},
         {Language::English, {" the ", " and ", " is ", " are ", " what ", " please "}},
         {Language::Spanish, {" que ", " hola ", " gracias ", " como ", " para ", " estoy "}},
         {Language::French, {" bonjour ", " merci ", " avec ", " suis ", " vous ", " pourquoi "}},
