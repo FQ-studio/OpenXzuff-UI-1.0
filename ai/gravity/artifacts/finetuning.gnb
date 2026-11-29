@@ -1,0 +1,29 @@
+GNB-ARTIFACT-MANIFEST 0
+name = finetuning
+kind = training-data-and-finetuning-plan
+status = specification-placeholder
+architecture = rv64
+model = gravity-neural-chat
+language_system = GLPS
+encoding = utf-8
+
+[dataset]
+source = reviewed-multilingual-dialogue-corpus
+format = pending
+validation = required
+deduplication = required
+privacy_filter = required
+
+[finetuning]
+method = pending
+base_checkpoint = pending
+optimizer = pending
+learning_rate = pending
+epochs = pending
+batch_size = pending
+sequence_length = pending
+quantization = int8-export-only
+
+[outputs]
+checkpoint = pending
+metrics = pending
