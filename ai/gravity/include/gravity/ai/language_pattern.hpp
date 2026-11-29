@@ -29,10 +29,18 @@ struct PatternObservation {
     std::size_t token_count{};
 };
 
+struct LanguageProfile {
+    Language language{Language::Unknown};
+    std::string_view code{"und"};
+    std::string_view name{"Unknown"};
+    bool right_to_left{};
+};
+
 class LanguagePatternSystem {
 public:
     LanguageDetection detect(std::string_view text) const;
     PatternObservation observe(std::string_view text) const;
+    LanguageProfile profile(Language language) const noexcept;
     std::size_t count(Language language, SentencePattern pattern) const noexcept;
     static std::string_view language_name(Language language) noexcept;
     static std::string_view language_code(Language language) noexcept;
