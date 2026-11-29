@@ -83,7 +83,7 @@ The implementation was extended after the initial checkpoint. The branch also ga
 - VisionFive 2 readiness PR [#46236604717](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604717): **SUCCESS**, host CTest **19/19** and board contract checks; no physical-board boot is claimed.
 - Win32 Gravity Bridge PR [#46236604709](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604709): **SUCCESS**, host bridge tests and RV64 adapter cross-build.
 
-The PR-triggered Core run [#46236604740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604740) was still in progress at the last check; the push-triggered Core run above completed successfully. No PASS is claimed for a workflow still running.
+The PR-triggered Core run [#46236604740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604740) subsequently completed **SUCCESS**, matching the push-triggered Core run. Both completed on code head `ada8c7657891b1d41acb52eee64133c6cea9a509`. The documentation-only head `f34b2785ae4cf64e0230acef49a105218abe7fa5` has fresh GAIL, VisionFive 2 and Win32 PR checks completed successfully; its Core and RV64 PR checks were still running at this checkpoint update.
 
 The documentation-only commits after the validated code head are:
 - `12c53e8` — update GLPS README with language profile and punctuation behavior.
