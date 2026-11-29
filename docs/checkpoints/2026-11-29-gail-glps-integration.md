@@ -62,3 +62,37 @@ After pushing head `59993e3`, GitHub created these Actions runs. At checkpoint t
 3. Replace substring-based GAIL source checks with a tokenizer/parser and explicit AST for the supported grammar.
 4. Harden GNB converter verification with malformed ELF/GNB fixtures, segment overlap/range checks and entry-point validation.
 5. Keep GNB loader, general executable loader, independent per-process Sv39 roots, persistent storage and physical-board boot as separate acceptance gates.
+
+
+## 2026-11-29 verification and regression-fix update
+
+The implementation was extended after the initial checkpoint. The branch also gained language-profile metadata (code/name/RTL) and greeting-pattern precedence. Regression fixes made during this validation:
+
+- The Japanese sentence test initially expected an ASCII full stop while the Japanese template intentionally emitted `。`; the test expectation was corrected.
+- Expanding the fixed-size lexical arrays left empty default slots. Empty lexicon entries are now ignored so arbitrary text does not spuriously match every language.
+- Punctuation such as the comma in `Hai, apa khabar?` prevented the word-boundary match. ASCII punctuation is normalized before both detection and sentence-pattern classification.
+- The normalized form is used by both `detect()` and `observe()`, not just detection.
+- Malay `apa` and Indonesian `bagaimana` question cues were preserved alongside `hai` and `halo` greeting cues.
+
+### Verified on code head `ada8c7657891b1d41acb52eee64133c6cea9a509`
+
+- Gravity AI GAIL/GNB push [#46236601264](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236601264): **SUCCESS**. GAIL arithmetic/multilingual sentence and GLPS tests **2/2 passed**; real Clang/LLD RV64 ELF conversion produced a **520-byte GNB v1** image and checksum verification succeeded.
+- RV64 S-Mode Kernel push [#46236601181](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236601181): **SUCCESS**. Host tests **146/146**; RV64 release build and OpenSBI/QEMU smoke passed. QEMU assertions include distinct kernel/user roots (one built-in U-mode probe, not general per-process roots), UART PLIC RX burst `5a,6b,7c,8d`, process VFS handle cleanup `remaining=0`, timer preemption and U-mode exit. Kernel build emitted **23 non-fatal warnings**.
+- RV64 S-Mode Kernel PR [#46236604722](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604722): **SUCCESS**, same host/RV64/QEMU checks.
+- OpenXzuff UI Runtime/Core push [#46236601254](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236601254): **SUCCESS**. OS contract suite **19/19**; Xzuff Go fixture, Gravity RV64 NDK example, Android ARM64 xgo cross-build/package, Gravity SDK/NDK packaging, Luau runtime build/source/package smoke, JavaScript **2/2**, Lua **2/2**, OpenXzuff3D **1/1**, render smoke and image verification all completed. Artifact: [Core smoke artifacts](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236601254/artifacts/15299723039).
+- VisionFive 2 readiness PR [#46236604717](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604717): **SUCCESS**, host CTest **19/19** and board contract checks; no physical-board boot is claimed.
+- Win32 Gravity Bridge PR [#46236604709](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604709): **SUCCESS**, host bridge tests and RV64 adapter cross-build.
+
+The PR-triggered Core run [#46236604740](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46236604740) was still in progress at the last check; the push-triggered Core run above completed successfully. No PASS is claimed for a workflow still running.
+
+The documentation-only commits after the validated code head are:
+- `12c53e8` — update GLPS README with language profile and punctuation behavior.
+- The current checkpoint update is documentation-only and does not change the tested C++/Rust sources.
+
+### Remaining limitations / next work
+- GAIL's source envelope and declaration detection still use token-presence checks; implement a tokenizer/parser and AST.
+- SentenceEngine templates only format arithmetic answers; no neural dialogue or arbitrary translation.
+- GLPS is heuristic and currently covers 15 language identifiers; no trained multilingual model, tokenizer suite or confidence calibration.
+- GNB loader and end-to-end GAIL-to-C++ source generation are not implemented.
+- QEMU tests are bounded; no physical VisionFive 2 boot.
+- Kernel/user roots are distinct for the current smoke setup, but independent address spaces for arbitrary concurrent processes, persistent storage and complete process lifecycle remain unfinished.
