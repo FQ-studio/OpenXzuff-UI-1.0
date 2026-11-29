@@ -42,7 +42,7 @@ code_end;)GAIL";
  const auto english=runtime.ask("1 + 1",Language::English);
  assert(english.ok&&english.sentence=="The result of 1 + 1 is 2.");
  const auto japanese=runtime.ask("1 + 1",Language::Japanese);
- assert(japanese.ok&&japanese.sentence=="1 + 1 の計算結果は 2 です.");
+ assert(japanese.ok&&japanese.sentence=="1 + 1 の計算結果は 2 です。");
 
  const std::array<Language,15> languages{{
   Language::Malay,Language::Indonesian,Language::English,Language::Spanish,
