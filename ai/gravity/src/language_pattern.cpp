@@ -121,7 +121,7 @@ LanguageDetection LanguagePatternSystem::detect(std::string_view text) const {
 
 PatternObservation LanguagePatternSystem::observe(std::string_view text) const {
     const auto detection = detect(text);
-    const auto lower = ascii_lower(text);
+    const auto lower = normalize_words(text);
     SentencePattern pattern = SentencePattern::Statement;
     if (contains_any(" " + lower + " ", {" hello ", " hi ", " hai ", " halo ",
         " bonjour ", " hola ", " xin chào "})) {
