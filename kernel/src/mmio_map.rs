@@ -384,4 +384,103 @@ mod sparse_table_tests {
             Err(SparseTablePlanError::InvalidInventory)
         );
     }
+
+    #[test]
+    fn accepts_last_page_of_lower_sv39_window_and_rejects_past_end() {
+        let mapping = plan(SV39_LOW_WINDOW_END - PAGE_SIZE, PAGE_SIZE).unwrap();
+        assert_eq!(mapping.root_index, 255);
+        assert_eq!(mapping.first_level1_index, 131_071);
+        assert_eq!(mapping.last_level1_index, 131_071);
+        assert_eq!(mapping.page_count, 1);
+        assert_eq!(mapping.table_count, 1);
+
+        let reservations = reserve_sparse_tables(&mapping, &EMPTY_ROOTS, &EMPTY_KEYS).unwrap();
+        assert_eq!(reservations.root_count, 1);
+        assert_eq!(reservations.roots[0].root_index, 255);
+        assert_eq!(reservations.level0_count, 1);
+        assert_eq!(
+            (reservations.level0[0].root_index, reservations.level0[0].level1_index),
+            (255, 511)
+        );
+
+        assert_eq!(
+            plan(SV39_LOW_WINDOW_END, PAGE_SIZE),
+            Err(MmioMapPlanError::OutsideLowWindow)
+        );
+        assert_eq!(
+            plan(SV39_LOW_WINDOW_END - PAGE_SIZE, PAGE_SIZE + 1),
+            Err(MmioMapPlanError::OutsideLowWindow)
+        );
+    }
+
+    #[test]
+    fn forged_sparse_plans_are_rejected_before_reservation() {
+        let valid = plan(0x1000_0000, 0x100).unwrap();
+        let mut forged = [valid; 6];
+        forged[0].root_index += 1;
+        forged[1].first_level1_index += 1;
+        forged[2].last_level1_index += 1;
+        forged[3].page_count += 1;
+        forged[4].table_count += 1;
+        forged[5].page_end += PAGE_SIZE;
+
+        for candidate in forged {
+            assert_eq!(
+                reserve_sparse_tables(&candidate, &EMPTY_ROOTS, &EMPTY_KEYS),
+                Err(SparseTablePlanError::InvalidPlan)
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_sparse_inventory_entries_are_rejected() {
+        let mapping = plan(0x1000_0000, 0x100).unwrap();
+
+        let mut roots_out_of_range = EMPTY_ROOTS;
+        roots_out_of_range[0] = 256;
+        assert_eq!(
+            reserve_sparse_tables(&mapping, &roots_out_of_range, &EMPTY_KEYS),
+            Err(SparseTablePlanError::InvalidInventory)
+        );
+
+        let mut duplicate_keys = EMPTY_KEYS;
+        duplicate_keys[0] = (0, 128);
+        duplicate_keys[1] = (0, 128);
+        let mut root_zero = EMPTY_ROOTS;
+        root_zero[0] = 0;
+        assert_eq!(
+            reserve_sparse_tables(&mapping, &root_zero, &duplicate_keys),
+            Err(SparseTablePlanError::InvalidInventory)
+        );
+
+        let mut invalid_level1 = EMPTY_KEYS;
+        invalid_level1[0] = (0, 512);
+        assert_eq!(
+            reserve_sparse_tables(&mapping, &root_zero, &invalid_level1),
+            Err(SparseTablePlanError::InvalidInventory)
+        );
+
+        let mut partial_empty_key = EMPTY_KEYS;
+        partial_empty_key[0] = (usize::MAX, 0);
+        assert_eq!(
+            reserve_sparse_tables(&mapping, &EMPTY_ROOTS, &partial_empty_key),
+            Err(SparseTablePlanError::InvalidInventory)
+        );
+    }
+
+    #[test]
+    fn full_level0_pool_can_be_reused_without_extra_reservations() {
+        let mut roots = EMPTY_ROOTS;
+        roots[0] = 0;
+        let mut keys = EMPTY_KEYS;
+        for (slot, level1_index) in (128..136).enumerate() {
+            keys[slot] = (0, level1_index);
+        }
+
+        let mapping = plan(0x1000_0000, 0x0100_0000).unwrap();
+        let reservations = reserve_sparse_tables(&mapping, &roots, &keys).unwrap();
+        assert_eq!(reservations.root_count, 0);
+        assert_eq!(reservations.level0_count, 0);
+    }
+
 }
