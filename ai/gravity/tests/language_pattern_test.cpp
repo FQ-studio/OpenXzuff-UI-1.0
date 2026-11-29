@@ -36,8 +36,17 @@ int main() {
     assert(question.language == Language::Malay);
     assert(question.token_count == 3U);
     const auto greeting = patterns.observe("Hai, apa khabar?");
-    assert(greeting.pattern == SentencePattern::Question);
-    assert(patterns.count(Language::Malay, SentencePattern::Question) == 2U);
+    assert(greeting.pattern == SentencePattern::Greeting);
+    assert(greeting.language == Language::Malay);
+    assert(patterns.count(Language::Malay, SentencePattern::Question) == 1U);
+    assert(patterns.count(Language::Malay, SentencePattern::Greeting) == 1U);
+
+    const auto malay_profile = patterns.profile(Language::Malay);
+    assert(malay_profile.code == "ms");
+    assert(malay_profile.name == "Malay");
+    assert(!malay_profile.right_to_left);
+    const auto arabic_profile = patterns.profile(Language::Arabic);
+    assert(arabic_profile.right_to_left);
 
     std::cout << "Gravity multilingual language-pattern tests passed\n";
 }
