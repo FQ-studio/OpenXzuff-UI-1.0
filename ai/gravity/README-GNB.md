@@ -36,3 +36,27 @@ Each 48-byte segment record contains five u64 fields (virtual address, memory si
 - GNB is not ELF and cannot be run by a generic ELF loader. OpenXzuff needs a GNB loader to validate/map it.
 - The checksum detects accidental corruption; FNV-1a is not a cryptographic signature.
 - GNB contains native RV64 machine code, not bytecode and not a new instruction set.
+
+
+## Converter and verifier validation contract
+
+The current converter accepts only ELF64 little-endian RISC-V ET_EXEC images with
+ELF header version 1 and 1–64 non-empty PT_LOAD memory ranges. It rejects
+PT_DYNAMIC/PT_INTERP, unsupported segment flag bits, write-only and W+X
+segments, invalid power-of-two alignment, file-range overflow, virtual-address
+overflow, overlapping virtual ranges, and an entry point that is not
+2-byte-aligned or is outside executable file-backed bytes.
+
+GNB v1 canonical output sorts segments by virtual address, preserves each
+segment's alignment congruence by inserting zero-filled payload padding, and
+keeps payload ranges non-overlapping. The verifier checks header and segment
+reserved fields, architecture/flags, table geometry, checksum, segment memory
+and payload bounds, alignment, W^X, virtual/payload overlap, zero padding, and
+that the entry point lies in executable file-backed bytes. The FNV-1a checksum
+is an integrity check only, not authentication or a signature.
+
+CI runs both a valid RV64 ELF-to-GNB smoke and negative fixtures that mutate
+ELF headers/program headers and GNB headers/segment records. These tests prove
+converter/verifier rejection behavior; they do not prove that Gravity Kernel
+can yet load or execute GNB. A kernel GNB loader, per-process mapping, BSS
+zeroing, relocation policy, and transfer-to-entry path remain separate work.
