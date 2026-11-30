@@ -60,3 +60,10 @@ ELF headers/program headers and GNB headers/segment records. These tests prove
 converter/verifier rejection behavior; they do not prove that Gravity Kernel
 can yet load or execute GNB. A kernel GNB loader, per-process mapping, BSS
 zeroing, relocation policy, and transfer-to-entry path remain separate work.
+
+
+## Latest implementation checkpoint
+
+See [2026-11-30 GNB v1 validation hardening](checkpoints/2026-11-30-gnb-validation-hardening.md)
+for the exact commits, Actions run IDs, negative-test coverage and remaining
+kernel-loader limitations.
