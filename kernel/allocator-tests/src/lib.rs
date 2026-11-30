@@ -119,6 +119,19 @@ mod tests {
         assert_eq!(p.init(&map).unwrap(), 6);
         assert_eq!(p.managed_pages(), 6);
     }
+
+    #[test]
+    fn invalid_late_ram_range_does_not_leave_partial_allocator_state() {
+        let mut map = MemoryMap::new();
+        map.add(0x1000, 0x5000).unwrap();
+        map.add(usize::MAX - 0x100, usize::MAX).unwrap();
+
+        let mut pages = PageAllocator::new();
+        assert_eq!(pages.init(&map), Err(AllocError::InvalidAddress));
+        assert_eq!(pages.managed_pages(), 0);
+        assert_eq!(pages.available_pages(), 0);
+        assert_eq!(pages.alloc(), None);
+    }
 }
 
 #[cfg(test)]
