@@ -175,8 +175,7 @@ Bytes convert_elf(const Bytes& elf) {
             throw std::runtime_error("invalid PT_LOAD file bounds");
         if (memory_size == 0)
             continue;
-        std::uint64_t memory_end = 0;
-        if (!checked_add(virtual_address, memory_size, memory_end))
+        if (memory_size > std::numeric_limits<std::uint64_t>::max() - virtual_address)
             throw std::runtime_error("PT_LOAD virtual range overflows");
         if (!valid_segment_flags(flags))
             throw std::runtime_error("PT_LOAD has unsupported or W^X flags");
@@ -333,9 +332,7 @@ bool verify_gnb(const Bytes& image) {
             (((alignment & (alignment - 1)) != 0) ||
              (payload_offset % alignment) != (virtual_address % alignment)))
             return false;
-        if (!first_segment &&
-            (virtual_address < previous_memory_end ||
-             virtual_address < read64(image, offset - GNB_SEGMENT_SIZE)))
+        if (!first_segment && virtual_address < previous_memory_end)
             return false;
 
         for (std::uint64_t padding = previous_payload_end;
