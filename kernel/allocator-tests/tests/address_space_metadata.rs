@@ -51,7 +51,7 @@ fn process_roots_are_not_rewritten_when_a_task_blocks_and_wakes() {
 
     assert_eq!(manager.runtime_schedule_next(), Some(first));
     assert_eq!(manager.runtime_schedule_next(), Some(second));
-    assert_eq!(manager.block_current(), Ok(Some(first)));
+    assert_eq!(manager.block_current(), Ok(Some(first_process)));
     assert_eq!(manager.get(second_process).unwrap().state, ProcessState::Blocked);
     manager.wake(second_process).unwrap();
 
