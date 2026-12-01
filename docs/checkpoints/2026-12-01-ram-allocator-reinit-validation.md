@@ -76,16 +76,39 @@ and VisionFive 2 [#46534398205](https://github.com/FQ-studio/OpenXzuff-UI-1.0/ac
 
 ## Validation status of the new test head (5693456)
 
-The test-only commit was pushed successfully. New push workflows were created:
+The following workflow results now refer to exact code head
+`5693456a0a5009c187e67156630ba88ce4f42a9b`:
 
-- RV64 S-Mode Kernel [#46593205309](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593205309)
-- OpenXzuff UI Runtime/Core [#46593205259](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593205259)
-- VisionFive 2 Readiness [#46593205264](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593205264)
+- RV64 S-Mode Kernel push [#46593205309](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593205309):
+  **SUCCESS**. Host library suite **151/151 passed** and the new integration
+  test `failed_reinitialization_is_empty_and_recoverable` **1/1 passed**.
+  RV64 kernel ELF64 build and OpenSBI + QEMU smoke completed successfully.
+  QEMU serial assertions include FDT UART/PLIC discovery and mappings, UART
+  loopback, PLIC dispatch, UART RX burst, process-owned VFS capability checks,
+  process exit cleanup, Sv39/W^X, timer preemption and IPC.
+- RV64 S-Mode Kernel PR [#46593210797](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593210797):
+  **SUCCESS** with the same **151 + 1** test split and RV64/QEMU checks.
+- Gravity AI GAIL/GNB PR [#46593210714](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593210714):
+  **SUCCESS**; CTest **2/2**, 8,216-byte GNB v1 conversion, checksum/segment
+  verification and malformed ELF/GNB negative tests passed.
+- Win32 Gravity Bridge PR [#46593210890](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593210890):
+  **SUCCESS**; host bridge CTests **2/2** and RV64 adapter cross-compile passed.
+- VisionFive 2 push [#46593205264](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593205264)
+  and PR [#46593211154](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593211154):
+  **SUCCESS**; host CTest **19/19** and board-contract checks passed. This is
+  not physical-board boot.
+- OpenXzuff UI Core push [#46593205259](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593205259)
+  and PR [#46593210820](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46593210820):
+  still **in progress** at the last poll. The previous exact code head
+  `10bd372` had Core CTest **19/19**, Gravity NDK object/disassembly check,
+  Android ARM64 xgo toolchain build/package, Luau runtime/.lap smoke,
+  JavaScript **2/2**, Lua **2/2**, OpenXzuff3D **1/1**, and render verification
+  all passing. Those prior results are not substituted for the new head.
 
-At checkpoint creation these jobs were still in progress. Therefore the
-151-test result and Core/board successes above apply to code head `10bd372`,
-not yet to the new test-only head `5693456`. Update this section only after
-reading the completed runs and their job logs.
+The branch head is now `756a117cc7b71880e7dd57d85c16a6211ba435ee`;
+the only change after tested code head `5693456` is this checkpoint
+documentation commit. No kernel, GNB, GAIL or Core source changed after the
+tests above.
 
 ## Warnings and scope limits
 
