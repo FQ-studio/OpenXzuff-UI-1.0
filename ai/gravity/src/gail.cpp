@@ -156,16 +156,72 @@ std::string SentenceEngine::compose(std::string_view question,std::int64_t answe
 bool GailRuntime::load(std::string_view source,std::string* error){
  loaded_=false;
  add_=subtract_=multiply_=divide_=false;
- const bool envelope=has(source,"@start")&&has(source,"@ai")&&has(source,"mode native;")&&
-  has(source,"precision int8;")&&has(source,"code_end;");
- const bool sentence=has(source,"answer + sentence")&&has(source,"sentence by_ai();");
- if(!envelope){if(error)*error="GAIL requires @start, @ai, native mode, int8 precision and code_end;";return false;}
- if(!sentence){if(error)*error="GAIL requires answer + sentence { sentence by_ai(); }";return false;}
- add_=has(source,"quest : have +")&&has(source,"mechanism : plus number with number");
- subtract_=has(source,"quest : have -")&&has(source,"mechanism : subtract number from number");
- multiply_=has(source,"quest : have *")&&has(source,"mechanism : multiply number with number");
- divide_=has(source,"quest : have ÷")&&has(source,"mechanism : divide number by number");
- if(!(add_||subtract_||multiply_||divide_)){if(error)*error="GAIL declares no supported arithmetic mechanisms";return false;}
+
+ // Strip line comments before parsing so declarations hidden in comments
+ // cannot accidentally enable an operation.
+ std::string clean;
+ clean.reserve(source.size());
+ for(std::size_t i=0;i<source.size();){
+  if(i+1<source.size()&&source[i]=='/'&&source[i+1]=='/'){
+   while(i<source.size()&&source[i]!='\\n')++i;
+   continue;
+  }
+  clean.push_back(source[i++]);
+ }
+ const auto section=[&](std::string_view name)->std::string{
+  const auto marker=clean.find(name);
+  if(marker==std::string::npos)return {};
+  const auto open=clean.find('{',marker+name.size());
+  if(open==std::string::npos)return {};
+  std::size_t depth=1;
+  for(std::size_t i=open+1;i<clean.size();++i){
+   if(clean[i]=='{')++depth;
+   else if(clean[i]=='}'&&--depth==0)return clean.substr(open+1,i-open-1);
+  }
+  return {};
+ };
+ const auto start=section("@start");
+ const auto ai=section("@ai");
+ if(start.empty()||ai.empty()){
+  if(error)*error="GAIL requires balanced @start { ... } and @ai { ... } blocks";
+  return false;
+ }
+ if(!has(start,"mode native;")||!has(start,"precision int8;")){
+  if(error)*error="@start must declare mode native; and precision int8;";
+  return false;
+ }
+ if(!has(clean,"code_end;")&&!has(clean,"end_code();")){
+  if(error)*error="GAIL program requires code_end; or end_code();";
+  return false;
+ }
+
+ // A mechanism is enabled only by a quest declaration followed by its
+ // matching mechanism declaration inside the same @ai block.
+ const auto declared=[&](std::string_view quest,std::string_view mechanism){
+  const auto q=ai.find(quest);
+  if(q==std::string::npos)return false;
+  const auto m=ai.find("mechanism :",q+quest.size());
+  if(m==std::string::npos)return false;
+  const auto next=ai.find("quest :",q+quest.size());
+  if(next!=std::string::npos&&m>next)return false;
+  const auto line_end=ai.find('\\n',m);
+  const auto declaration=ai.substr(m,line_end==std::string::npos?std::string::npos:line_end-m);
+  return declaration.find(mechanism)!=std::string::npos;
+ };
+ add_=declared("quest : have +","plus number with number");
+ subtract_=declared("quest : have -","subtract number from number");
+ multiply_=declared("quest : have *","multiply number with number");
+ divide_=declared("quest : have ÷","divide number by number");
+ if(!(add_||subtract_||multiply_||divide_)){
+  if(error)*error="no supported arithmetic quest/mechanism pairs found in @ai";
+  return false;
+ }
+ const auto sentence=ai.find("answer + sentence");
+ if(sentence==std::string::npos||
+    ai.find("sentence by_ai();",sentence)==std::string::npos){
+  if(error)*error="@ai requires answer + sentence { sentence by_ai(); }";
+  return false;
+ }
  loaded_=true;
  if(error)error->clear();
  return true;
