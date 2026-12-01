@@ -7,6 +7,9 @@
 use crate::process::{ProcessError, ProcessId, ProcessInfo, ProcessState, ProcessTable};
 use crate::scheduler::{Scheduler, SchedulerError, TaskId, MAX_TASKS};
 
+// Sv39 SATP stores a 44-bit PPN, so a root physical address must fit in 56 bits.
+const SATP_ROOT_ADDRESS_LIMIT: u64 = 1u64 << 56;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskManagerError {
     Process(ProcessError),
@@ -157,7 +160,10 @@ impl TaskManager {
         &mut self,
         address_space_root: usize,
     ) -> Result<TaskId, TaskManagerError> {
-        if address_space_root == 0 || address_space_root & 0xfff != 0 {
+        if address_space_root == 0
+            || address_space_root & 0xfff != 0
+            || address_space_root as u64 >= SATP_ROOT_ADDRESS_LIMIT
+        {
             return Err(TaskManagerError::InvalidAddressSpaceRoot);
         }
         let process = self.spawn(None, 0, address_space_root)?;

@@ -58,3 +58,23 @@ fn process_roots_are_not_rewritten_when_a_task_blocks_and_wakes() {
     assert_eq!(manager.get(first_process).unwrap().address_space_root, 0x8020_0000);
     assert_eq!(manager.get(second_process).unwrap().address_space_root, 0x8040_0000);
 }
+
+#[test]
+fn runtime_tasks_reject_roots_outside_the_sv39_satp_ppn_width() {
+    let mut manager = TaskManager::new();
+    let first_unrepresentable = 1usize << 56;
+    assert_eq!(
+        manager.create_runtime_task_in_address_space(first_unrepresentable),
+        Err(TaskManagerError::InvalidAddressSpaceRoot)
+    );
+
+    // The highest page-aligned address encodable by SATP's 44-bit PPN is
+    // accepted by the metadata API; physical ownership is still the caller's.
+    let highest_encodable = ((1u64 << 56) - 4096) as usize;
+    let task = manager.create_runtime_task_in_address_space(highest_encodable).unwrap();
+    let process = manager.process_for_task(task).unwrap();
+    assert_eq!(
+        manager.get(process).unwrap().address_space_root,
+        highest_encodable
+    );
+}
