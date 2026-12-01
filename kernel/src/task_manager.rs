@@ -1,8 +1,9 @@
 //! Coordinated process/task lifecycle layer.
 //!
 //! This module keeps the process table and scheduler state transitions in sync.
-//! It is a kernel policy layer; it does not yet allocate independent page-table
-//! roots or construct executable trap frames for dynamically spawned processes.
+//! It records externally provisioned page-table roots per process, but does not
+//! yet allocate independent roots or construct executable trap frames for
+//! dynamically spawned processes.
 use crate::process::{ProcessError, ProcessId, ProcessInfo, ProcessState, ProcessTable};
 use crate::scheduler::{Scheduler, SchedulerError, TaskId, MAX_TASKS};
 
@@ -12,6 +13,7 @@ pub enum TaskManagerError {
     Scheduler(SchedulerError),
     MissingTask,
     InvalidTransition,
+    InvalidAddressSpaceRoot,
 }
 
 pub struct TaskManager {
@@ -140,9 +142,25 @@ impl TaskManager {
     }
 
 
-    /// Runtime-compatible task creation: creates both scheduler state and process metadata.
+    /// Runtime-compatible task creation without an attached VM root.
+    /// Retained for host-side lifecycle tests and non-VM scheduler fixtures.
     pub fn create_runtime_task(&mut self) -> Result<TaskId, TaskManagerError> {
         let process = self.spawn(None, 0, 0)?;
+        self.task_process.iter().position(|entry| *entry == Some(process))
+            .map(TaskId)
+            .ok_or(TaskManagerError::MissingTask)
+    }
+
+    /// Create a runtime task bound to an already provisioned physical Sv39 root.
+    /// The caller retains ownership; this method neither allocates nor frees it.
+    pub fn create_runtime_task_in_address_space(
+        &mut self,
+        address_space_root: usize,
+    ) -> Result<TaskId, TaskManagerError> {
+        if address_space_root == 0 || address_space_root & 0xfff != 0 {
+            return Err(TaskManagerError::InvalidAddressSpaceRoot);
+        }
+        let process = self.spawn(None, 0, address_space_root)?;
         self.task_process.iter().position(|entry| *entry == Some(process))
             .map(TaskId)
             .ok_or(TaskManagerError::MissingTask)
