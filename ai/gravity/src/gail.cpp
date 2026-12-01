@@ -163,7 +163,7 @@ bool GailRuntime::load(std::string_view source,std::string* error){
  clean.reserve(source.size());
  for(std::size_t i=0;i<source.size();){
   if(i+1<source.size()&&source[i]=='/'&&source[i+1]=='/'){
-   while(i<source.size()&&source[i]!='\\n')++i;
+   while(i<source.size()&&source[i]!='\n')++i;
    continue;
   }
   clean.push_back(source[i++]);
@@ -204,7 +204,7 @@ bool GailRuntime::load(std::string_view source,std::string* error){
   if(m==std::string::npos)return false;
   const auto next=ai.find("quest :",q+quest.size());
   if(next!=std::string::npos&&m>next)return false;
-  const auto line_end=ai.find('\\n',m);
+  const auto line_end=ai.find('\n',m);
   const auto declaration=ai.substr(m,line_end==std::string::npos?std::string::npos:line_end-m);
   return declaration.find(mechanism)!=std::string::npos;
  };
