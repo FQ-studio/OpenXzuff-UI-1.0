@@ -23,3 +23,27 @@ The top-level CMake build produces gravity-ai-test and gravity-gail-test. CTest 
 ## Native RV64 output
 
 The GNB v1 container and ELF-to-GNB converter are specified in [README-GNB.md](README-GNB.md). Clang/LLVM is the code-generation backend: it produces a static RV64 ELF intermediate, and the separate `gravity-elf-to-gnb` host tool packages its loadable segments into the Gravity-specific `.gnb` format. This does not make Clang itself emit GNB. The GNB loader and end-to-end GAIL-to-C++ source generator remain integration work.
+
+## GAIL command-line compiler/runtime
+
+The `gravity-gail` host executable provides a usable first command-line
+workflow for the currently implemented arithmetic GAIL subset:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target gravity-gail
+build/gravity-gail check ai/gravity/examples/arithmetic.gxk
+build/gravity-gail run ai/gravity/examples/arithmetic.gxk "6 * 7"
+build/gravity-gail run ai/gravity/examples/arithmetic.gxk
+```
+
+The final command starts an interactive arithmetic REPL; enter `exit` to quit.
+The loader checks balanced `@start` and `@ai` blocks, native/int8 settings,
+the program terminator, declared quest/mechanism pairs and the sentence hook.
+This is a runnable compiler/runtime front end for the supported arithmetic
+subset, not yet a general GAIL-to-RV64 machine-code compiler.
+
+Training, fine-tuning, dataset pipelines, learned tokenizer/model checkpoints,
+and a general Neural Chat generator are not implemented by this CLI. The
+existing `gravity-elf-to-gnb` tool is a separate native-code packaging step;
+it does not compile GAIL source by itself.
