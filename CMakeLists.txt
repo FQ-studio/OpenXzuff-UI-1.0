@@ -167,3 +167,15 @@ add_executable(gravity-language-pattern-test ai/gravity/tests/language_pattern_t
 target_link_libraries(gravity-language-pattern-test PRIVATE gravity-ai-native)
 target_compile_options(gravity-language-pattern-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG;-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME gravity-multilingual-language-patterns COMMAND gravity-language-pattern-test)
+
+# User-facing Gravity AI GAIL compiler/runtime CLI.
+add_executable(gravity-gail ai/gravity/tools/gailc.cpp)
+target_link_libraries(gravity-gail PRIVATE gravity-ai-native)
+target_compile_options(gravity-gail PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME gravity-gail-cli-help COMMAND gravity-gail --help)
+add_test(NAME gravity-gail-cli-check
+    COMMAND gravity-gail check ${CMAKE_CURRENT_SOURCE_DIR}/ai/gravity/examples/arithmetic.gxk
+)
+add_test(NAME gravity-gail-cli-run
+    COMMAND gravity-gail run ${CMAKE_CURRENT_SOURCE_DIR}/ai/gravity/examples/arithmetic.gxk "6 * 7"
+)
