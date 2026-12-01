@@ -23,8 +23,8 @@ jobs:
       - name: Configure C++20 host tools
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build Gravity AI tests and GNB converter
-        run: cmake --build build --target gravity-gail-test gravity-language-pattern-test gravity-elf-to-gnb --parallel 2
+        run: cmake --build build --target gravity-gail gravity-gail-test gravity-language-pattern-test gravity-elf-to-gnb --parallel 2
       - name: Run GAIL tests
-        run: ctest --test-dir build -R "gravity-(gail-arithmetic-sentence|multilingual-language-patterns)" --output-on-failure
+        run: ctest --test-dir build -R "gravity-(gail-arithmetic-sentence|multilingual-language-patterns|gail-cli-)" --output-on-failure
       - name: Compile real RV64 ELF with Clang and convert to GNB
         run: bash ai/gravity/tests/gnb_smoke.sh clang build/gravity-elf-to-gnb
