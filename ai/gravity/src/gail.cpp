@@ -58,19 +58,39 @@ private:
   }
  }
  std::int64_t factor(){
-  skip();
-  if(take('+'))return factor();
-  if(take('-')){auto v=factor();if(v==INT64_MIN)throw "integer overflow";return -v;}
-  if(take('(')){auto v=expression();if(!take(')'))throw "missing closing parenthesis";return v;}
+  // Parse unary signs before the primary so the full signed 64-bit domain,
+  // including INT64_MIN, is representable without overflowing a positive
+  // intermediate magnitude.
+  bool negative=false;
+  for(;;){
+   skip();
+   if(pos_<s_.size()&&s_[pos_]=='+'){++pos_;continue;}
+   if(pos_<s_.size()&&s_[pos_]=='-'){negative=!negative;++pos_;continue;}
+   break;
+  }
+  if(take('(')){
+   auto v=expression();
+   if(!take(')'))throw "missing closing parenthesis";
+   if(negative){
+    if(v==INT64_MIN)throw "integer overflow";
+    return -v;
+   }
+   return v;
+  }
   skip();
   if(pos_>=s_.size()||!std::isdigit(static_cast<unsigned char>(s_[pos_])))throw "expected number";
-  std::int64_t v=0;
+  const std::uint64_t limit=negative
+      ? (static_cast<std::uint64_t>(INT64_MAX)+1U)
+      : static_cast<std::uint64_t>(INT64_MAX);
+  std::uint64_t magnitude=0;
   while(pos_<s_.size()&&std::isdigit(static_cast<unsigned char>(s_[pos_]))){
-   int digit=s_[pos_++]-'0';
-   if(v>(INT64_MAX-digit)/10)throw "integer overflow";
-   v=v*10+digit;
+   const auto digit=static_cast<std::uint64_t>(s_[pos_++]-'0');
+   if(magnitude>(limit-digit)/10U)throw "integer overflow";
+   magnitude=magnitude*10U+digit;
   }
-  return v;
+  if(negative&&magnitude==static_cast<std::uint64_t>(INT64_MAX)+1U)return INT64_MIN;
+  const auto value=static_cast<std::int64_t>(magnitude);
+  return negative?-value:value;
  }
  std::string_view s_;
  std::size_t pos_{};
