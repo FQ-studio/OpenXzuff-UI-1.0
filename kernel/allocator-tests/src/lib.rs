@@ -132,6 +132,24 @@ mod tests {
         assert_eq!(pages.available_pages(), 0);
         assert_eq!(pages.alloc(), None);
     }
+
+    #[test]
+    fn page_inventory_capacity_exhaustion_fails_without_a_truncated_pool() {
+        let mut oversized = MemoryMap::new();
+        oversized.add(0x1000, 0x1000 + 16_385 * PAGE_SIZE).unwrap();
+
+        let mut pages = PageAllocator::new();
+        assert_eq!(pages.init(&oversized), Err(AllocError::Capacity));
+        assert_eq!(pages.managed_pages(), 0);
+        assert_eq!(pages.available_pages(), 0);
+        assert_eq!(pages.alloc(), None);
+
+        let mut bounded = MemoryMap::new();
+        bounded.add(0x8000_0000, 0x8000_2000).unwrap();
+        assert_eq!(pages.init(&bounded), Ok(2));
+        assert_eq!(pages.managed_pages(), 2);
+        assert_eq!(pages.available_pages(), 2);
+    }
 }
 
 #[cfg(test)]
