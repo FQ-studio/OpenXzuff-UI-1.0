@@ -46,7 +46,7 @@ Observed job log:
 
 ## Core and platform regressions triggered by the same GAIL commits
 
-- [OpenXzuff UI Runtime/Core #46823045356](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46823045356): still **in progress** at the Android SDK/NDK installation step when this checkpoint was written. Its host build and CTest had completed; the registered suite reported **22/22 passed**, including GAIL CLI help/check/run. This is not a whole-workflow PASS.
+- [OpenXzuff UI Runtime/Core #46823045356](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46823045356): still **in progress** at the Luau runtime build step at the latest poll. Its host build and CTest had completed; the registered suite reported **22/22 passed**, including GAIL CLI help/check/run. The Gravity RV64 NDK object smoke, Android ARM64 Xzuff Go/xgo cross-build and packaging steps had also completed successfully. JavaScript, Lua, OpenXzuff3D and render checks were still pending. This is not a whole-workflow PASS.
 - [VisionFive 2 Kernel Readiness #46823045223](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46823045223): **SUCCESS**; host CTest **22/22** and board-contract checks. No physical-board boot is claimed.
 - [Win32 Gaming Gravity Backend Bridge #46823045264](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/46823045264): **SUCCESS**; host bridge tests **2/2** and RV64 ecall adapter cross-build.
 
