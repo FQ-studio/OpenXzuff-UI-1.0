@@ -42,7 +42,7 @@ mkdir -p "$out_dir"
 safe_name="${repo_id//\//__}"
 meta="$out_dir/${safe_name}.metadata.json"
 card="$out_dir/${safe_name}.README.md"
-encoded_path="$(jq -rn --arg p "$dataset_path" '$p|@uri')"
+# Keep path separators intact for Hugging Face's /resolve/ route.
 file_name="${dataset_path##*/}"
 dest="$out_dir/$file_name"
 
@@ -73,7 +73,7 @@ curl --fail --location --retry 3 --retry-delay 2 \
 
 echo "[3/4] Downloading the explicitly selected file..."
 curl --fail --location --retry 3 --retry-delay 2 \
-  "https://huggingface.co/datasets/$repo_id/resolve/main/$encoded_path" -o "$dest"
+  "https://huggingface.co/datasets/$repo_id/resolve/main/$dataset_path" -o "$dest"
 
 echo "[4/4] Recording provenance and SHA-256..."
 sha="$(sha256sum "$dest" | awk '{print $1}')"
