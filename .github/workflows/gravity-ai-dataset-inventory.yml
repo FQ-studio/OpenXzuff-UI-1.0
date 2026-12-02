@@ -40,7 +40,7 @@ jobs:
           DATASET_REVISION: ${{ inputs.revision || 'main' }}
         run: |
           set -Eeuo pipefail
-          ./ai/gravity/data/scripts/list_hf_dataset_files.sh \
+          bash ./ai/gravity/data/scripts/list_hf_dataset_files.sh \
             "$DATASET_REPO" "$DATASET_REVISION" dataset-inventory.json
           cat dataset-inventory.json
 
