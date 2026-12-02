@@ -17,6 +17,10 @@ on:
         description: Dataset revision or branch
         required: true
         default: main
+      dataset_folder:
+        description: Dataset folder to inventory
+        required: true
+        default: data/zsm_Latn/train
 
 permissions:
   contents: read
@@ -38,10 +42,11 @@ jobs:
         env:
           DATASET_REPO: ${{ inputs.dataset_repo || 'HuggingFaceFW/fineweb-2' }}
           DATASET_REVISION: ${{ inputs.revision || 'main' }}
+          DATASET_FOLDER: ${{ inputs.dataset_folder || 'data/zsm_Latn/train' }}
         run: |
           set -Eeuo pipefail
           bash ./ai/gravity/data/scripts/list_hf_dataset_files.sh \
-            "$DATASET_REPO" "$DATASET_REVISION" dataset-inventory.json
+            "$DATASET_REPO" "$DATASET_REVISION" "$DATASET_FOLDER" dataset-inventory.json
           cat dataset-inventory.json
 
       - name: Upload inventory
