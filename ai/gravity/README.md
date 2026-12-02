@@ -47,3 +47,28 @@ Training, fine-tuning, dataset pipelines, learned tokenizer/model checkpoints,
 and a general Neural Chat generator are not implemented by this CLI. The
 existing `gravity-elf-to-gnb` tool is a separate native-code packaging step;
 it does not compile GAIL source by itself.
+
+## Gravity AI System Control API
+
+The C++20 system-control API exposes the four agreed entry points:
+
+- `gravity_observe()` — obtain a snapshot from a registered platform observer.
+- `gravity_Assist()` — produce a proposed action from the latest valid observation.
+- `gravity_execute()` — dispatch the pending action through a registered platform hook.
+- `gravity_optimize()` — invoke a registered, bounded optimization hook.
+
+Platform integrations register `ControlHooks` with
+`gravity_configure_control()`. The API has no built-in Windows, GUI, game,
+or kernel backend yet; an unconfigured hook returns an explicit error instead
+of claiming work was done.
+
+Execution is fail-closed: after `gravity_Assist()`, a trusted UI confirmation
+handler must call `gravity_authorize_execution()`. The approval is one-shot
+and the pending plan is consumed before the platform callback runs. The
+platform hook must still enforce its own capability boundaries and must not
+perform privileged, destructive, or anti-cheat-evasion actions without the
+appropriate authorization. Optimization hooks should be bounded and reversible.
+
+Build and test the API with the normal CMake/CTest flow. The regression test
+covers missing backends, the observe/assist/execute/optimize path, approval
+gating, one-shot execution, and reset behavior.
