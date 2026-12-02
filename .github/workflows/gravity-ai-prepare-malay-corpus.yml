@@ -1,0 +1,69 @@
+name: Gravity AI - Prepare Malay Corpus
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful download workflow run ID"
+        required: true
+        default: "46845295013"
+      min_chars:
+        description: "Minimum text length after cleanup"
+        required: true
+        default: "40"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  prepare-corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout pipeline
+        uses: actions/checkout@v4
+        with:
+          ref: ai/8b-token-corpus-plan
+
+      - name: Download verified source shard artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gravity-ai-fineweb2-ms-000
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          path: input-shard
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Parquet reader
+        run: python -m pip install --disable-pip-version-check pyarrow
+
+      - name: Prepare deduplicated JSONL corpus
+        env:
+          MIN_CHARS: ${{ inputs.min_chars }}
+        run: |
+          set -euo pipefail
+          mapfile -t shards < <(find input-shard -type f -name '*.parquet' -print)
+          if [ "${#shards[@]}" -ne 1 ]; then
+            echo "Expected exactly one Parquet shard; found ${#shards[@]}"
+            exit 1
+          fi
+          python ai/gravity/data/scripts/prepare_parquet_corpus.py \
+            --input "${shards[0]}" \
+            --output output/gravity-malay.jsonl.gz \
+            --manifest output/manifest.json \
+            --min-chars "$MIN_CHARS"
+
+      - name: Upload prepared corpus and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-ai-malay-prepared-corpus
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
