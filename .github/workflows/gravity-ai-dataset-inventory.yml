@@ -1,6 +1,12 @@
 name: Gravity AI Dataset Inventory
 
 on:
+  push:
+    branches:
+      - ai/8b-token-corpus-plan
+    paths:
+      - ".github/workflows/gravity-ai-dataset-inventory.yml"
+      - "ai/gravity/data/scripts/list_hf_dataset_files.sh"
   workflow_dispatch:
     inputs:
       dataset_repo:
@@ -30,8 +36,8 @@ jobs:
 
       - name: Inventory dataset with curl
         env:
-          DATASET_REPO: ${{ inputs.dataset_repo }}
-          DATASET_REVISION: ${{ inputs.revision }}
+          DATASET_REPO: ${{ inputs.dataset_repo || 'HuggingFaceFW/fineweb-2' }}
+          DATASET_REVISION: ${{ inputs.revision || 'main' }}
         run: |
           set -Eeuo pipefail
           ./ai/gravity/data/scripts/list_hf_dataset_files.sh \
