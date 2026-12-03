@@ -13,8 +13,8 @@ struct Tensor {
     double operator()(std::size_t r,std::size_t c)const{return data.at(r*cols+c);}
 };
 static void check(bool ok,const char* m){if(!ok)throw std::runtime_error(m);}
-static double dot_row(const Tensor&a,std::size_t ar,const Tensor&b,std::size_t br,std::size_t base,std::size_t width){
-    double s=0;for(std::size_t d=0;d<width;++d)s+=a(ar,base+d)*b(br,base+d);return s;
+static double dot_heads(const Tensor&a,std::size_t ar,std::size_t abase,const Tensor&b,std::size_t br,std::size_t bbase,std::size_t width){
+    double s=0;for(std::size_t d=0;d<width;++d)s+=a(ar,abase+d)*b(br,bbase+d);return s;
 }
 static void rope(Tensor& x,std::size_t heads,std::size_t dim,bool inverse=false){
     check(heads*dim==x.cols&&dim%2==0,"RoPE shape invalid");
@@ -34,7 +34,7 @@ static Tensor gqa_forward(const Tensor&q,const Tensor&k,const Tensor&v,std::size
     for(std::size_t pos=0;pos<q.rows;++pos)for(std::size_t h=0;h<qh;++h){
         const std::size_t kvh=h/group,baseq=h*dim,basekv=kvh*dim;
         std::vector<double> scores(pos+1);double mx=-INFINITY;
-        for(std::size_t t=0;t<=pos;++t){scores[t]=dot_row(qr,pos,kr,t,baseq,dim)*scale;mx=std::max(mx,scores[t]);}
+        for(std::size_t t=0;t<=pos;++t){scores[t]=dot_heads(qr,pos,baseq,kr,t,basekv,dim)*scale;mx=std::max(mx,scores[t]);}
         double z=0;for(double&s:scores){s=std::exp(s-mx);z+=s;}
         check(z>0&&std::isfinite(z),"GQA softmax invalid");
         for(std::size_t d=0;d<dim;++d)for(std::size_t t=0;t<=pos;++t)out(pos,baseq+d)+=(scores[t]/z)*v(t,basekv+d);
@@ -51,7 +51,7 @@ static GqaGrad gqa_backward(const Tensor&dout,const Tensor&v,const GqaCache&c){
     for(std::size_t pos=0;pos<dout.rows;++pos)for(std::size_t h=0;h<qh;++h){
         const std::size_t kvh=h/group,bq=h*dim,bkv=kvh*dim;
         std::vector<double> prob(pos+1),dp(pos+1);double mx=-INFINITY;
-        for(std::size_t t=0;t<=pos;++t){prob[t]=dot_row(c.qrot,pos,c.krot,t,bq,dim)*scale;mx=std::max(mx,prob[t]);}
+        for(std::size_t t=0;t<=pos;++t){prob[t]=dot_heads(c.qrot,pos,bq,c.krot,t,bkv,dim)*scale;mx=std::max(mx,prob[t]);}
         double z=0;for(double&s:prob){s=std::exp(s-mx);z+=s;}for(double&s:prob)s/=z;
         double weighted=0;
         for(std::size_t t=0;t<=pos;++t){
