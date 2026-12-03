@@ -1,0 +1,19 @@
+name: Gravity Native Transformer Reverse-Mode Training
+on:
+  push:
+    branches: [gravity-native-transformer-autodiff]
+    paths: ["ai/gravity/gdte/native_transformer_autodiff.cpp", ".github/workflows/gravity-native-transformer-autodiff.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/native_transformer_autodiff.cpp", ".github/workflows/gravity-native-transformer-autodiff.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-reverse-mode-training:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native C++20 engine
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/native_transformer_autodiff.cpp -o native_transformer_autodiff
+      - name: Train tiny Transformer with reverse-mode autodiff
+        run: ./native_transformer_autodiff
