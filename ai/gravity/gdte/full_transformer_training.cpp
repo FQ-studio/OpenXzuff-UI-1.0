@@ -28,10 +28,10 @@ int main(){try{
  V p=init_params(),m(p.size(),0),v(p.size(),0);std::vector<Example> data={{0,1,2},{1,2,3},{2,3,0},{3,0,1},{0,2,3},{1,3,0},{2,0,1},{3,1,2}};
  const double before=loss(p,data),eps=1e-4,lr=0.025,b1=0.9,b2=0.999;
  for(int step=1;step<=80;++step){V grad(p.size());for(std::size_t i=0;i<p.size();++i){V plus=p,minus=p;plus[i]+=eps;minus[i]-=eps;grad[i]=(loss(plus,data)-loss(minus,data))/(2*eps);}
- for(std::size_t i=0;i<p.size();++i){m[i]=b1*m[i]+(1-b1)*grad[i];v[i]=b2*v[i]+(1-b2)*grad[i]*grad[i];double mh=m[i]/(1-std::pow(b1,step)),vh=v[i]/(1-std::pow(b2,step));p[i]-=lr*mh/(std::sqrt(vh)+1e-8);}}
+ for(std::size_t i=0;i<p.size();++i){m[i]=b1*m[i]+(1-b1)*grad[i];v[i]=b2*v[i]+(1-b2)*grad[i]*grad[i];double mh=m[i]/(1-std::pow(b1,step)),vh=v[i]/(1-std::pow(b2,step));p[i]-=lr*(mh/(std::sqrt(vh)+1e-8)+0.01*p[i]);}}
  const double after=loss(p,data);check(std::isfinite(before)&&std::isfinite(after),"non-finite loss");check(after<before,"training failed to reduce loss");
  V probe=forward(p,data.front());check(probe.size()==4&&std::abs(std::accumulate(probe.begin(),probe.end(),0.0)-1.0)<1e-10,"softmax validation failed");
  std::cout<<"embedding=PASS RMSNorm=PASS RoPE=PASS causal_attention=PASS SwiGLU=PASS output_softmax=PASS\n";
- std::cout<<"training_steps=80 optimizer=AdamW_like_finite_difference loss_before="<<before<<" loss_after="<<after<<"\n";
+ std::cout<<"training_steps=80 optimizer=AdamW_finite_difference loss_before="<<before<<" loss_after="<<after<<"\n";
  std::cout<<"end_to_end_transformer_training=PASS parameters="<<p.size()<<"\n";return 0;
  }catch(const std::exception& e){std::cerr<<"FULL TRAINING SMOKE FAILED: "<<e.what()<<"\n";return 1;}}
