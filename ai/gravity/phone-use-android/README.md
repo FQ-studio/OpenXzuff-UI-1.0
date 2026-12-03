@@ -1,19 +1,32 @@
 # Gravity Phone Use Engine (Android)
 
-Status: **initial source skeleton — not yet built, installed, or device-tested**.
+Status: **initial source skeleton with Game Testing Mode launcher — not yet built, installed, or device-tested**.
 
 Target: Android phones, with Redmi 14C / HyperOS 3 as an intended test device.
 
 ## Included
 - Minimal Android application module.
 - Accessibility service declaration and configuration.
-- App screen with a shortcut to Android Accessibility settings.
+- Shortcut to Android Accessibility settings.
+- Game Testing Mode launcher profiles for Roblox, Free Fire / Free Fire MAX, and Mobile Legends.
 - Exact-visible-text click helper, intended only for user-approved actions.
+
+## Game Testing Mode
+The launcher checks whether a supported game package is installed, then opens it using Android's launch intent. Package identifiers can differ by region, store version, or publisher update; verify them on the target phone if a game is not detected.
+
+The launcher does **not** yet read gameplay frames, understand game state, or control a character. It is a test entry point for later, permission-based accessibility work.
+
+Initial testing scope:
+- Launch the game and confirm it opens.
+- Test UI observation and accessibility behavior where the game exposes accessible elements.
+- Use training, solo, private, or developer test environments for future AI input experiments.
+- Do not build auto-aim, recoil automation, auto-fire, anti-cheat evasion, or unattended competitive-play automation.
 
 ## Not implemented yet
 - Gravity AI model / Agent connection.
 - MediaProjection screen capture and foreground-service lifecycle.
 - Voice input/output.
+- Game-state vision and user-approved control pipeline.
 - Task planner, permission manager, audit log, and safety confirmation UI.
 - HyperOS-specific background behavior validation.
 - Automated tests and GitHub Actions build verification.
@@ -32,4 +45,4 @@ Install the app, open it, select **Buka Tetapan Kebolehcapaian**, then enable **
 - Do not claim device compatibility until tested on the actual HyperOS firmware.
 
 ## Next milestone
-Add a user-visible approval flow and local-only UI inspection preview, then build and test on Redmi 14C before connecting Gravity AI.
+Build and install the launcher on Redmi 14C, verify each installed game opens, then add a user-visible approval flow and local-only UI inspection preview before connecting Gravity AI.
