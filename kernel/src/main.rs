@@ -567,11 +567,11 @@ pub extern "C" fn rust_main(hart_id: usize, fdt_addr: usize) -> ! {
                 let allocator_map = match map.bounded_ram_bytes(page_alloc::MAX_MANAGED_BYTES) {
                     Ok(bounded) => bounded,
                     Err(_) => {
-                        console_write("Physical page allocator: FAIL (RAM window construction)\\n");
+                        console_write("Physical page allocator: FAIL (RAM window construction)\n");
                         halt();
                     }
                 };
-                console_write("Physical page allocator RAM budget: 64 MiB\\n");
+                console_write("Physical page allocator RAM budget: 64 MiB\n");
                 let allocator = core::ptr::addr_of_mut!(PAGE_ALLOCATOR);
                 let page_count = unsafe { (*allocator).init(&allocator_map) };
                 match page_count {
