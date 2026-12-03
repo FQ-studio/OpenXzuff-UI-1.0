@@ -1,0 +1,23 @@
+name: Gravity Tensor Autodiff Prototype
+on:
+  push:
+    branches: [gravity-tensor-autodiff-prototype]
+    paths:
+      - "ai/gravity/gdte/tensor_autodiff.cpp"
+      - ".github/workflows/gravity-tensor-autodiff.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/gdte/tensor_autodiff.cpp"
+      - ".github/workflows/gravity-tensor-autodiff.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tensor-native-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native tensor autodiff
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/tensor_autodiff.cpp -o tensor_autodiff
+      - name: Run tensor kernels and finite-difference gradient check
+        run: ./tensor_autodiff
