@@ -39,9 +39,14 @@ impl PageAllocator {
             if ns == MAX_RANGES { return Err(AllocError::Capacity); }
             reserved[ns] = Some(r); ns += 1;
         }
+        // Validate every align-up before populating either array. A malformed
+        // later RAM range must not leave a partially initialized allocator.
         for r in ram[..nr].iter().flatten() {
-            let start = r.start.checked_add(PAGE_SIZE - 1)
-                .ok_or(AllocError::InvalidAddress)? & !(PAGE_SIZE - 1);
+            r.start.checked_add(PAGE_SIZE - 1)
+                .ok_or(AllocError::InvalidAddress)?;
+        }
+        for r in ram[..nr].iter().flatten() {
+            let start = (r.start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
             let end = r.end & !(PAGE_SIZE - 1);
             let mut addr = start;
             while addr < end {

@@ -19,6 +19,14 @@ pub mod memory;
 pub mod page_alloc;
 #[path = "../../src/heap_alloc.rs"]
 pub mod heap_alloc;
+#[path = "../../src/process.rs"]
+pub mod process;
+#[path = "../../src/vfs.rs"]
+pub mod vfs;
+#[path = "../../src/handle.rs"]
+pub mod handle;
+#[path = "../../src/process_io.rs"]
+pub mod process_io;
 
 #[cfg(test)]
 mod tests {
@@ -110,6 +118,19 @@ mod tests {
         let mut p = PageAllocator::new();
         assert_eq!(p.init(&map).unwrap(), 6);
         assert_eq!(p.managed_pages(), 6);
+    }
+
+    #[test]
+    fn invalid_late_ram_range_does_not_leave_partial_allocator_state() {
+        let mut map = MemoryMap::new();
+        map.add(0x1000, 0x5000).unwrap();
+        map.add(usize::MAX - 0x100, usize::MAX).unwrap();
+
+        let mut pages = PageAllocator::new();
+        assert_eq!(pages.init(&map), Err(AllocError::InvalidAddress));
+        assert_eq!(pages.managed_pages(), 0);
+        assert_eq!(pages.available_pages(), 0);
+        assert_eq!(pages.alloc(), None);
     }
 }
 
@@ -645,8 +666,6 @@ mod fdt_compatible_tests {
     }
 }
 
-#[path = "../../src/process.rs"]
-pub mod process;
 
 #[cfg(test)]
 mod process_tests {
@@ -691,8 +710,6 @@ mod process_tests {
     }
 }
 
-#[path = "../../src/handle.rs"]
-pub mod handle;
 
 #[cfg(test)]
 mod handle_tests {
@@ -743,8 +760,6 @@ mod handle_tests {
     }
 }
 
-#[path = "../../src/vfs.rs"]
-pub mod vfs;
 
 #[cfg(test)]
 mod vfs_tests {
@@ -845,8 +860,6 @@ mod vfs_inode_tests {
 }
 
 
-#[path = "../../src/process_io.rs"]
-pub mod process_io;
 
 #[cfg(test)]
 mod process_io_tests {
@@ -1937,6 +1950,7 @@ mod integrated_kernel_contract_tests {
         scheduler::{TaskId, MAX_TASKS},
         task_manager::{TaskManager, TaskManagerError},
         vfs::{NodeKind, RamFs, VfsError},
+        process_io::{ProcessIo, ProcessIoError},
     };
 
     #[test]
@@ -2018,6 +2032,31 @@ mod integrated_kernel_contract_tests {
         assert_ne!(replacement.generation, file.generation);
         assert_eq!(fs.read_node(file, 0, &mut bytes), Err(VfsError::InvalidNode));
         assert_eq!(fs.lookup(b"/../sys"), Err(VfsError::InvalidPath));
+    }
+
+ 
+    #[test]
+    fn process_exit_closes_all_owned_file_capabilities_and_invalidates_handles() {
+        let owner = ProcessId { slot: 4, generation: 2 };
+        let other = ProcessId { slot: 5, generation: 7 };
+        let mut io = ProcessIo::new();
+        let rights = Rights::READ.union(Rights::WRITE).union(Rights::DUPLICATE);
+        let first = io.create_file(owner, b"/owner-a", rights).unwrap();
+        let second = io.create_file(owner, b"/owner-b", rights).unwrap();
+        let foreign = io.create_file(other, b"/foreign", rights).unwrap();
+        assert_eq!(io.open_count(owner), 2);
+        assert_eq!(io.open_count(other), 1);
+
+        assert_eq!(io.close_all(owner), 2);
+        assert_eq!(io.open_count(owner), 0);
+        assert_eq!(io.open_count(other), 1);
+        let mut bytes = [0u8; 4];
+        assert_eq!(io.read(owner, first, 0, &mut bytes),
+            Err(ProcessIoError::Handle(HandleError::InvalidHandle)));
+        assert_eq!(io.read(owner, second, 0, &mut bytes),
+            Err(ProcessIoError::Handle(HandleError::InvalidHandle)));
+        assert_eq!(io.close(other, foreign), Ok(()));
+        assert_eq!(io.close_all(owner), 0);
     }
 
     #[test]

@@ -1,0 +1,25 @@
+GNB-ARTIFACT-MANIFEST 0
+name = combination
+kind = model-and-capability-composition
+status = specification-placeholder
+architecture = rv64
+encoding = utf-8
+
+[components]
+neural_model = pending
+tokenizer = gravity-multilingual-tokenizer
+language_patterns = GLPS
+sentence_engine = planned
+rag_knowledge = GXK
+skills = skills.gnb
+arithmetic = GAIL-arithmetic-engine
+
+[composition]
+order = pending
+conflict_policy = pending
+context_policy = pending
+version_compatibility = required
+integrity_check = required
+
+[outputs]
+combined_artifact = pending

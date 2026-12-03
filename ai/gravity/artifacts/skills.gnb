@@ -1,0 +1,27 @@
+GNB-ARTIFACT-MANIFEST 0
+name = skills
+kind = skill-registry
+status = specification-placeholder
+architecture = rv64
+encoding = utf-8
+
+[registry]
+format = pending
+schema_version = 1
+skill_count = 0
+
+[skill]
+id = pending
+name = pending
+description = pending
+input_schema = pending
+output_schema = pending
+implementation = pending
+permissions = explicit
+tests = required
+
+[initial_skills]
+arithmetic_engine = planned
+gravity_rag = planned
+language_pattern_system = planned
+sentence_engine = planned

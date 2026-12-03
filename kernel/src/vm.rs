@@ -20,7 +20,7 @@ const SUPERVISOR_RX: u64 = V | R | X | A;
 const SUPERVISOR_R: u64 = V | R | A;
 const SV39_MODE: usize = 8usize << 60;
 const SATP_PPN_MASK: usize = (1usize << 44) - 1;
-const MMIO_TABLE_COUNT: usize = 8;
+const MMIO_TABLE_COUNT: usize = crate::mmio_map::SPARSE_TABLE_POOL_CAPACITY;
 const DEVICE_SUPERVISOR_RW: u64 = V | R | W | A | D;
 static USER_HEAP_BASE: AtomicUsize = AtomicUsize::new(0);
 static KERNEL_WINDOW_BASE: AtomicUsize = AtomicUsize::new(0);
@@ -40,8 +40,10 @@ static mut USER_STACK_LEVEL0: PageTable = PageTable([0; ENTRIES]);
 static mut USER_HEAP_LEVEL0: PageTable = PageTable([0; ENTRIES]);
 // Shared supervisor-only device mappings are present in both roots so S-mode
 // trap handlers can access them while a U-mode process root is active.
-static mut MMIO_LEVEL1: PageTable = PageTable([0; ENTRIES]);
+static mut MMIO_LEVEL1_TABLES: [PageTable; MMIO_TABLE_COUNT] = [PageTable([0; ENTRIES]); MMIO_TABLE_COUNT];
+static mut MMIO_LEVEL1_ROOTS: [usize; MMIO_TABLE_COUNT] = [usize::MAX; MMIO_TABLE_COUNT];
 static mut MMIO_LEVEL0_TABLES: [PageTable; MMIO_TABLE_COUNT] = [PageTable([0; ENTRIES]); MMIO_TABLE_COUNT];
+static mut MMIO_LEVEL0_KEYS: [(usize, usize); MMIO_TABLE_COUNT] = [(usize::MAX, usize::MAX); MMIO_TABLE_COUNT];
 static KERNEL_SATP: AtomicUsize = AtomicUsize::new(0);
 static USER_SATP: AtomicUsize = AtomicUsize::new(0);
 
@@ -206,11 +208,13 @@ pub unsafe fn enable_bootstrap(
     let code_l0 = core::ptr::addr_of_mut!(USER_CODE_LEVEL0);
     let stack_l0 = core::ptr::addr_of_mut!(USER_STACK_LEVEL0);
     let heap_l0 = core::ptr::addr_of_mut!(USER_HEAP_LEVEL0);
-    let mmio_level1 = core::ptr::addr_of_mut!(MMIO_LEVEL1);
+    let mmio_level1_tables = core::ptr::addr_of_mut!(MMIO_LEVEL1_TABLES);
+    let mmio_level1_roots = core::ptr::addr_of_mut!(MMIO_LEVEL1_ROOTS);
     let mmio_level0_tables = core::ptr::addr_of_mut!(MMIO_LEVEL0_TABLES);
+    let mmio_level0_keys = core::ptr::addr_of_mut!(MMIO_LEVEL0_KEYS);
     for address in [kernel_root as usize, kernel_level1 as usize, kernel_image_l0 as usize, user_root as usize,
         user_level1 as usize, code_l0 as usize, stack_l0 as usize, heap_l0 as usize,
-        mmio_level1 as usize, mmio_level0_tables as usize] {
+        mmio_level1_tables as usize, mmio_level0_tables as usize] {
         if address & (PAGE - 1) != 0 { return Err(VmError::MisalignedTable); }
     }
 
@@ -221,10 +225,15 @@ pub unsafe fn enable_bootstrap(
     (*user_level1).0.fill(0);
     (*code_l0).0.fill(0);
     (*stack_l0).0.fill(0);
-    (*mmio_level1).0.fill(0);
-    let mmio_tables = mmio_level0_tables.cast::<PageTable>();
+    let mmio_l1 = mmio_level1_tables.cast::<PageTable>();
+    let mmio_l0 = mmio_level0_tables.cast::<PageTable>();
+    let mmio_roots = mmio_level1_roots.cast::<usize>();
+    let mmio_keys = mmio_level0_keys.cast::<(usize, usize)>();
     for index in 0..MMIO_TABLE_COUNT {
-        (*mmio_tables.add(index)).0.fill(0);
+        (*mmio_l1.add(index)).0.fill(0);
+        *mmio_roots.add(index) = usize::MAX;
+        (*mmio_l0.add(index)).0.fill(0);
+        *mmio_keys.add(index) = (usize::MAX, usize::MAX);
     }
 
     for i in 0..ENTRIES {
@@ -298,16 +307,14 @@ pub fn switch_to_user() -> bool {
     true
 }
 
-/// Install an identity-mapped, supervisor-only Sv39 window for an FDT-validated
-/// device resource. The first HAL pass is deliberately limited to physical
-/// addresses below 1 GiB and uses 4 KiB leaves. Base Sv39 has no cacheability
-/// PTE field: platform PMA defines the region as device memory.
+/// Install identity-mapped, supervisor-only Sv39 pages for an FDT-validated
+/// device resource. Sparse intermediate tables support any address in the
+/// lower canonical Sv39 half (0..2^38), not just the first physical GiB.
+/// All table-pool reservations and PTE conflicts are checked before the first
+/// page-table write, so capacity/conflict failures cannot leave partial maps.
 pub fn map_kernel_mmio_region(region: crate::mmio::MmioRegion) -> Result<(), VmError> {
     let plan = crate::mmio_map::plan(region.base(), region.size())
         .map_err(VmError::MmioPlan)?;
-    if plan.table_count > MMIO_TABLE_COUNT {
-        return Err(VmError::MmioTableExhausted);
-    }
     let kernel_satp = KERNEL_SATP.load(Ordering::Acquire);
     let user_satp = USER_SATP.load(Ordering::Acquire);
     if kernel_satp == 0 || user_satp == 0 || !active() {
@@ -322,89 +329,144 @@ pub fn map_kernel_mmio_region(region: crate::mmio::MmioRegion) -> Result<(), VmE
     let kernel_root_address = pte_table_root(kernel_satp);
     let user_root_address = pte_table_root(user_satp);
     unsafe {
-        let mmio_level1 = core::ptr::addr_of_mut!(MMIO_LEVEL1);
-        let mmio_level0_tables = core::ptr::addr_of_mut!(MMIO_LEVEL0_TABLES).cast::<PageTable>();
-        let root_entry = table_pte(mmio_level1 as usize);
+        let level1_tables = core::ptr::addr_of_mut!(MMIO_LEVEL1_TABLES).cast::<PageTable>();
+        let level1_roots = core::ptr::addr_of_mut!(MMIO_LEVEL1_ROOTS).cast::<usize>();
+        let level0_tables = core::ptr::addr_of_mut!(MMIO_LEVEL0_TABLES).cast::<PageTable>();
+        let level0_keys = core::ptr::addr_of_mut!(MMIO_LEVEL0_KEYS).cast::<(usize, usize)>();
+        let kernel_root = kernel_root_address as *mut PageTable;
+        let user_root = user_root_address as *mut PageTable;
 
-        for root_address in [kernel_root_address, user_root_address] {
-            let root = &mut *(root_address as *mut PageTable);
-            let existing = root.0[0];
-            if existing != 0 && existing != root_entry {
+        let reservations = crate::mmio_map::reserve_sparse_tables(
+            &plan,
+            core::slice::from_raw_parts(level1_roots, MMIO_TABLE_COUNT),
+            core::slice::from_raw_parts(level0_keys, MMIO_TABLE_COUNT),
+        ).map_err(|error| match error {
+            crate::mmio_map::SparseTablePlanError::PoolExhausted => VmError::MmioTableExhausted,
+            crate::mmio_map::SparseTablePlanError::InvalidPlan
+            | crate::mmio_map::SparseTablePlanError::InvalidInventory => VmError::MmioConflict,
+        })?;
+
+        let root_slot_for = |root_index: usize| -> Option<usize> {
+            (0..MMIO_TABLE_COUNT)
+                .find(|&slot| unsafe { *level1_roots.add(slot) == root_index })
+                .or_else(|| reservations.roots[..reservations.root_count].iter()
+                    .find(|reservation| reservation.root_index == root_index)
+                    .map(|reservation| reservation.slot))
+        };
+        let level0_slot_for = |root_index: usize, level1_index: usize| -> Option<usize> {
+            let key = (root_index, level1_index);
+            (0..MMIO_TABLE_COUNT)
+                .find(|&slot| unsafe { *level0_keys.add(slot) == key })
+                .or_else(|| reservations.level0[..reservations.level0_count].iter()
+                    .find(|reservation| {
+                        reservation.root_index == root_index
+                            && reservation.level1_index == level1_index
+                    })
+                    .map(|reservation| reservation.slot))
+        };
+
+        // Phase 1: validate both root tables and every intermediate PTE.
+        let last_root = ((plan.page_end - 1) >> 30) as usize;
+        for root_index in plan.root_index..=last_root {
+            let slot = root_slot_for(root_index).ok_or(VmError::MmioTableExhausted)?;
+            let expected = table_pte(level1_tables.add(slot) as usize);
+            let is_existing = *level1_roots.add(slot) == root_index;
+            let kernel_entry = (*kernel_root).0[root_index];
+            let user_entry = (*user_root).0[root_index];
+            if is_existing {
+                if kernel_entry != expected || user_entry != expected {
+                    return Err(VmError::MmioConflict);
+                }
+            } else if kernel_entry != 0 || user_entry != 0 {
+                return Err(VmError::MmioConflict);
+            }
+        }
+
+        for global_index in plan.first_level1_index..=plan.last_level1_index {
+            let root_index = global_index / 512;
+            let level1_index = global_index % 512;
+            let root_slot = root_slot_for(root_index).ok_or(VmError::MmioTableExhausted)?;
+            let root_is_existing = *level1_roots.add(root_slot) == root_index;
+            let key = (root_index, level1_index);
+            let level0_slot = level0_slot_for(root_index, level1_index)
+                .ok_or(VmError::MmioTableExhausted)?;
+            let key_is_existing = *level0_keys.add(level0_slot) == key;
+            if root_is_existing {
+                let entry = (*level1_tables.add(root_slot)).0[level1_index];
+                let expected = table_pte(level0_tables.add(level0_slot) as usize);
+                if key_is_existing {
+                    if entry != expected {
+                        return Err(VmError::MmioConflict);
+                    }
+                } else if entry != 0 {
+                    return Err(VmError::MmioConflict);
+                }
+            } else if key_is_existing {
                 return Err(VmError::MmioConflict);
             }
         }
 
         let mut address = plan.page_start;
         while address < plan.page_end {
-            let level1_index = (address / L1_SPAN as u64) as usize;
-            let level0_index = ((address % L1_SPAN as u64) / PAGE as u64) as usize;
-            let level1_entry = (*mmio_level1).0[level1_index];
-            let table = if level1_entry & V != 0 {
-                if level1_entry & (R | W | X) != 0 {
+            let root_index = (address >> 30) as usize;
+            let level1_index = ((address >> 21) & 0x1ff) as usize;
+            let level0_index = ((address >> 12) & 0x1ff) as usize;
+            let slot = level0_slot_for(root_index, level1_index)
+                .ok_or(VmError::MmioTableExhausted)?;
+            if *level0_keys.add(slot) == (root_index, level1_index) {
+                let existing = (*level0_tables.add(slot)).0[level0_index];
+                let expected = leaf_pte(address as usize, DEVICE_SUPERVISOR_RW);
+                if existing != 0 && existing != expected {
                     return Err(VmError::MmioConflict);
                 }
-                let table_address = pte_table_address(level1_entry);
-                let mut found = core::ptr::null_mut();
-                for slot in 0..MMIO_TABLE_COUNT {
-                    let candidate = mmio_level0_tables.add(slot);
-                    if candidate as usize == table_address {
-                        found = candidate;
-                        break;
-                    }
-                }
-                if found.is_null() {
-                    return Err(VmError::MmioConflict);
-                }
-                found
-            } else {
-                let mut free_table = core::ptr::null_mut();
-                for slot in 0..MMIO_TABLE_COUNT {
-                    let candidate = mmio_level0_tables.add(slot);
-                    let mut used = false;
-                    for index in 0..ENTRIES {
-                        let entry = (*mmio_level1).0[index];
-                        if entry & V != 0 && entry & (R | W | X) == 0
-                            && pte_table_address(entry) == candidate as usize {
-                            used = true;
-                            break;
-                        }
-                    }
-                    if !used {
-                        free_table = candidate;
-                        break;
-                    }
-                }
-                if free_table.is_null() {
-                    return Err(VmError::MmioTableExhausted);
-                }
-                (*free_table).0.fill(0);
-                (*mmio_level1).0[level1_index] = table_pte(free_table as usize);
-                free_table
-            };
-
-            let page_entry = leaf_pte(address as usize, DEVICE_SUPERVISOR_RW);
-            let existing = (*table).0[level0_index];
-            if existing != 0 && existing != page_entry {
-                return Err(VmError::MmioConflict);
             }
-            (*table).0[level0_index] = page_entry;
             address += PAGE as u64;
         }
 
-        (*((kernel_root_address) as *mut PageTable)).0[0] = root_entry;
-        (*((user_root_address) as *mut PageTable)).0[0] = root_entry;
+        // Phase 2: materialize all reserved tables and link them only after the
+        // complete region has passed preflight.
+        for reservation in reservations.roots[..reservations.root_count].iter() {
+            (*level1_tables.add(reservation.slot)).0.fill(0);
+            *level1_roots.add(reservation.slot) = reservation.root_index;
+        }
+        for reservation in reservations.level0[..reservations.level0_count].iter() {
+            (*level0_tables.add(reservation.slot)).0.fill(0);
+            *level0_keys.add(reservation.slot) =
+                (reservation.root_index, reservation.level1_index);
+        }
+        for reservation in reservations.roots[..reservations.root_count].iter() {
+            let entry = table_pte(level1_tables.add(reservation.slot) as usize);
+            (*kernel_root).0[reservation.root_index] = entry;
+            (*user_root).0[reservation.root_index] = entry;
+        }
+        for reservation in reservations.level0[..reservations.level0_count].iter() {
+            let root_slot = (0..MMIO_TABLE_COUNT)
+                .find(|&slot| *level1_roots.add(slot) == reservation.root_index)
+                .unwrap();
+            (*level1_tables.add(root_slot)).0[reservation.level1_index] =
+                table_pte(level0_tables.add(reservation.slot) as usize);
+        }
+
+        // Phase 3: install all identity-mapped supervisor RW/NX leaf PTEs.
+        let mut address = plan.page_start;
+        while address < plan.page_end {
+            let root_index = (address >> 30) as usize;
+            let level1_index = ((address >> 21) & 0x1ff) as usize;
+            let level0_index = ((address >> 12) & 0x1ff) as usize;
+            let slot = (0..MMIO_TABLE_COUNT)
+                .find(|&candidate| *level0_keys.add(candidate) == (root_index, level1_index))
+                .unwrap();
+            (*level0_tables.add(slot)).0[level0_index] =
+                leaf_pte(address as usize, DEVICE_SUPERVISOR_RW);
+            address += PAGE as u64;
+        }
         asm!("fence iorw, iorw", "sfence.vma zero, zero", options(nostack));
     }
 
-    if verify_kernel_mmio_region(region) {
-        Ok(())
-    } else {
-        Err(VmError::MmioConflict)
-    }
+    if verify_kernel_mmio_region(region) { Ok(()) } else { Err(VmError::MmioConflict) }
 }
 
 /// Verify identity translation and supervisor RW/NX permissions in both roots.
-/// U-mode remains unable to access the mapping even while its root is active.
 pub fn verify_kernel_mmio_region(region: crate::mmio::MmioRegion) -> bool {
     let plan = match crate::mmio_map::plan(region.base(), region.size()) {
         Ok(plan) => plan,
@@ -420,8 +482,7 @@ pub fn verify_kernel_mmio_region(region: crate::mmio::MmioRegion) -> bool {
     let end = plan.page_end as usize;
     while address < end {
         for root in roots {
-            let mapping = unsafe { lookup_mapping(root, address) };
-            match mapping {
+            match unsafe { lookup_mapping(root, address) } {
                 Some((physical, flags))
                     if physical == address
                         && flags & required == required
@@ -607,6 +668,27 @@ pub fn protect_user_memory(
     }
     unsafe { asm!("sfence.vma zero, zero", options(nostack)); }
     Ok(())
+}
+
+/// Validate a complete user virtual range before the kernel dereferences it.
+/// Every covered page must be mapped with U permission and the requested access.
+pub fn validate_user_range(address: usize, length: usize, write: bool) -> bool {
+    if !active() || !current_is_user() { return false; }
+    if length == 0 { return true; }
+    let end = match address.checked_add(length) { Some(end) => end, None => return false };
+    let satp = USER_SATP.load(Ordering::Acquire);
+    if satp == 0 { return false; }
+    let root = (satp & SATP_PPN_MASK) << 12;
+    let mut page = address & !(PAGE - 1);
+    while page < end {
+        let flags = unsafe { lookup_flags(root, page) };
+        let flags = match flags { Some(flags) => flags, None => return false };
+        if flags & U == 0 || flags & R == 0 || (write && flags & W == 0) {
+            return false;
+        }
+        page = match page.checked_add(PAGE) { Some(next) => next, None => return false };
+    }
+    true
 }
 
 pub fn current_is_user() -> bool {

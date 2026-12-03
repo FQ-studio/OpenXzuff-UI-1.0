@@ -1,0 +1,28 @@
+GNB-ARTIFACT-MANIFEST 0
+name = train
+kind = neural-training-job
+status = specification-placeholder
+architecture = rv64
+encoding = utf-8
+
+[model]
+architecture = pending
+parameter_count = pending
+tokenizer = gravity-multilingual-tokenizer
+context_length = pending
+
+[training]
+backend = cpp20
+device_policy = cpu-first
+gpu_required = false
+dataset = finetuning.gnb
+optimizer = pending
+loss = pending
+checkpoint_interval = pending
+resume_support = required
+reproducibility_seed = required
+
+[outputs]
+checkpoint = pending
+training_metrics = pending
+validation_metrics = pending

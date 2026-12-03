@@ -1,0 +1,30 @@
+GNB-ARTIFACT-MANIFEST 0
+name = test
+kind = model-validation-suite
+status = specification-placeholder
+architecture = rv64
+encoding = utf-8
+
+[test_suites]
+tokenizer = planned
+language_detection = GLPS
+multilingual_dialogue = planned
+context_retention = planned
+sentence_quality = planned
+rag_grounding = planned
+skill_execution = planned
+arithmetic_correctness = GAIL
+safety = required
+regression = required
+
+[metrics]
+language_accuracy = pending
+response_quality = pending
+context_consistency = pending
+hallucination_rate = pending
+latency = pending
+memory_usage = pending
+
+[policy]
+fail_on_regression = true
+require_dataset_provenance = true
