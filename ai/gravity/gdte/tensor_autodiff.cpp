@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -64,14 +65,15 @@ public:
         return make(y,{{prediction,5},{target_node,6}});
     }
     void backward(Node* root){
-        std::vector<Node*> order,stack{root};
+        std::vector<Node*> order;
         std::vector<Node*> seen;
-        while(!stack.empty()){
-            Node* n=stack.back();stack.pop_back();
-            if(std::find(seen.begin(),seen.end(),n)!=seen.end())continue;
-            seen.push_back(n);order.push_back(n);
-            for(auto p:n->parents)stack.push_back(p.first);
-        }
+        std::function<void(Node*)> visit = [&](Node* n) {
+            if(std::find(seen.begin(),seen.end(),n)!=seen.end()) return;
+            seen.push_back(n);
+            for(const auto& p:n->parents) visit(p.first);
+            order.push_back(n);
+        };
+        visit(root);
         root->grad=Tensor(root->value.rows,root->value.cols,1.0);
         for(auto it=order.rbegin();it!=order.rend();++it){
             Node* n=*it;
