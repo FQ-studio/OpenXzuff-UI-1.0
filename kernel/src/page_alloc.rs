@@ -4,6 +4,7 @@ use crate::memory::{MemoryMap, Range};
 
 pub const PAGE_SIZE: usize = 4096;
 const MAX_PAGES: usize = 16384;
+pub const MAX_MANAGED_BYTES: usize = PAGE_SIZE * MAX_PAGES;
 const MAX_RANGES: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
