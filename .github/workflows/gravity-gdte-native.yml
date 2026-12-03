@@ -1,0 +1,51 @@
+name: Gravity Native GDTE Distributed Protocol Smoke Test
+on:
+  push:
+    branches: [gravity-gdte-native-prototype]
+    paths: ["ai/gravity/gdte/**", ".github/workflows/gravity-gdte-native.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/**", ".github/workflows/gravity-gdte-native.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    name: Native C++ gradient worker \${{ matrix.worker }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native worker
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/gdte_smoke.cpp -o gdte_smoke
+      - name: Compute gradient shard
+        run: ./gdte_smoke worker "\${{ matrix.worker }}" "worker-\${{ matrix.worker }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-gradient-\${{ matrix.worker }}
+          path: worker-\${{ matrix.worker }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  aggregate:
+    name: Aggregate gradients and write GAC checkpoint
+    needs: worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: worker-gradient-*
+          path: gradients
+          merge-multiple: true
+      - name: Compile native coordinator
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/gdte_smoke.cpp -o gdte_smoke
+      - name: Aggregate all four worker gradients
+        run: ./gdte_smoke reduce gradients gravity-step-0001.gac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gravity-gdte-smoke-checkpoint
+          path: gravity-step-0001.gac
+          if-no-files-found: error
+          retention-days: 14
