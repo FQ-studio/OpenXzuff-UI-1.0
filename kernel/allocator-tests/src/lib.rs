@@ -121,6 +121,33 @@ mod tests {
     }
 
     #[test]
+    fn bounded_allocator_map_caps_total_ram_across_discontiguous_ranges() {
+        let mut map = MemoryMap::new();
+        map.add(0x1000, 0x9000).unwrap(); // 8 pages
+        map.add(0x20000, 0x30000).unwrap(); // 16 pages
+        map.reserve(0x2000, 0x3000).unwrap();
+
+        let bounded = map.bounded_ram_bytes(12 * PAGE_SIZE).unwrap();
+        let mut pages = PageAllocator::new();
+        assert_eq!(pages.init(&bounded), Ok(11));
+        assert_eq!(pages.managed_pages(), 11);
+        while let Some(page) = pages.alloc() {
+            assert!(page < 0x9000 || (0x20000..0x24000).contains(&page));
+            assert_ne!(page, 0x2000);
+        }
+    }
+
+    #[test]
+    fn bounded_allocator_map_handles_qemu_128mib_ram_without_truncation() {
+        let mut map = MemoryMap::new();
+        map.add(0x8000_0000, 0x8800_0000).unwrap();
+        let bounded = map.bounded_ram_bytes(super::page_alloc::MAX_MANAGED_BYTES).unwrap();
+        let mut pages = PageAllocator::new();
+        assert_eq!(pages.init(&bounded), Ok(16_384));
+        assert_eq!(pages.managed_pages(), 16_384);
+    }
+
+    #[test]
     fn invalid_late_ram_range_does_not_leave_partial_allocator_state() {
         let mut map = MemoryMap::new();
         map.add(0x1000, 0x5000).unwrap();
