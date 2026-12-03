@@ -1,0 +1,23 @@
+name: Gravity Transformer Backward Kernel Tests
+on:
+  push:
+    branches: [gravity-transformer-backward-prototype]
+    paths:
+      - "ai/gravity/gdte/transformer_backward.cpp"
+      - ".github/workflows/gravity-transformer-backward.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/gdte/transformer_backward.cpp"
+      - ".github/workflows/gravity-transformer-backward.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backward-cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile backward kernels
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/transformer_backward.cpp -o transformer_backward
+      - name: Run finite-difference gradient checks
+        run: ./transformer_backward
