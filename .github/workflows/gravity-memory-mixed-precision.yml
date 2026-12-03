@@ -1,0 +1,19 @@
+name: Gravity Memory Planner and Mixed Precision
+on:
+  push:
+    branches: [gravity-memory-mixed-precision]
+    paths: ["ai/gravity/gdte/memory_mixed_precision.cpp", ".github/workflows/gravity-memory-mixed-precision.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/memory_mixed_precision.cpp", ".github/workflows/gravity-memory-mixed-precision.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-cpu-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C++20 memory and mixed precision prototype
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/memory_mixed_precision.cpp -o memory_mixed_precision
+      - name: Validate arena and BF16 operations
+        run: ./memory_mixed_precision

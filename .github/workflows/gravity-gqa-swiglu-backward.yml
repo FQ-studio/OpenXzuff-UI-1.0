@@ -1,0 +1,19 @@
+name: Gravity GQA and SwiGLU Backward
+on:
+  push:
+    branches: [gravity-gqa-swiglu-backward]
+    paths: ["ai/gravity/gdte/gqa_swiglu_backward.cpp", ".github/workflows/gravity-gqa-swiglu-backward.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/gqa_swiglu_backward.cpp", ".github/workflows/gravity-gqa-swiglu-backward.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-cpu-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C++20 GQA and SwiGLU kernels
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/gqa_swiglu_backward.cpp -o gqa_swiglu_backward
+      - name: Validate forward and backward gradients
+        run: ./gqa_swiglu_backward

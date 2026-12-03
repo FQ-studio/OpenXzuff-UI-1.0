@@ -1,0 +1,23 @@
+name: Gravity Transformer CPU Kernel Tests
+on:
+  push:
+    branches: [gravity-transformer-cpu-kernels]
+    paths:
+      - "ai/gravity/gdte/transformer_cpu_kernels.cpp"
+      - ".github/workflows/gravity-transformer-cpu.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/gdte/transformer_cpu_kernels.cpp"
+      - ".github/workflows/gravity-transformer-cpu.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transformer-cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C++20 transformer kernels
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/transformer_cpu_kernels.cpp -o transformer_cpu_kernels
+      - name: Test RMSNorm RoPE GQA causal masking and SwiGLU
+        run: ./transformer_cpu_kernels
