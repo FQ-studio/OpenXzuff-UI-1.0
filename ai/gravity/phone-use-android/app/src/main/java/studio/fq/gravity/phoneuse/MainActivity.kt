@@ -21,7 +21,7 @@ import android.widget.Toast
 data class GameProfile(val title: String, val packageNames: List<String>)
 
 class MainActivity : Activity() {
-    private val prefs by lazy { getSharedPreferences("gravity_profile", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("gravity_profile", MODE_PRIVATE) }\n    private val gravityEngine by lazy { GravityInferenceEngine(GravityKnowledgeStore(this)) }
     private val games = listOf(
         GameProfile("Roblox", listOf("com.roblox.client")),
         GameProfile("Free Fire", listOf("com.dts.freefireth", "com.dts.freefiremax")),
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         messages.addView(chatBubble("Hello, $displayName! I'm Gravity AI. What would you like to explore today?", false))
         messages.addView(space(12))
-        messages.addView(chatBubble("I can chat with you, and my Live Voice and AI Agent features will be added as they are implemented and tested.", false))
+        messages.addView(chatBubble("Local SQL/RAG response engine is connected. The trained neural model and Live Voice are not included yet.", false))
         scroll.addView(messages)
         root.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
                 if (text.isNotEmpty()) {
                     messages.addView(chatBubble(text, true))
                     messages.addView(space(8))
-                    messages.addView(chatBubble("Chat interface is ready. The Gravity AI inference backend is not connected yet.", false))
+                    messages.addView(chatBubble(gravityEngine.respond(text), false))
                     messageInput.text.clear()
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                 }
