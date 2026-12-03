@@ -46,8 +46,8 @@ class GravityKnowledgeStore(context: Context) :
                 val body = cursor.getString(1)
                 val titleText = title.lowercase(Locale.ROOT)
                 val bodyText = body.lowercase(Locale.ROOT)
-                val score = terms.sumOf { term ->
-                    when {
+                val score = terms.fold(0) { total, term ->
+                    total + when {
                         titleText.contains(term) -> 2
                         bodyText.contains(term) -> 1
                         else -> 0
