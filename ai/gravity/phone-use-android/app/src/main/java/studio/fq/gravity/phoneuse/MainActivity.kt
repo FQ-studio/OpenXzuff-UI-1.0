@@ -79,7 +79,7 @@ class MainActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
             background = rounded(panel, 14)
             setPadding(dp(15), dp(13), dp(15), dp(13))
         }
