@@ -16,6 +16,14 @@ The launcher checks whether a supported game package is installed, then opens it
 
 The launcher does **not** yet read gameplay frames, understand game state, or control a character. It is a test entry point for later, permission-based accessibility work.
 
+## Game Agent foundation
+- Game-agnostic observation and action proposal models are in `app/src/main/java/studio/fq/gravity/phoneuse/game/GameModels.kt`.
+- `GameAgentCoordinator.kt` requires explicit approval for each proposed action and blocks public competitive automation.
+- `GameBenchmarkScore.kt` records a preliminary score from controlled benchmark episodes.
+- See `GAME_AGENT_BENCHMARK.md` for the fair-comparison protocol.
+
+The included policy is only a weak plumbing baseline. It is not the trained Gravity AI and does not yet perceive or play any commercial game.
+
 Initial testing scope:
 - Launch the game and confirm it opens.
 - Test UI observation and accessibility behavior where the game exposes accessible elements.
@@ -27,6 +35,7 @@ Initial testing scope:
 - MediaProjection screen capture and foreground-service lifecycle.
 - Voice input/output.
 - Game-state vision and user-approved control pipeline.
+- Trained game strategy policy and benchmark simulator.
 - Task planner, permission manager, audit log, and safety confirmation UI.
 - HyperOS-specific background behavior validation.
 - Automated tests and GitHub Actions build verification.
