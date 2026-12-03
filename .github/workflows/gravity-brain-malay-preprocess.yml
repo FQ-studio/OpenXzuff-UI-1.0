@@ -1,0 +1,61 @@
+name: Gravity Brain Malay Corpus Preprocessing
+
+on:
+  push:
+    branches:
+      - gravity-brain-0.5b
+    paths:
+      - "ai/gravity/data/scripts/prepare_parquet_corpus.py"
+      - ".github/workflows/gravity-brain-malay-preprocess.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preprocess-malay-shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Parquet reader
+        run: python -m pip install --disable-pip-version-check pyarrow==19.0.1
+      - name: Download pinned FineWeb2 Malay shard
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p work/raw work/processed
+          curl --fail --location --retry 5 --retry-delay 3 --retry-all-errors \
+            "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/zsm_Latn/train/000_00000.parquet" \
+            --output work/raw/000_00000.parquet
+          echo "300c56cbd5092958886b6f7ab0d08bbf1c3267243a6d8cabe2e0448ce1eda71e  work/raw/000_00000.parquet" | sha256sum --check
+          cat > work/raw/provenance.json <<'JSON'
+          {
+            "dataset": "HuggingFaceFW/fineweb-2",
+            "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+            "path": "data/zsm_Latn/train/000_00000.parquet",
+            "license": "Open Data Commons Attribution License (ODC-By) 1.0",
+            "attribution_required": true,
+            "sha256": "300c56cbd5092958886b6f7ab0d08bbf1c3267243a6d8cabe2e0448ce1eda71e"
+          }
+          JSON
+      - name: Normalize and exact-deduplicate text
+        run: |
+          python ai/gravity/data/scripts/prepare_parquet_corpus.py \
+            --input work/raw/000_00000.parquet \
+            --output work/processed/fineweb2-ms-000.jsonl.gz \
+            --manifest work/processed/manifest.json \
+            --text-column text --min-chars 40 --max-chars 200000
+      - name: Attach source provenance
+        run: cp work/raw/provenance.json work/processed/provenance.json
+      - name: Upload preprocessed shard and audit manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-brain-malay-preprocessed-shard-000
+          path: work/processed/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
