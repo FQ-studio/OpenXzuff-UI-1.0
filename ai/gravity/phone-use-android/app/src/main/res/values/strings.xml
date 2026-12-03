@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gravity Phone Use</string>
+    <string name="app_name">Gravity AI</string>
     <string name="accessibility_service_description">Membolehkan Gravity AI membaca elemen antara muka yang boleh diakses dan menjalankan tindakan yang dibenarkan pengguna.</string>
 </resources>
