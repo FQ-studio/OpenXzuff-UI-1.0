@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   neural-worker:
-    name: Neural backprop worker \${{ matrix.worker }}
+    name: Neural backprop worker ${{ matrix.worker }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -21,11 +21,11 @@ jobs:
       - name: Compile native neural worker
         run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/neural_smoke.cpp -o neural_smoke
       - name: Forward pass and backpropagation
-        run: ./neural_smoke worker "\${{ matrix.worker }}" "neural-worker-\${{ matrix.worker }}.txt"
+        run: ./neural_smoke worker "${{ matrix.worker }}" "neural-worker-${{ matrix.worker }}.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: neural-gradient-\${{ matrix.worker }}
-          path: neural-worker-\${{ matrix.worker }}.txt
+          name: neural-gradient-${{ matrix.worker }}
+          path: neural-worker-${{ matrix.worker }}.txt
           if-no-files-found: error
           retention-days: 7
   neural-aggregate:
