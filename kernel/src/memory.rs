@@ -53,5 +53,25 @@ impl MemoryMap {
         self.reserved[..self.reserved_len].iter().filter_map(|r| *r)
     }
 
+    /// Return a copy whose RAM ranges consume at most max_bytes in discovery order.
+    /// Reserved ranges are preserved; the resulting map never silently truncates
+    /// an allocator inventory after initialization begins.
+    pub fn bounded_ram_bytes(&self, max_bytes: usize) -> Result<Self, MapError> {
+        let mut bounded = Self::new();
+        let mut remaining = max_bytes;
+        for range in self.ram_ranges() {
+            if remaining == 0 { break; }
+            let length = range.end - range.start;
+            let take = core::cmp::min(length, remaining);
+            let end = range.start.checked_add(take).ok_or(MapError::InvalidRange)?;
+            bounded.add(range.start, end)?;
+            remaining -= take;
+        }
+        for range in self.reserved_ranges() {
+            bounded.reserve(range.start, range.end)?;
+        }
+        Ok(bounded)
+    }
+
     pub fn ram_count(&self) -> usize { self.ram_len }
 }
