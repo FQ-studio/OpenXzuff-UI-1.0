@@ -32,7 +32,7 @@ static std::uint16_t to_bf16(float x){
  return static_cast<std::uint16_t>(u>>16);
 }
 static float from_bf16(std::uint16_t x){return std::bit_cast<float>(static_cast<std::uint32_t>(x)<<16);}
-struct Matrix{std::size_t r,c;std::vector<float>x;Matrix(std::size_t R,std::size_t C):r(R),c(C),x(R*C){}float&at(std::size_t i,std::size_t j){return x[i*c+j];}};
+struct Matrix{std::size_t r,c;std::vector<float>x;Matrix(std::size_t R,std::size_t C):r(R),c(C),x(R*C){}float&at(std::size_t i,std::size_t j){return x[i*c+j];}float at(std::size_t i,std::size_t j)const{return x[i*c+j];}};
 static Matrix bf16_matmul_fp32(const Matrix&a,const Matrix&b){
  req(a.c==b.r,"matmul shape mismatch");Matrix y(a.r,b.c);
  for(std::size_t i=0;i<a.r;++i)for(std::size_t k=0;k<a.c;++k){float av=from_bf16(to_bf16(a.at(i,k)));for(std::size_t j=0;j<b.c;++j){float bv=from_bf16(to_bf16(b.at(k,j)));y.at(i,j)+=av*bv;}}
