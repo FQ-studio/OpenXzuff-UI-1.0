@@ -1,3 +1,4 @@
+// Native training engine prototype: reverse-mode autodiff + AdamW.
 #include <array>
 #include <cmath>
 #include <cstddef>
