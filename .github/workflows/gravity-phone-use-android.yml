@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  build-debug-apk:
+  verify-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -32,8 +32,14 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
