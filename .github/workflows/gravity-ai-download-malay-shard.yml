@@ -1,0 +1,62 @@
+name: Gravity AI Download Malay Shard 000
+
+on:
+  push:
+    branches:
+      - ai/8b-token-corpus-plan
+    paths:
+      - ".github/workflows/gravity-ai-download-malay-shard.yml"
+  workflow_dispatch:
+    inputs:
+      confirm_download:
+        description: Confirm download of the ODC-By FineWeb2 Malay shard
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    if: github.event_name == 'push' || inputs.confirm_download
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Download pinned FineWeb2 Malay shard
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p gravity-ai-raw
+          url="https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/zsm_Latn/train/000_00000.parquet"
+          curl --fail --location --retry 5 --retry-delay 3 --retry-all-errors \
+            --output gravity-ai-raw/000_00000.parquet "$url"
+          expected="300c56cbd5092958886b6f7ab0d08bbf1c3267243a6d8cabe2e0448ce1eda71e"
+          actual="$(sha256sum gravity-ai-raw/000_00000.parquet | awk '{print $1}')"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "SHA-256 mismatch: expected $expected, got $actual" >&2
+            exit 1
+          fi
+          cat > gravity-ai-raw/provenance.json <<'JSON'
+          {
+            "dataset": "HuggingFaceFW/fineweb-2",
+            "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+            "path": "data/zsm_Latn/train/000_00000.parquet",
+            "license_metadata": "odc-by",
+            "license": "Open Data Commons Attribution License (ODC-By) 1.0",
+            "sha256": "300c56cbd5092958886b6f7ab0d08bbf1c3267243a6d8cabe2e0448ce1eda71e",
+            "attribution_required": true,
+            "status": "downloaded-and-checksum-verified"
+          }
+          JSON
+          du -h gravity-ai-raw/000_00000.parquet
+          cat gravity-ai-raw/provenance.json
+
+      - name: Upload verified raw shard
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-ai-fineweb2-ms-000
+          path: gravity-ai-raw/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

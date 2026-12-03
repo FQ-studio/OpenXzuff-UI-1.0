@@ -1,0 +1,58 @@
+name: Gravity AI Dataset Inventory
+
+on:
+  push:
+    branches:
+      - ai/8b-token-corpus-plan
+    paths:
+      - ".github/workflows/gravity-ai-dataset-inventory.yml"
+      - "ai/gravity/data/scripts/list_hf_dataset_files.sh"
+  workflow_dispatch:
+    inputs:
+      dataset_repo:
+        description: Hugging Face dataset repository (owner/name)
+        required: true
+        default: HuggingFaceFW/fineweb-2
+      revision:
+        description: Dataset revision or branch
+        required: true
+        default: main
+      dataset_folder:
+        description: Dataset folder to inventory
+        required: true
+        default: data/zsm_Latn/train
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install jq
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y jq
+
+      - name: Inventory dataset with curl
+        env:
+          DATASET_REPO: ${{ inputs.dataset_repo || 'HuggingFaceFW/fineweb-2' }}
+          DATASET_REVISION: ${{ inputs.revision || 'main' }}
+          DATASET_FOLDER: ${{ inputs.dataset_folder || 'data/zsm_Latn/train' }}
+        run: |
+          set -Eeuo pipefail
+          bash ./ai/gravity/data/scripts/list_hf_dataset_files.sh \
+            "$DATASET_REPO" "$DATASET_REVISION" "$DATASET_FOLDER" dataset-inventory.json
+          cat dataset-inventory.json
+
+      - name: Upload inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-ai-dataset-inventory
+          path: dataset-inventory.json
+          if-no-files-found: error
+          retention-days: 14
