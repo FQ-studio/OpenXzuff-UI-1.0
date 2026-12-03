@@ -58,19 +58,39 @@ private:
   }
  }
  std::int64_t factor(){
-  skip();
-  if(take('+'))return factor();
-  if(take('-')){auto v=factor();if(v==INT64_MIN)throw "integer overflow";return -v;}
-  if(take('(')){auto v=expression();if(!take(')'))throw "missing closing parenthesis";return v;}
+  // Parse unary signs before the primary so the full signed 64-bit domain,
+  // including INT64_MIN, is representable without overflowing a positive
+  // intermediate magnitude.
+  bool negative=false;
+  for(;;){
+   skip();
+   if(pos_<s_.size()&&s_[pos_]=='+'){++pos_;continue;}
+   if(pos_<s_.size()&&s_[pos_]=='-'){negative=!negative;++pos_;continue;}
+   break;
+  }
+  if(take('(')){
+   auto v=expression();
+   if(!take(')'))throw "missing closing parenthesis";
+   if(negative){
+    if(v==INT64_MIN)throw "integer overflow";
+    return -v;
+   }
+   return v;
+  }
   skip();
   if(pos_>=s_.size()||!std::isdigit(static_cast<unsigned char>(s_[pos_])))throw "expected number";
-  std::int64_t v=0;
+  const std::uint64_t limit=negative
+      ? (static_cast<std::uint64_t>(INT64_MAX)+1U)
+      : static_cast<std::uint64_t>(INT64_MAX);
+  std::uint64_t magnitude=0;
   while(pos_<s_.size()&&std::isdigit(static_cast<unsigned char>(s_[pos_]))){
-   int digit=s_[pos_++]-'0';
-   if(v>(INT64_MAX-digit)/10)throw "integer overflow";
-   v=v*10+digit;
+   const auto digit=static_cast<std::uint64_t>(s_[pos_++]-'0');
+   if(magnitude>(limit-digit)/10U)throw "integer overflow";
+   magnitude=magnitude*10U+digit;
   }
-  return v;
+  if(negative&&magnitude==static_cast<std::uint64_t>(INT64_MAX)+1U)return INT64_MIN;
+  const auto value=static_cast<std::int64_t>(magnitude);
+  return negative?-value:value;
  }
  std::string_view s_;
  std::size_t pos_{};
@@ -156,16 +176,72 @@ std::string SentenceEngine::compose(std::string_view question,std::int64_t answe
 bool GailRuntime::load(std::string_view source,std::string* error){
  loaded_=false;
  add_=subtract_=multiply_=divide_=false;
- const bool envelope=has(source,"@start")&&has(source,"@ai")&&has(source,"mode native;")&&
-  has(source,"precision int8;")&&has(source,"code_end;");
- const bool sentence=has(source,"answer + sentence")&&has(source,"sentence by_ai();");
- if(!envelope){if(error)*error="GAIL requires @start, @ai, native mode, int8 precision and code_end;";return false;}
- if(!sentence){if(error)*error="GAIL requires answer + sentence { sentence by_ai(); }";return false;}
- add_=has(source,"quest : have +")&&has(source,"mechanism : plus number with number");
- subtract_=has(source,"quest : have -")&&has(source,"mechanism : subtract number from number");
- multiply_=has(source,"quest : have *")&&has(source,"mechanism : multiply number with number");
- divide_=has(source,"quest : have ÷")&&has(source,"mechanism : divide number by number");
- if(!(add_||subtract_||multiply_||divide_)){if(error)*error="GAIL declares no supported arithmetic mechanisms";return false;}
+
+ // Strip line comments before parsing so declarations hidden in comments
+ // cannot accidentally enable an operation.
+ std::string clean;
+ clean.reserve(source.size());
+ for(std::size_t i=0;i<source.size();){
+  if(i+1<source.size()&&source[i]=='/'&&source[i+1]=='/'){
+   while(i<source.size()&&source[i]!='\n')++i;
+   continue;
+  }
+  clean.push_back(source[i++]);
+ }
+ const auto section=[&](std::string_view name)->std::string{
+  const auto marker=clean.find(name);
+  if(marker==std::string::npos)return {};
+  const auto open=clean.find('{',marker+name.size());
+  if(open==std::string::npos)return {};
+  std::size_t depth=1;
+  for(std::size_t i=open+1;i<clean.size();++i){
+   if(clean[i]=='{')++depth;
+   else if(clean[i]=='}'&&--depth==0)return clean.substr(open+1,i-open-1);
+  }
+  return {};
+ };
+ const auto start=section("@start");
+ const auto ai=section("@ai");
+ if(start.empty()||ai.empty()){
+  if(error)*error="GAIL requires balanced @start { ... } and @ai { ... } blocks";
+  return false;
+ }
+ if(!has(start,"mode native;")||!has(start,"precision int8;")){
+  if(error)*error="@start must declare mode native; and precision int8;";
+  return false;
+ }
+ if(!has(clean,"code_end;")&&!has(clean,"end_code();")){
+  if(error)*error="GAIL program requires code_end; or end_code();";
+  return false;
+ }
+
+ // A mechanism is enabled only by a quest declaration followed by its
+ // matching mechanism declaration inside the same @ai block.
+ const auto declared=[&](std::string_view quest,std::string_view mechanism){
+  const auto q=ai.find(quest);
+  if(q==std::string::npos)return false;
+  const auto m=ai.find("mechanism :",q+quest.size());
+  if(m==std::string::npos)return false;
+  const auto next=ai.find("quest :",q+quest.size());
+  if(next!=std::string::npos&&m>next)return false;
+  const auto line_end=ai.find('\n',m);
+  const auto declaration=ai.substr(m,line_end==std::string::npos?std::string::npos:line_end-m);
+  return declaration.find(mechanism)!=std::string::npos;
+ };
+ add_=declared("quest : have +","plus number with number");
+ subtract_=declared("quest : have -","subtract number from number");
+ multiply_=declared("quest : have *","multiply number with number");
+ divide_=declared("quest : have ÷","divide number by number");
+ if(!(add_||subtract_||multiply_||divide_)){
+  if(error)*error="no supported arithmetic quest/mechanism pairs found in @ai";
+  return false;
+ }
+ const auto sentence=ai.find("answer + sentence");
+ if(sentence==std::string::npos||
+    ai.find("sentence by_ai();",sentence)==std::string::npos){
+  if(error)*error="@ai requires answer + sentence { sentence by_ai(); }";
+  return false;
+ }
  loaded_=true;
  if(error)error->clear();
  return true;

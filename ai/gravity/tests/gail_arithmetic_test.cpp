@@ -2,6 +2,7 @@
 #include <array>
 #include <cassert>
 #include <iostream>
+#include <limits>
 #include <string>
 
 int main(){
@@ -15,6 +16,14 @@ int main(){
  assert(engine.evaluate("(2 + 3) * 4").ok && engine.evaluate("(2 + 3) * 4").value==20);
  assert(!engine.evaluate("1 / 0").ok);
  assert(!engine.evaluate("9223372036854775807 + 1").ok);
+ assert(engine.evaluate("-9223372036854775808").ok &&
+        engine.evaluate("-9223372036854775808").value==std::numeric_limits<std::int64_t>::min());
+ assert(engine.evaluate("(-9223372036854775808)").ok &&
+        engine.evaluate("(-9223372036854775808)").value==std::numeric_limits<std::int64_t>::min());
+ assert(!engine.evaluate("9223372036854775808").ok);
+ assert(!engine.evaluate("-9223372036854775809").ok);
+ assert(!engine.evaluate("-9223372036854775808 / -1").ok);
+ assert(!engine.evaluate("-9223372036854775808 - 1").ok);
 
  GailRuntime runtime;
  std::string error;
