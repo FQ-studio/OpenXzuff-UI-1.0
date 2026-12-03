@@ -6,7 +6,8 @@
 #include <vector>
 
 struct Tensor {
-    std::size_t rows,cols;std::vector<double> data;
+    std::size_t rows=0,cols=0;std::vector<double> data;
+    Tensor()=default;
     Tensor(std::size_t r,std::size_t c,double v=0):rows(r),cols(c),data(r*c,v){if(!r||!c)throw std::runtime_error("empty tensor");}
     double& operator()(std::size_t r,std::size_t c){return data.at(r*cols+c);}
     double operator()(std::size_t r,std::size_t c)const{return data.at(r*cols+c);}
