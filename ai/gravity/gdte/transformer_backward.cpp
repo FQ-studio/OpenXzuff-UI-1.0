@@ -38,7 +38,8 @@ static Tensor gqa_forward(const Tensor&q,const Tensor&k,const Tensor&v,std::size
         check(z>0&&std::isfinite(z),"GQA softmax invalid");
         for(std::size_t d=0;d<dim;++d)for(std::size_t t=0;t<=pos;++t)out(pos,baseq+d)+=(scores[t]/z)*v(t,basekv+d);
     }
-    if(cache)*cache={qr,kr,qh,kh,dim};return out;
+    if(cache) { *cache={qr,kr,qh,kh,dim}; }
+    return out;
 }
 struct GqaGrad {Tensor dq,dk,dv;};
 static GqaGrad gqa_backward(const Tensor&dout,const Tensor&v,const GqaCache&c){
@@ -53,7 +54,6 @@ static GqaGrad gqa_backward(const Tensor&dout,const Tensor&v,const GqaCache&c){
         double z=0;for(double&s:prob){s=std::exp(s-mx);z+=s;}for(double&s:prob)s/=z;
         double weighted=0;
         for(std::size_t t=0;t<=pos;++t){
-            dp[t]=dot_row(dout,pos,v,t,bq /* corrected below */,0);
             double val=0;for(std::size_t d=0;d<dim;++d)val+=dout(pos,bq+d)*v(t,bkv+d);
             dp[t]=val;weighted+=prob[t]*val;
             for(std::size_t d=0;d<dim;++d)dv(t,bkv+d)+=prob[t]*dout(pos,bq+d);
@@ -73,7 +73,8 @@ struct NormCache {Tensor x;std::vector<double>w,inv;double eps;};
 static Tensor rms_forward(const Tensor&x,const std::vector<double>&w,NormCache*cache=nullptr,double eps=1e-6){
     check(w.size()==x.cols&&eps>0,"RMSNorm shape/epsilon invalid");Tensor y(x.rows,x.cols);std::vector<double>inv(x.rows);
     for(std::size_t r=0;r<x.rows;++r){double ms=0;for(std::size_t j=0;j<x.cols;++j)ms+=x(r,j)*x(r,j);inv[r]=1/std::sqrt(ms/x.cols+eps);for(std::size_t j=0;j<x.cols;++j)y(r,j)=x(r,j)*inv[r]*w[j];}
-    if(cache)*cache={x,w,inv,eps};return y;
+    if(cache) { *cache={x,w,inv,eps}; }
+    return y;
 }
 static std::pair<Tensor,std::vector<double>> rms_backward(const Tensor&dy,const NormCache&c){
     check(dy.rows==c.x.rows&&dy.cols==c.x.cols,"RMSNorm backward shape mismatch");Tensor dx(dy.rows,dy.cols);std::vector<double>dw(dy.cols,0);
