@@ -4,6 +4,7 @@ use crate::memory::{MemoryMap, Range};
 
 pub const PAGE_SIZE: usize = 4096;
 const MAX_PAGES: usize = 16384;
+pub const MAX_MANAGED_BYTES: usize = PAGE_SIZE * MAX_PAGES;
 const MAX_RANGES: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +57,13 @@ impl PageAllocator {
                 if !blocked {
                     // Avoid duplicate entries if firmware describes overlapping RAM.
                     if !self.ledger[..self.ledger_len].contains(&addr) {
-                        if self.ledger_len == MAX_PAGES { return Ok(self.free_len); }
+                        if self.ledger_len == MAX_PAGES {
+                            // Never report success for a silently truncated RAM map.
+                            // Reset the staged inventory so callers cannot use a partial pool.
+                            self.free_len = 0;
+                            self.ledger_len = 0;
+                            return Err(AllocError::Capacity);
+                        }
                         self.ledger[self.ledger_len] = addr;
                         self.ledger_len += 1;
                         self.free_stack[self.free_len] = addr;
