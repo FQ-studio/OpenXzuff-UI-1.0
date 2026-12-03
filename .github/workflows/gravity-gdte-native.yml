@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   worker:
-    name: Native C++ gradient worker \${{ matrix.worker }}
+    name: Native C++ gradient worker ${{ matrix.worker }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -21,11 +21,11 @@ jobs:
       - name: Compile native worker
         run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/gdte_smoke.cpp -o gdte_smoke
       - name: Compute gradient shard
-        run: ./gdte_smoke worker "\${{ matrix.worker }}" "worker-\${{ matrix.worker }}.txt"
+        run: ./gdte_smoke worker "${{ matrix.worker }}" "worker-${{ matrix.worker }}.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: worker-gradient-\${{ matrix.worker }}
-          path: worker-\${{ matrix.worker }}.txt
+          name: worker-gradient-${{ matrix.worker }}
+          path: worker-${{ matrix.worker }}.txt
           if-no-files-found: error
           retention-days: 7
   aggregate:
