@@ -21,6 +21,6 @@
   "training_token_target": 8000000000,
   "preferred_training_dtype": "bfloat16",
   "phone_quantization_targets": ["int8", "int4"],
-  "native_runtime_target": "Gravity C++ / GNB",
+  "native_runtime_target": "Gravity C++ / GNB (planned; separate GAIL PR #19 not integrated)",
   "status": "architecture_specification_only"
 }
