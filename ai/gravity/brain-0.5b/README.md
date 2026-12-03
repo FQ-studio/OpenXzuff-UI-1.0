@@ -28,10 +28,10 @@ The project has an 8B-token corpus target. The existing dataset pipeline downloa
 
 1. Freeze and test the Gravity tokenizer and multilingual coverage.
 2. Prepare a legally reviewed, deduplicated 8B-token corpus with immutable manifests.
-3. Implement and test the native Gravity training/inference path and checkpoint format.
+3. Integrate the existing C++ GAIL/knowledge/inference groundwork from the separate, still-open PR #19 (`feat/gail-compiler-cli`), then implement and test the native neural training/inference path and checkpoint format.
 4. Train on suitable GPU compute; ordinary GitHub-hosted CPU runners are not a suitable 0.5B pretraining environment.
 5. Publish checkpoint metadata, training logs, dataset-manifest hash, and held-out evaluation results.
 6. Convert/export to GNB and validate native C++ inference before Android integration.
 7. Quantize to INT8/INT4 and measure RAM, latency, and answer quality on target Android hardware.
 
-No model quality, multilingual fluency, game-playing ability, or Android inference capability is claimed by this architecture specification.
+The C++ GAIL implementation is currently in a separate unmerged PR (#19); this branch does not yet contain or link that runtime. Its deterministic arithmetic and language templates are not a trained neural model. No model quality, multilingual fluency, game-playing ability, or Android inference capability is claimed by this architecture specification.
