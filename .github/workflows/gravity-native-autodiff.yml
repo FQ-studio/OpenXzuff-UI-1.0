@@ -1,0 +1,55 @@
+name: Gravity Native Autodiff GDTE Test
+on:
+  push:
+    branches: [gravity-native-training-engine]
+    paths:
+      - "ai/gravity/gdte/native_autodiff.cpp"
+      - ".github/workflows/gravity-native-autodiff.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/gdte/native_autodiff.cpp"
+      - ".github/workflows/gravity-native-autodiff.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  autodiff-worker:
+    name: Native autodiff worker ${{ matrix.worker }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile C++20 autodiff engine
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/native_autodiff.cpp -o native_autodiff
+      - name: Compute reverse-mode gradients for shard
+        run: ./native_autodiff worker "${{ matrix.worker }}" "autodiff-worker-${{ matrix.worker }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autodiff-gradient-${{ matrix.worker }}
+          path: autodiff-worker-${{ matrix.worker }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  autodiff-coordinator:
+    name: Aggregate gradients and run native AdamW
+    needs: autodiff-worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: autodiff-gradient-*
+          path: autodiff-gradients
+          merge-multiple: true
+      - name: Compile coordinator
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/native_autodiff.cpp -o native_autodiff
+      - name: Aggregate autodiff gradients and update parameters
+        run: ./native_autodiff aggregate autodiff-gradients gravity-native-autodiff-step-0001.gac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gravity-native-autodiff-gac
+          path: gravity-native-autodiff-step-0001.gac
+          if-no-files-found: error
+          retention-days: 14
