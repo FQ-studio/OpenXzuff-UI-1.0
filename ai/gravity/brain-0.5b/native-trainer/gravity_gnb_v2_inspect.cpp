@@ -71,7 +71,7 @@ int main(int argc,char** argv) {
      h.payload_bytes>static_cast<uint64_t>(std::numeric_limits<size_t>::max())){
     std::cerr<<"GNB_BOUNDS=FAIL\n"; return 6;
   }
-  std::string manifest(static_cast<size_t>(h.manifest_bytes),'\\0');
+  std::string manifest(static_cast<size_t>(h.manifest_bytes),'\0');
   if(!read_exact(f,manifest.data(),manifest.size())){
     std::cerr<<"GNB_MANIFEST=FAIL\n"; return 7;
   }
@@ -119,7 +119,7 @@ int main(int argc,char** argv) {
       std::cerr<<"GNB_SHAPE_PRODUCT=FAIL index="<<i<<"\n"; return 18;
     }
     const std::string name(reinterpret_cast<const char*>(payload.data()+cursor),r.name_bytes);
-    if(name.find('\\0')!=std::string::npos || !names.insert(name).second){
+    if(name.find('\0')!=std::string::npos || !names.insert(name).second){
       std::cerr<<"GNB_TENSOR_NAME=FAIL index="<<i<<"\n"; return 12;
     }
     cursor+=r.name_bytes;
