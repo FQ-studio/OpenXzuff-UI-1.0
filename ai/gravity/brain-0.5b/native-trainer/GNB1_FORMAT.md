@@ -112,3 +112,37 @@ manifest is not yet semantically validated, tensor names are not yet checked
 against the Gravity Brain architecture map, and no trained weights or
 inference integration are provided. Do not treat a passing container test as
 proof that the 0.5B model is trained or executable.
+
+
+## Gravity Brain 0.5B architecture metadata validation
+
+The separate standard-library tool `gravity_architecture_validator.py` checks a
+JSON architecture manifest against `../model_config.json`. Its tensor naming
+contract is:
+
+- `token_embedding.weight`
+- Per layer `layers.N.attention.{q_proj,k_proj,v_proj,o_proj}.weight`
+- Per layer `layers.N.mlp.{gate_proj,up_proj,down_proj}.weight`
+- Per layer `layers.N.{input_norm,post_attention_norm}.weight`
+- `final_norm.weight`
+
+Expected shapes are derived from the checked-in model configuration:
+hidden=1536, query heads=24, KV heads=8, head dimension=64, FFN=4096,
+vocabulary=32768, layers=18. Thus K/V projection output width is
+`8 * 64 = 512`. Output embeddings are tied to token embeddings, so a
+separate `lm_head.weight` is not expected.
+
+This contract contains 164 tensors and exactly 503,373,312 parameters:
+one token embedding, nine tensors per decoder layer, and one final norm.
+The validator checks missing/unexpected/duplicate names, shapes, GQA and
+SwiGLU dimensions, tied embeddings, and declared parameter count.
+
+### Important scope
+
+The architecture validator currently consumes a JSON metadata manifest; it
+does not yet extract or cross-check the embedded manifest and tensor table
+inside a GNB1 v2 binary. It does not inspect actual tensor values or prove
+training/inference. GNB1 v2's current binary tensor dtype code 1 is FP32;
+BF16/INT8/INT4 container encodings need separately specified dtype support.
+The architecture metadata test suite uses small synthetic manifests and does
+not allocate 503 million weights.
