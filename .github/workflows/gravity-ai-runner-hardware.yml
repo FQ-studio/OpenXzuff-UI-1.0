@@ -56,16 +56,11 @@ jobs:
             uname -a
             cat /etc/os-release
           } | tee "$REPORT"
-          {
-            echo "## Actual GitHub Actions runner hardware"
-            echo ' `'"$(grep -m1 -E 'model name|Hardware|Processor' /proc/cpuinfo | cut -d: -f2- | xargs)"'`'
-            echo
-            echo "- vCPU visible: `$(nproc)`"
-            echo "- RAM: `$(awk '/MemTotal/ {printf "%.2f GiB", $2/1024/1024}' /proc/meminfo)`"
-            echo "- Architecture: `$(uname -m)`"
-            echo
-            echo "Full `lscpu`, memory, OS and storage report is attached as an artifact."
-          } >> "$GITHUB_STEP_SUMMARY"
+          CPU_MODEL="$(grep -m1 -E 'model name|Hardware|Processor' /proc/cpuinfo | cut -d: -f2- | xargs)"
+          VCPU="$(nproc)"
+          RAM_GIB="$(awk '/MemTotal/ {printf "%.2f GiB", $2/1024/1024}' /proc/meminfo)"
+          ARCH="$(uname -m)"
+          printf '## Actual GitHub Actions runner hardware\n\n- CPU: `%s`\n- vCPU visible: `%s`\n- RAM: `%s`\n- Architecture: `%s`\n\nFull lscpu, memory, OS and storage report is attached as an artifact.\n' "$CPU_MODEL" "$VCPU" "$RAM_GIB" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload hardware report
         uses: actions/upload-artifact@v4
