@@ -1,0 +1,76 @@
+name: Gravity AI Runner Hardware Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - gravity-brain-0.5b
+    paths:
+      - ".github/workflows/gravity-ai-runner-hardware.yml"
+      - "ai/gravity/tools/runner-hardware-probe.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-runner:
+    name: Identify GitHub Actions CPU and memory
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Inspect actual runner hardware
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          REPORT="artifacts/runner-hardware.txt"
+          {
+            echo "Gravity AI Runner Hardware Probe"
+            echo "UTC time: $(date -u --iso-8601=seconds)"
+            echo "Runner OS: ${RUNNER_OS:-unknown}"
+            echo "Runner architecture: ${RUNNER_ARCH:-unknown}"
+            echo "GitHub runner name: ${RUNNER_NAME:-unknown}"
+            echo
+            echo "=== CPU SUMMARY ==="
+            lscpu
+            echo
+            echo "=== CPU MODEL / VENDOR ==="
+            grep -m1 -E 'model name|Hardware|Processor' /proc/cpuinfo || true
+            grep -m1 'vendor_id' /proc/cpuinfo || true
+            echo
+            echo "=== CPU COUNTS ==="
+            echo "nproc: $(nproc)"
+            echo "online CPUs: $(getconf _NPROCESSORS_ONLN)"
+            echo
+            echo "=== MEMORY ==="
+            free -h
+            grep -E 'MemTotal|MemAvailable|SwapTotal' /proc/meminfo
+            echo
+            echo "=== STORAGE ==="
+            df -h .
+            echo
+            echo "=== OS ==="
+            uname -a
+            cat /etc/os-release
+          } | tee "$REPORT"
+          {
+            echo "## Actual GitHub Actions runner hardware"
+            echo ' `'"$(grep -m1 -E 'model name|Hardware|Processor' /proc/cpuinfo | cut -d: -f2- | xargs)"'`'
+            echo
+            echo "- vCPU visible: `$(nproc)`"
+            echo "- RAM: `$(awk '/MemTotal/ {printf "%.2f GiB", $2/1024/1024}' /proc/meminfo)`"
+            echo "- Architecture: `$(uname -m)`"
+            echo
+            echo "Full `lscpu`, memory, OS and storage report is attached as an artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload hardware report
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-ai-runner-hardware-report
+          path: artifacts/runner-hardware.txt
+          if-no-files-found: error
+          retention-days: 14
