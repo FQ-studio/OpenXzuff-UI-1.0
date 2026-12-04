@@ -50,3 +50,39 @@ Expected markers:
 This adds the shared API and CPU reference backend only. CUDA and XLA/PJRT
 adapters, distributed execution, a complete Transformer training graph, and
 trained model weights are not claimed as implemented by this change.
+
+
+## CUDA/NVCC backend
+
+`gravity_compute_cuda.cu` implements the same backend contract with native
+CUDA kernels for MatMul, RMSNorm, SwiGLU and AdamW. The current GCA tensor
+views are host-resident, so this first adapter stages buffers to and from the
+GPU for each operation. It is a correctness/integration backend, not yet a
+high-throughput training path with persistent device-resident tensors.
+
+Compile and run on a CUDA machine with a visible NVIDIA GPU:
+
+    nvcc -std=c++20 -O2 gravity_compute_cuda.cu test_gravity_compute_cuda.cu -o test_gravity_compute_cuda
+    ./test_gravity_compute_cuda
+
+Expected runtime markers include:
+- GCA_CUDA_MATMUL=PASS
+- GCA_CUDA_RMSNORM=PASS
+- GCA_CUDA_SWIGLU=PASS
+- GCA_CUDA_ADAMW=PASS
+- GRAVITY_CUDA_BACKEND=PASS
+
+GitHub Actions currently verifies NVCC compilation in an NVIDIA CUDA
+development container and runs the CPU contract tests. That hosted job does
+not expose a physical GPU, so the CUDA runtime test must be run on Colab/T4
+or another CUDA-equipped machine.
+
+## XLA/PJRT status
+
+The XLA/PJRT backend is not implemented yet. PJRT is a runtime API, not a
+compiler for CUDA `.cu` sources: Gravity must lower the GCA operations to an
+XLA program (for example StableHLO/MLIR), compile that program for the selected
+PJRT platform, and execute it through the PJRT client. The TPU adapter must
+then pass the same numerical contract tests as CPU and CUDA. Do not select
+`BackendKind::xla_pjrt` as an available backend until that adapter and its
+TPU runtime tests exist.
