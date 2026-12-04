@@ -14,7 +14,7 @@ inline constexpr std::uint16_t xexe_gravity_abi_v1 = GRAVITY_ABI_VERSION;
 enum class XexeValidationError : std::uint8_t {
     None, TooSmall, BadMagic, UnsupportedFormat, BadHeaderSize,
     WrongArchitecture, WrongAbi, ReservedFlagsSet, EmptyCode,
-    SizeMismatch, EntryOutsideCode
+    SizeMismatch, EntryOutsideCode, MisalignedEntry
 };
 
 struct XexeView {
