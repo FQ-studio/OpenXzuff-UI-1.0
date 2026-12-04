@@ -68,3 +68,24 @@ Expected markers:
 - `GRAVITY_ONE_BLOCK_INFERENCE_SMOKE=PASS`
 
 This validates only a synthetic one-token, one-block path with tiny dimensions and generated weights. It is not the production 18-layer 0.5B inference engine, does not load trained weights or a tokenizer, and does not establish model quality or generation performance. The test uses simple reference kernels, not optimized production GEMM/attention kernels.
+
+## 18-layer autoregressive decode smoke test
+
+`gravity_18layer_decode_smoke.cu` exercises a sequential 18-block decoder path for two decode steps with a deliberately tiny test shape (hidden=16, 4 query heads, 2 KV heads, head_dim=4, FFN=32, vocab=64). Each layer has its own synthetic weights and KV cache. The generated token from the first step is fed back as the next step's input. The LM head reuses the synthetic embedding matrix (tied embeddings).
+
+Build and run:
+
+~~~bash
+nvcc -O2 -std=c++17 -lineinfo gravity_18layer_decode_smoke.cu -o gravity_18layer_decode_smoke
+./gravity_18layer_decode_smoke
+~~~
+
+Expected markers:
+
+- `DECODE_STEP_0_TOKEN=<integer>`
+- `DECODE_STEP_1_TOKEN=<integer>`
+- `LAYERS_EXECUTED=18`
+- `DECODE_STEPS=2`
+- `GRAVITY_18LAYER_DECODE_SMOKE=PASS`
+
+This is an 18-layer control-flow/integration smoke test, **not** the configured 0.5B model: its dimensions and weights are synthetic and much smaller than `model_config.json`. It has no production tokenizer, trained checkpoint, .gnb loader, optimized matrix multiplication/attention, batching, or model-quality validation. It must pass on a real CUDA run before being marked tested.
