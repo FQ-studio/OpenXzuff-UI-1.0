@@ -65,7 +65,13 @@ __global__ void rmsnorm_kernel(const float* x,const float* scale,float* y,
 }
 __global__ void swiglu_kernel(const float* g,const float* u,float* o,int n) {
  int i=blockIdx.x*blockDim.x+threadIdx.x;
- if(i<n) { float x=g[i]; o[i]=(x/(1.0f+expf(-x)))*u[i]; }
+ if(i<n) {
+  float x=g[i];
+  float sigmoid = x >= 0.0f
+      ? 1.0f/(1.0f+expf(-x))
+      : expf(x)/(1.0f+expf(x));
+  o[i]=(x*sigmoid)*u[i];
+ }
 }
 __global__ void adamw_kernel(float* p,const float* g,float* m,float* v,int n,
  float lr,float b1,float b2,float eps,float wd,float c1,float c2) {
@@ -88,7 +94,9 @@ public:
 
  Status matmul(ConstMatrix a,ConstMatrix b,Matrix o) override {
   if(!valid(a)||!valid(b)||!valid(o)) return Status::failure(StatusCode::invalid_argument,"invalid matmul view");
-  if(a.cols!=b.rows||o.rows!=a.rows||o.cols!=b.cols||a.rows>INT_MAX||a.cols>INT_MAX||b.cols>INT_MAX)
+  if(a.cols!=b.rows||o.rows!=a.rows||o.cols!=b.cols||
+     a.rows>INT_MAX||a.cols>INT_MAX||b.cols>INT_MAX||
+     a.stride>INT_MAX||b.stride>INT_MAX||o.stride>INT_MAX)
    return Status::failure(StatusCode::shape_mismatch,"matmul shape mismatch or dimensions exceed CUDA int range");
   DeviceBuffer<float> da(a.rows*a.stride),db(b.rows*b.stride),dout(o.rows*o.stride);
   if(auto s=cuda_error(da.error(),"cudaMalloc A");!s.is_ok()) return s;
@@ -105,7 +113,9 @@ public:
 
  Status rmsnorm(ConstMatrix x,ConstVector scale,Matrix y,float eps) override {
   if(!valid(x)||!valid(scale)||!valid(y)) return Status::failure(StatusCode::invalid_argument,"invalid RMSNorm view");
-  if(x.rows!=y.rows||x.cols!=y.cols||scale.size!=x.cols||!(eps>0)||!std::isfinite(eps)||x.cols>INT_MAX)
+  if(x.rows!=y.rows||x.cols!=y.cols||scale.size!=x.cols||
+     !(eps>0)||!std::isfinite(eps)||x.rows>INT_MAX||x.cols>INT_MAX||
+     x.stride>INT_MAX||y.stride>INT_MAX)
    return Status::failure(StatusCode::shape_mismatch,"RMSNorm shape or epsilon invalid");
   DeviceBuffer<float> dx(x.rows*x.stride),ds(scale.size),dy(y.rows*y.stride);
   if(auto s=cuda_error(dx.error(),"cudaMalloc input");!s.is_ok()) return s;
