@@ -21,7 +21,8 @@ import android.widget.Toast
 data class GameProfile(val title: String, val packageNames: List<String>)
 
 class MainActivity : Activity() {
-    private val prefs by lazy { getSharedPreferences("gravity_profile", MODE_PRIVATE) }\n    private val gravityEngine by lazy { GravityInferenceEngine(GravityKnowledgeStore(this)) }
+    private val prefs by lazy { getSharedPreferences("gravity_profile", MODE_PRIVATE) }
+    private val gravityEngine by lazy { GravityInferenceEngine(GravityKnowledgeStore(this)) }
     private val games = listOf(
         GameProfile("Roblox", listOf("com.roblox.client")),
         GameProfile("Free Fire", listOf("com.dts.freefireth", "com.dts.freefiremax")),

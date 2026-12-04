@@ -36,3 +36,8 @@ GitHub Actions runs unit tests before assembling the debug APK. A successful clo
 
 ## Build
 From this directory, use Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17, and Android SDK 35. Run `gradle :app:testDebugUnitTest :app:assembleDebug`.
+
+
+## Gravity Brain 0.5B integration status
+
+The Gravity Brain 0.5B architecture specification is maintained in `ai/gravity/brain-0.5b/`. No trained checkpoint or neural tokenizer is available yet, so this Android app currently runs its local deterministic arithmetic and SQLite keyword-RAG fallback. A debug APK built from this source is a test package for the app shell and fallback only; it must not be described as containing or running the trained 0.5B Brain. Native C++ GAIL integration and trained-model inference must be validated before claiming Brain-powered chat.

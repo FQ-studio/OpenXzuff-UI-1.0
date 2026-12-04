@@ -1,0 +1,27 @@
+name: Gravity Brain 0.5B Architecture Check
+
+on:
+  push:
+    branches:
+      - gravity-brain-0.5b
+    paths:
+      - "ai/gravity/brain-0.5b/**"
+      - ".github/workflows/gravity-brain-05b-architecture.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/brain-0.5b/**"
+      - ".github/workflows/gravity-brain-05b-architecture.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-architecture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify 0.5B parameter count
+        run: python ai/gravity/brain-0.5b/tools/verify_model_config.py
