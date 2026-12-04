@@ -3,6 +3,7 @@
 import json
 import math
 import struct
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -73,6 +74,24 @@ def run():
             print("  crosscheck errors:", errors)
         if errors or not checksum_ok:
             raise SystemExit(1)
+        source = Path(__file__).with_name("gravity_gnb_v2_inspect.cpp")
+        inspector = root / "gravity_gnb_v2_inspect"
+        build = subprocess.run(
+            ["g++", "-std=c++20", "-O2", str(source), "-o", str(inspector)],
+            capture_output=True, text=True
+        )
+        if build.returncode != 0:
+            print("  inspector build error:", build.stderr)
+            raise SystemExit(1)
+        inspected = subprocess.run(
+            [str(inspector), str(output)], capture_output=True, text=True
+        )
+        cpp_ok = inspected.returncode == 0 and "GNB_CONTAINER_INSPECT=PASS" in inspected.stdout
+        print("cpp_inspector_accepts_writer_output: " + ("PASS" if cpp_ok else "FAIL"))
+        if not cpp_ok:
+            print("  inspector stdout:", inspected.stdout)
+            print("  inspector stderr:", inspected.stderr)
+            raise SystemExit(1)
         bad_file = tensor_dir / "final_norm.weight.f32"
         bad_file.write_bytes(b"\x00\x00\x80\x7f")
         try:
@@ -83,7 +102,7 @@ def run():
         print("writer_rejects_nonfinite_fp32: " + ("PASS" if rejected else "FAIL"))
         if not rejected:
             raise SystemExit(1)
-        print("GRAVITY_GNB_V2_WRITER_TESTS=3/3")
+        print("GRAVITY_GNB_V2_WRITER_TESTS=4/4")
         print("GRAVITY_GNB_V2_WRITER_TEST_SUITE=PASS")
 
 if __name__ == "__main__":
