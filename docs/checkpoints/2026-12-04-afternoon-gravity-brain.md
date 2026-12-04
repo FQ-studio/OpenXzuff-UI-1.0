@@ -84,3 +84,18 @@ This branch is the Gravity Brain 0.5B workstream. No new RV64 kernel/QEMU run or
 5. Extend native CUDA tests from isolated primitives to integrated forward/backward and optimizer steps, then profile actual T4 memory use.
 6. Do not start 0.5B training until corpus, tokenizer, full training graph, checkpoint/resume and validation gates are met.
 7. Run Kernel RV64/QEMU and full Core regression separately on their actual integration heads before claiming current Kernel/Core status.
+
+
+## Related native CPU prototype PR checks reviewed on 2026-12-04
+
+The following independent PR workflow jobs were fetched and each job was completed with conclusion `success` and no failed steps:
+
+- [PR #28 CPU Transformer kernels, run #47086619907](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47086619907): RMSNorm/RoPE/GQA/SwiGLU forward prototype.
+- [PR #29 backward kernels, run #47087194834](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47087194834): CPU backward kernels and finite-difference checks.
+- [PR #30 tiny full Transformer training smoke, run #47087681535](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47087681535): tiny synthetic CPU model training smoke.
+- [PR #31 reverse-mode autodiff training, run #47088196994](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47088196994): tiny synthetic native autodiff training.
+- [PR #33 GQA/SwiGLU backward, run #47088818543](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47088818543): standalone CPU backward and gradient checks.
+- [PR #34 memory arena/BF16, run #47089162200](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47089162200): CPU arena and software BF16 correctness prototype.
+- [PR #35 GAC format, run #47089367412](https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47089367412): synthetic GAC round-trip, optimizer state and corruption/truncation checks.
+
+These PRs remain independent workstreams. Their individual green checks do not prove that all components have been integrated into one end-to-end Gravity Brain training graph. The GAC artifact in PR #35 is explicitly synthetic and is not a trained model checkpoint.
