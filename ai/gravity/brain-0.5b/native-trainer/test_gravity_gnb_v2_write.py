@@ -93,7 +93,7 @@ def run():
             print("  inspector stderr:", inspected.stderr)
             raise SystemExit(1)
         bad_file = tensor_dir / "final_norm.weight.f32"
-        bad_file.write_bytes(b"\x00\x00\x80\x7f")
+        bad_file.write_bytes(struct.pack("<ff", float("nan"), 0.25))
         try:
             write_checkpoint(manifest_path, tensor_dir, root / "bad.gnb", cfg_path)
             rejected = False
