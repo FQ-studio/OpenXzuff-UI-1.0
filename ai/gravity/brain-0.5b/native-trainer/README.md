@@ -49,3 +49,22 @@ Expected markers:
 - `GRAVITY_INFERENCE_KERNELS=PASS`
 
 These are isolated kernel self-tests, not a complete inference runtime. The production decode path still needs token embedding, Q/K/V and output projections, attention integration with the KV cache, all 18 decoder blocks, final normalization and LM head, tokenizer, sampling controls, batching, memory management, and checkpoint loading. The existing GQA/SwiGLU and RMSNorm forward kernels are separate prototypes and are not yet wired into a single end-to-end decode graph. No trained 0.5B weights are included.
+
+## One-block inference integration smoke test
+
+`gravity_inference_block_smoke.cu` is a self-contained, deliberately tiny CUDA integration test. It wires together RMSNorm, Q/K/V projections, RoPE, KV-cache append, one-token GQA decode, attention output projection and residual, second RMSNorm, gate/up projections, SwiGLU, down projection and residual, a toy LM head, and greedy argmax.
+
+Build and run:
+
+~~~bash
+nvcc -O2 -std=c++17 -lineinfo gravity_inference_block_smoke.cu -o gravity_inference_block_smoke
+./gravity_inference_block_smoke
+~~~
+
+Expected markers:
+
+- `INFERENCE_BLOCK_FINITE=PASS`
+- `INFERENCE_GREEDY_TOKEN=<integer>`
+- `GRAVITY_ONE_BLOCK_INFERENCE_SMOKE=PASS`
+
+This validates only a synthetic one-token, one-block path with tiny dimensions and generated weights. It is not the production 18-layer 0.5B inference engine, does not load trained weights or a tokenizer, and does not establish model quality or generation performance. The test uses simple reference kernels, not optimized production GEMM/attention kernels.
