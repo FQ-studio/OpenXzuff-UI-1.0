@@ -1,0 +1,41 @@
+name: Gravity GCA CUDA Compile
+
+on:
+  push:
+    branches: [gravity-brain-0.5b]
+    paths:
+      - "ai/gravity/brain-0.5b/native-trainer/gravity-compute/**"
+      - ".github/workflows/gravity-gca-cuda.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/brain-0.5b/native-trainer/gravity-compute/**"
+      - ".github/workflows/gravity-gca-cuda.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cuda-compile:
+    runs-on: ubuntu-latest
+    container:
+      image: nvidia/cuda:12.6.3-devel-ubuntu22.04
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y g++ make
+      - name: Checkout Gravity AI
+        uses: actions/checkout@v4
+      - name: Compile native GCA CUDA backend
+        working-directory: ai/gravity/brain-0.5b/native-trainer/gravity-compute
+        run: |
+          nvcc -std=c++20 -O2 -Xcompiler=-Wall,-Wextra \
+            -c gravity_compute_cuda.cu -o gravity_compute_cuda.o
+          nvcc -std=c++20 -O2 -Xcompiler=-Wall,-Wextra \
+            gravity_compute_cuda.cu test_gravity_compute_cuda.cu \
+            -o test_gravity_compute_cuda
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            gravity_compute_cpu.cpp test_gravity_compute.cpp \
+            -o test_gravity_compute
+          ./test_gravity_compute
+          echo "GRAVITY_GCA_CUDA_COMPILE=PASS"
