@@ -19,35 +19,24 @@ def fnv1a64(data: bytes) -> int:
 
 def make_gnb(tensors, overlap=False):
     # Each tensor: (name: bytes, raw_fp32_bytes: bytes)
-    record_bytes = 32
-    names_bytes = sum(len(name) for name, _ in tensors)
-    table_bytes = record_bytes * len(tensors) + names_bytes
+    table_bytes = 32 * len(tensors) + sum(len(name) for name, _ in tensors)
     records = []
-    names = bytearray()
     data = bytearray()
-    offsets = []
-
-    for name, raw in tensors:
-        if len(raw) == 0 or len(raw) % 4:
-            raise ValueError("tensor data must contain one or more FP32 values")
-        offsets.append(table_bytes + len(data))
-        records.append((name, raw))
-
-    for index, (name, raw) in enumerate(records):
-        offset = offsets[index]
-        if overlap and index == 1:
-            offset = offsets[0]
-        names.extend(name)
-        # name_bytes, dtype=FP32, rank=1, elements, payload_offset, payload_bytes
-        # Record bytes and names are emitted in the same order below.
-        records[index] = (name, raw, offset)
+    data_offsets = []
+    for index, (name, raw) in enumerate(tensors):
+        if not name or len(name) > 255 or len(raw) == 0 or len(raw) % 4:
+            raise ValueError("tensor name/data length is invalid")
+        data_offsets.append(table_bytes + len(data))
+        data.extend(raw)
 
     table = bytearray()
-    for name, raw, offset in records:
+    for index, (name, raw) in enumerate(tensors):
+        offset = data_offsets[index]
+        if overlap and index == 1:
+            offset = data_offsets[0]
         table.extend(struct.pack("<HHIQQQ", len(name), 1, 1,
                                  len(raw) // 4, offset, len(raw)))
         table.extend(name)
-        data.extend(raw)
 
     payload = bytes(table + data)
     manifest = b'{"format":"GRAVGNB1","test":true}'
