@@ -34,7 +34,7 @@ def main():
         manifest = build_manifest()
         output = Path(sys.argv[1])
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+        output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print("MANIFEST_TENSORS=" + str(manifest["tensor_count"]))
         print("MANIFEST_PARAMETERS=" + str(manifest["parameter_count"]))
         print("GNB_V2_MANIFEST=PASS")
