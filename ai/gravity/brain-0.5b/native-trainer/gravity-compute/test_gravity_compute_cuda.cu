@@ -1,4 +1,5 @@
 #include "gravity_compute_cuda.hpp"
+#include <cuda_runtime.h>
 #include <cmath>
 #include <cstdio>
 using namespace gravity::compute;
