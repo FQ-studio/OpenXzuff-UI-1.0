@@ -69,3 +69,46 @@ normalization scales, and final normalization.
 - No trained Gravity Brain 0.5B checkpoint or tokenizer is included here.
 - A format version change must use a new version number and explicit migration
   or conversion code. Never silently reinterpret an unknown version.
+
+
+## GNB1 version 2 — explicit tensor shapes
+
+GNB1 v2 keeps the 48-byte header and file layout from v1, but sets the
+header version field to **2**. The payload record is extended to 64 bytes:
+
+| Field | Type | Meaning |
+|---|---:|---|
+| name_bytes | u16 | UTF-8 tensor name length, 1..255 |
+| dtype | u16 | 1 = little-endian IEEE-754 FP32 |
+| rank | u32 | Number of active axes, 1..4 |
+| elements | u64 | Scalar element count |
+| payload_offset | u64 | Byte offset from the beginning of payload |
+| payload_bytes | u64 | Must equal `elements * 4` |
+| dims[4] | u64[4] | Active dimensions followed by zero-filled unused dimensions |
+
+### v2 shape invariants
+
+- Every active dimension must be greater than zero.
+- Every unused dimension slot must equal zero.
+- The checked product of the active dimensions must equal `elements`.
+- Dimension multiplication must be checked for u64 overflow before multiplying.
+- `payload_bytes` must equal `elements * 4`; bounds and non-overlap checks
+  still apply.
+- v1 records are not reinterpreted as v2 records. The v1 inspector remains
+  separate; use `gravity_gnb_v2_inspect` for version 2.
+
+Example: a matrix with shape `[2, 3]` stores `rank=2`,
+`dims=[2, 3, 0, 0]`, and `elements=6`.
+
+### Current implementation and limits
+
+`gravity_gnb_v2_inspect.cpp` implements host-side checks for the v2 header,
+record bounds, shape-product consistency, unique names, non-overlapping tensor
+ranges, payload checksum, and finite FP32 values. The synthetic regression
+suite is `test_gnb1_v2_validation.py`.
+
+This remains an experimental container validator, not a model loader. The
+manifest is not yet semantically validated, tensor names are not yet checked
+against the Gravity Brain architecture map, and no trained weights or
+inference integration are provided. Do not treat a passing container test as
+proof that the 0.5B model is trained or executable.
