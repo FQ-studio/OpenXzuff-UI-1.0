@@ -128,6 +128,10 @@ int main(int argc, char** argv) {
     put(badEntry, GRAVITY_XEXE_OFFSET_ENTRY, GRAVITY_XEXE_HEADER_SIZE + 4, 8);
     ok &= check(validate_xexe(badEntry, view) == XexeValidationError::EntryOutsideCode,
                 "entry at end rejected");
+    auto misalignedEntry = file;
+    put(misalignedEntry, GRAVITY_XEXE_OFFSET_ENTRY, GRAVITY_XEXE_HEADER_SIZE + 1, 8);
+    ok &= check(validate_xexe(misalignedEntry, view) == XexeValidationError::MisalignedEntry,
+                "odd RV64IMAC entry offset rejected");
     auto badSize = file;
     put(badSize, GRAVITY_XEXE_OFFSET_CODE_SIZE, 8, 4);
     ok &= check(validate_xexe(badSize, view) == XexeValidationError::SizeMismatch,
