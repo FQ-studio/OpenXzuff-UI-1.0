@@ -21,6 +21,14 @@ def clean_text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, help="Parquet file or directory")
@@ -30,6 +38,9 @@ def main() -> None:
     parser.add_argument("--min-chars", type=int, default=40)
     parser.add_argument("--max-chars", type=int, default=200000)
     args = parser.parse_args()
+
+    if args.min_chars < 1 or args.max_chars < args.min_chars:
+        raise SystemExit("Invalid character limits")
 
     source = Path(args.input)
     files = [source] if source.is_file() else sorted(source.rglob("*.parquet"))
@@ -85,10 +96,13 @@ def main() -> None:
         db_path.unlink(missing_ok=True)
 
     manifest = {
-        "pipeline": "gravity-ai-parquet-preprocess-v1",
+        "pipeline": "gravity-ai-parquet-preprocess-v2",
         "source_dataset": "HuggingFaceFW/fineweb-2",
         "source_language_subset": "zsm_Latn",
-        "input_files": [str(p) for p in files],
+        "input_files": [
+            {"path": str(p), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
+            for p in files
+        ],
         "text_column": args.text_column,
         "min_chars": args.min_chars,
         "max_chars": args.max_chars,
@@ -98,6 +112,8 @@ def main() -> None:
         "rejected_rows": rejected_rows,
         "uncompressed_jsonl_bytes": output_bytes,
         "output": str(output),
+        "output_bytes": output.stat().st_size,
+        "output_sha256": sha256_file(output),
         "token_count": None,
         "token_count_note": "Not measured: Gravity tokenizer is not integrated yet.",
         "training_performed": False,
