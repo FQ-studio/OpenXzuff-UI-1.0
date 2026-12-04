@@ -25,3 +25,27 @@ nvcc -O2 -std=c++17 -lineinfo gravity_cuda_primitives.cu -o gravity_cuda_primiti
 Expected final line: GRAVITY_CUDA_PRIMITIVES=PASS.
 
 The self-test validates numerical behavior of the individual kernels only. It is not a model-quality or pretraining result.
+
+## Inference kernel pilot
+
+`gravity_inference_kernels.cu` adds standalone CUDA inference-side primitives:
+
+- Adjacent-pair RoPE for one decode token across heads.
+- KV-cache append using head-major `[kv_heads, max_seq, head_dim]` layout.
+- Deterministic greedy argmax sampling (lowest token ID wins ties).
+
+Build and run on a CUDA machine:
+
+~~~bash
+nvcc -O2 -std=c++17 -lineinfo gravity_inference_kernels.cu -o gravity_inference_kernels
+./gravity_inference_kernels
+~~~
+
+Expected markers:
+
+- `ROPE_TOKEN_FORWARD=PASS`
+- `KV_CACHE_APPEND=PASS`
+- `GREEDY_ARGMAX=PASS`
+- `GRAVITY_INFERENCE_KERNELS=PASS`
+
+These are isolated kernel self-tests, not a complete inference runtime. The production decode path still needs token embedding, Q/K/V and output projections, attention integration with the KV cache, all 18 decoder blocks, final normalization and LM head, tokenizer, sampling controls, batching, memory management, and checkpoint loading. The existing GQA/SwiGLU and RMSNorm forward kernels are separate prototypes and are not yet wired into a single end-to-end decode graph. No trained 0.5B weights are included.
