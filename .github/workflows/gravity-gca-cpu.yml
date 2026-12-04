@@ -1,0 +1,31 @@
+name: Gravity GCA CPU Contract
+
+on:
+  push:
+    branches: [gravity-brain-0.5b]
+    paths:
+      - "ai/gravity/brain-0.5b/native-trainer/gravity-compute/**"
+      - ".github/workflows/gravity-gca-cpu.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/brain-0.5b/native-trainer/gravity-compute/**"
+      - ".github/workflows/gravity-gca-cpu.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gca-cpu-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Gravity AI
+        uses: actions/checkout@v4
+      - name: Compile GCA CPU reference backend
+        working-directory: ai/gravity/brain-0.5b/native-trainer/gravity-compute
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            gravity_compute_cpu.cpp test_gravity_compute.cpp \
+            -o test_gravity_compute
+      - name: Run GCA contract tests
+        working-directory: ai/gravity/brain-0.5b/native-trainer/gravity-compute
+        run: ./test_gravity_compute
