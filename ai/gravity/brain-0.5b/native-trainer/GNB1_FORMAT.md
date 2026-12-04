@@ -177,3 +177,38 @@ overlap, bounds, and finite-FP32 checks. A file passing both tools has a
 container and metadata map consistent with the configured architecture; this
 still does not establish that the weights were trained, are numerically good,
 or can execute inference.
+
+## GNB1 v2 streaming checkpoint writer
+
+`gravity_gnb_v2_manifest.py OUTPUT.json` creates the canonical 164-tensor
+metadata manifest from `../model_config.json`. It creates metadata only; it
+does not create weights.
+
+Supply one little-endian raw FP32 file for every tensor, named exactly
+`<tensor-name>.f32` in a tensor directory. For example:
+`token_embedding.weight.f32` and
+`layers.0.attention.q_proj.weight.f32`. Each file must contain exactly
+`product(shape) * 4` bytes. All values must be finite FP32 numbers.
+
+Build the container with:
+
+```sh
+python3 gravity_gnb_v2_manifest.py gravity_brain_0.5b_manifest.json
+python3 gravity_gnb_v2_write.py gravity_brain_0.5b_manifest.json ./tensor-fp32 Gravity-Brain-0.5B.gnb
+g++ -std=c++20 -O2 gravity_gnb_v2_inspect.cpp -o gravity_gnb_v2_inspect
+./gravity_gnb_v2_inspect Gravity-Brain-0.5B.gnb
+python3 gravity_gnb_architecture_check.py Gravity-Brain-0.5B.gnb
+python3 test_gravity_gnb_v2_write.py
+```
+
+The writer streams tensor files instead of loading the complete model into
+RAM. It writes the 48-byte v2 header, 64-byte tensor records, tensor data,
+and FNV-1a 64-bit checksum. The configured 503,373,312 FP32 parameters require
+2,013,493,248 bytes of raw weight data (about 1.88 GiB), in addition to
+metadata and temporary/output filesystem capacity.
+
+The writer packages supplied weights; it does not initialize, train, or
+validate model quality. The regression suite uses tiny synthetic tensors and
+is not a trained Gravity Brain checkpoint. The C++ inspector and architecture
+cross-check should both pass before treating a produced file as structurally
+valid.
