@@ -11,7 +11,7 @@ int main(){
     std::puts("GCA_CPU_MATMUL=PASS");
     const float x[]={3,4}, scale[]={1,1}; float y[]={0,0};
     s=engine.rmsnorm({x,1,2,2},{scale,2},{y,1,2,2},1.0e-8f);
-    if(!s.is_ok()||!near(y[0],0.6f)||!near(y[1],0.8f)) return 2;
+    if(!s.is_ok()||!near(y[0],0.8485281f)||!near(y[1],1.1313708f)) return 2;
     std::puts("GCA_CPU_RMSNORM=PASS");
     const float gate[]={0,1}, up[]={2,3}; float sw[]={0,0};
     s=engine.swiglu({gate,2},{up,2},{sw,2});
