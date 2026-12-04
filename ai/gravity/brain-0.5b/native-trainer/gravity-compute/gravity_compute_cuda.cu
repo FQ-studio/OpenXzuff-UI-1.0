@@ -1,6 +1,7 @@
 #include "gravity_compute_cuda.hpp"
 #include <cuda_runtime.h>
 #include <cmath>
+#include <climits>
 #include <sstream>
 #include <string>
 #include <vector>
