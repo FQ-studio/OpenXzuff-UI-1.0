@@ -15,7 +15,7 @@ int main(){
     std::puts("GCA_CPU_RMSNORM=PASS");
     const float gate[]={0,1}, up[]={2,3}; float sw[]={0,0};
     s=engine.swiglu({gate,2},{up,2},{sw,2});
-    if(!s.is_ok()||!near(sw[0],1.0f)||!near(sw[1],2.1931757f)) return 3;
+    if(!s.is_ok()||!near(sw[0],0.0f)||!near(sw[1],2.1931757f)) return 3;
     std::puts("GCA_CPU_SWIGLU=PASS");
     float p[]={1.0f},m[]={0.0f},v[]={0.0f}; const float g[]={0.1f};
     AdamWConfig cfg; cfg.learning_rate=0.01f; cfg.weight_decay=0.0f;
