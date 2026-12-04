@@ -146,3 +146,34 @@ training/inference. GNB1 v2's current binary tensor dtype code 1 is FP32;
 BF16/INT8/INT4 container encodings need separately specified dtype support.
 The architecture metadata test suite uses small synthetic manifests and does
 not allocate 503 million weights.
+
+
+## GNB1 v2 binary-to-architecture cross-check
+
+Use `gravity_gnb_architecture_check.py MODEL.gnb` after the C++ container
+inspector succeeds. It parses the v2 header and JSON manifest, validates the
+manifest against `model_config.json`, then compares every binary tensor
+record's UTF-8 name and explicit dimensions with the manifest tensor map.
+The manifest must include the architecture fields required by
+`gravity_architecture_validator.py`; `tensor_count` is checked when present.
+
+Recommended validation sequence:
+
+```sh
+g++ -std=c++20 -O2 gravity_gnb_v2_inspect.cpp -o gravity_gnb_v2_inspect
+./gravity_gnb_v2_inspect MODEL.gnb
+python3 gravity_gnb_architecture_check.py MODEL.gnb
+```
+
+Run the synthetic cross-check regression suite with:
+
+```sh
+python3 test_gravity_gnb_architecture_check.py
+```
+
+The cross-check deliberately does not load tensor values or allocate model
+weights. The C++ inspector remains responsible for the payload checksum,
+overlap, bounds, and finite-FP32 checks. A file passing both tools has a
+container and metadata map consistent with the configured architecture; this
+still does not establish that the weights were trained, are numerically good,
+or can execute inference.
