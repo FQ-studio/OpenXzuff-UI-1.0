@@ -5,7 +5,7 @@
 #include <algorithm>
 
 #define CUDA_CHECK(call) do { cudaError_t e=(call); if(e!=cudaSuccess){ \
-  std::fprintf(stderr,"CUDA error %s:%d: %s\\n",__FILE__,__LINE__,cudaGetErrorString(e)); \
+  std::fprintf(stderr,"CUDA error %s:%d: %s\n",__FILE__,__LINE__,cudaGetErrorString(e)); \
   return 2; } } while(0)
 
 // Applies standard adjacent-pair RoPE to one token across [heads, head_dim].
@@ -72,9 +72,9 @@ int main() {
   std::vector<float> got(n);
   CUDA_CHECK(cudaMemcpy(got.data(),dx,n*sizeof(float),cudaMemcpyDeviceToHost));
   for(int i=0;i<n;i++) if(!close_enough(got[i],expected[i])) {
-    std::fprintf(stderr,"RoPE mismatch at %d\\n",i); return 3;
+    std::fprintf(stderr,"RoPE mismatch at %d\n",i); return 3;
   }
-  std::printf("ROPE_TOKEN_FORWARD=PASS\\n");
+  std::printf("ROPE_TOKEN_FORWARD=PASS\n");
 
   // KV cache append verifies head-major [head, sequence, dimension] addressing.
   constexpr int kvh=2, max_seq=4, hd=3, kn=kvh*hd, pos=2;
@@ -91,10 +91,10 @@ int main() {
   for(int h=0;h<kvh;h++) for(int d=0;d<hd;d++) {
     float actual=cache[(h*max_seq+pos)*hd+d];
     if(!close_enough(actual,token[h*hd+d])) {
-      std::fprintf(stderr,"KV cache mismatch at head=%d dim=%d\\n",h,d); return 4;
+      std::fprintf(stderr,"KV cache mismatch at head=%d dim=%d\n",h,d); return 4;
     }
   }
-  std::printf("KV_CACHE_APPEND=PASS\\n");
+  std::printf("KV_CACHE_APPEND=PASS\n");
 
   // Greedy sampling test, including deterministic tie handling.
   constexpr int vocab=7;
@@ -107,9 +107,9 @@ int main() {
   CUDA_CHECK(cudaGetLastError()); CUDA_CHECK(cudaDeviceSynchronize());
   int selected=-1;
   CUDA_CHECK(cudaMemcpy(&selected,did,sizeof(int),cudaMemcpyDeviceToHost));
-  if(selected!=2) { std::fprintf(stderr,"Greedy sampler expected token 2, got %d\\n",selected); return 5; }
-  std::printf("GREEDY_ARGMAX=PASS\\n");
-  std::printf("GRAVITY_INFERENCE_KERNELS=PASS\\n");
+  if(selected!=2) { std::fprintf(stderr,"Greedy sampler expected token 2, got %d\n",selected); return 5; }
+  std::printf("GREEDY_ARGMAX=PASS\n");
+  std::printf("GRAVITY_INFERENCE_KERNELS=PASS\n");
 
   cudaFree(dx); cudaFree(dc); cudaFree(dt); cudaFree(dl); cudaFree(did);
   return 0;
