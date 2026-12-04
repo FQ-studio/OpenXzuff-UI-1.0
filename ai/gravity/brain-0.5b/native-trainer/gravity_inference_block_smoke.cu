@@ -135,7 +135,7 @@ int main() {
   matvec<<<1,128>>>(wg_d,n2,gate,FF,H); matvec<<<1,128>>>(wu_d,n2,up,FF,H);
   swiglu<<<1,128>>>(gate,up,act,FF); matvec<<<1,128>>>(wd_d,act,down,H,FF);
   add_residual<<<1,128>>>(x,down,H);
-  matvec<<<1,128>>>(wl_d,x,logits,VOCAB);
+  matvec<<<1,128>>>(wl_d,x,logits,VOCAB,H);
   argmax_logits<<<1,1>>>(logits,selected,VOCAB);
   CUDA_CHECK(cudaGetLastError()); CUDA_CHECK(cudaDeviceSynchronize());
   int token=-1; CUDA_CHECK(cudaMemcpy(&token,selected,sizeof(int),cudaMemcpyDeviceToHost));
