@@ -141,6 +141,10 @@ int main() {
     CUDA_CHECK(cudaMemset(a.vc,0,KVH*MAXSEQ*D*sizeof(float)));
   }
 
+  std::vector<float> final_ones(H,1.0f);
+  float* d_final_scale=nullptr;
+  CUDA_CHECK(cudaMalloc(&d_final_scale,H*sizeof(float)));
+  CUDA_CHECK(cudaMemcpy(d_final_scale,final_ones.data(),H*sizeof(float),cudaMemcpyHostToDevice));
   int input_token=3;
   for(int pos=0;pos<2;pos++) {
     CUDA_CHECK(cudaMemcpy(d_token,&input_token,sizeof(int),cudaMemcpyHostToDevice));
@@ -164,25 +168,21 @@ int main() {
       matvec<<<1,THREADS>>>(a.wd,activated,down,H,FF);
       residual_add<<<1,THREADS>>>(x,down,H);
     }
-    // Tied embeddings: use the same [vocab, hidden] table as the LM-head matrix.
-    rmsnorm<<<1,THREADS,THREADS*sizeof(float)>>>(x,d_embedding /* replaced below */,final_norm,H,1.0e-5f);
-    // Final norm scale is unit-valued; use a dedicated buffer in the next lines.
-    // (The embedding table is not a valid norm-scale vector.)
-    CUDA_CHECK(cudaGetLastError());
-    CUDA_CHECK(cudaDeviceSynchronize());
-    std::vector<float> state(H);
-    CUDA_CHECK(cudaMemcpy(state.data(),x,H*sizeof(float),cudaMemcpyDeviceToHost));
-    if(!finite_vec(state)) { std::fprintf(stderr,"non-finite hidden state at decode step %d\n",pos); return 3; }
-    // LM head is evaluated below after final RMSNorm with a unit scale.
-    std::vector<float> ones(H,1.0f); float* d_ones=nullptr;
-    CUDA_CHECK(cudaMalloc(&d_ones,H*sizeof(float)));
-    CUDA_CHECK(cudaMemcpy(d_ones,ones.data(),H*sizeof(float),cudaMemcpyHostToDevice));
-    rmsnorm<<<1,THREADS,THREADS*sizeof(float)>>>(x,d_ones,final_norm,H,1.0e-5f);
+    // Final RMSNorm uses a unit scale in this synthetic smoke test.
+    rmsnorm<<<1,THREADS,THREADS*sizeof(float)>>>(x,d_final_scale,final_norm,H,1.0e-5f);
     matvec<<<1,THREADS>>>(d_embedding,final_norm,logits,VOCAB,H);
     greedy_argmax<<<1,1>>>(logits,d_token,VOCAB);
     CUDA_CHECK(cudaGetLastError()); CUDA_CHECK(cudaDeviceSynchronize());
+    std::vector<float> state(H), host_logits(VOCAB);
+    CUDA_CHECK(cudaMemcpy(state.data(),x,H*sizeof(float),cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpy(host_logits.data(),logits,VOCAB*sizeof(float),cudaMemcpyDeviceToHost));
+    if(!finite_vec(state) || !finite_vec(host_logits)) {
+      std::fprintf(stderr,"non-finite decoder output at step %d\n",pos); return 3;
+    }
     CUDA_CHECK(cudaMemcpy(&input_token,d_token,sizeof(int),cudaMemcpyDeviceToHost));
-    cudaFree(d_ones);
+    if(input_token<0 || input_token>=VOCAB) {
+      std::fprintf(stderr,"invalid generated token id %d\n",input_token); return 4;
+    }
     std::printf("DECODE_STEP_%d_TOKEN=%d\n",pos,input_token);
   }
   std::printf("LAYERS_EXECUTED=%d\n",LAYERS);
@@ -192,7 +192,7 @@ int main() {
     cudaFree(a.n1);cudaFree(a.n2);cudaFree(a.wq);cudaFree(a.wk);cudaFree(a.wv);
     cudaFree(a.wo);cudaFree(a.wg);cudaFree(a.wu);cudaFree(a.wd);cudaFree(a.kc);cudaFree(a.vc);
   }
-  cudaFree(d_embedding);cudaFree(x);cudaFree(normed);cudaFree(q);cudaFree(k);cudaFree(v);
+  cudaFree(d_final_scale);cudaFree(d_embedding);cudaFree(x);cudaFree(normed);cudaFree(q);cudaFree(k);cudaFree(v);
   cudaFree(att);cudaFree(projected);cudaFree(gate);cudaFree(up);cudaFree(activated);
   cudaFree(down);cudaFree(final_norm);cudaFree(logits);cudaFree(d_token);
   return 0;
