@@ -1,0 +1,23 @@
+name: Gravity Full Transformer Training Smoke
+on:
+  push:
+    branches: [gravity-transformer-full-training]
+    paths:
+      - "ai/gravity/gdte/full_transformer_training.cpp"
+      - ".github/workflows/gravity-transformer-full-training.yml"
+  pull_request:
+    paths:
+      - "ai/gravity/gdte/full_transformer_training.cpp"
+      - ".github/workflows/gravity-transformer-full-training.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  full-transformer-cpu-training:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native C++20 training engine
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/full_transformer_training.cpp -o full_transformer_training
+      - name: Train tiny end-to-end Transformer and verify loss
+        run: ./full_transformer_training
