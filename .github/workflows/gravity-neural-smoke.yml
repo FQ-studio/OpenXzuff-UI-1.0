@@ -1,0 +1,51 @@
+name: Gravity Native Neural Distributed Smoke Test
+on:
+  push:
+    branches: [gravity-neural-distributed-smoke]
+    paths: ["ai/gravity/gdte/neural_smoke.cpp", ".github/workflows/gravity-neural-smoke.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/neural_smoke.cpp", ".github/workflows/gravity-neural-smoke.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  neural-worker:
+    name: Neural backprop worker ${{ matrix.worker }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [0,1,2,3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native neural worker
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/neural_smoke.cpp -o neural_smoke
+      - name: Forward pass and backpropagation
+        run: ./neural_smoke worker "${{ matrix.worker }}" "neural-worker-${{ matrix.worker }}.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-gradient-${{ matrix.worker }}
+          path: neural-worker-${{ matrix.worker }}.txt
+          if-no-files-found: error
+          retention-days: 7
+  neural-aggregate:
+    name: Synchronize gradients and save GAC
+    needs: neural-worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: neural-gradient-*
+          path: neural-gradients
+          merge-multiple: true
+      - name: Compile native coordinator
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/neural_smoke.cpp -o neural_smoke
+      - name: Aggregate gradients and assert loss reduction
+        run: ./neural_smoke aggregate neural-gradients gravity-neural-step-0001.gac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gravity-neural-gac-smoke-checkpoint
+          path: gravity-neural-step-0001.gac
+          if-no-files-found: error
+          retention-days: 14
