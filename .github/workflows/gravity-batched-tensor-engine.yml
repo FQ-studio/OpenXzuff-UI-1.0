@@ -1,0 +1,19 @@
+name: Gravity Batched Tensor Engine
+on:
+  push:
+    branches: [gravity-batched-tensor-engine]
+    paths: ["ai/gravity/gdte/batched_tensor_engine.cpp", ".github/workflows/gravity-batched-tensor-engine.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/batched_tensor_engine.cpp", ".github/workflows/gravity-batched-tensor-engine.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tensor-engine-cpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile batched C++20 tensor engine
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/batched_tensor_engine.cpp -o batched_tensor_engine
+      - name: Validate batched forward and backward kernels
+        run: ./batched_tensor_engine

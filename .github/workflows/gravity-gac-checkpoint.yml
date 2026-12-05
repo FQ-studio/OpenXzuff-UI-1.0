@@ -1,0 +1,26 @@
+name: Gravity GAC Checkpoint Format
+on:
+  push:
+    branches: [gravity-gac-checkpoint-format]
+    paths: ["ai/gravity/gdte/gac_checkpoint.cpp", ".github/workflows/gravity-gac-checkpoint.yml"]
+  pull_request:
+    paths: ["ai/gravity/gdte/gac_checkpoint.cpp", ".github/workflows/gravity-gac-checkpoint.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checkpoint-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native GAC serializer
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Werror ai/gravity/gdte/gac_checkpoint.cpp -o gac_checkpoint
+      - name: Round-trip and corruption tests
+        run: ./gac_checkpoint
+      - name: Upload smoke-test GAC
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravity-gac-format-smoke
+          path: gravity-smoke.gac
+          if-no-files-found: error
+          retention-days: 14
