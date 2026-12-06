@@ -53,3 +53,53 @@ PR #16 remains draft and unmerged. The compiler does not yet support variables o
 3. Design a versioned segment/data/BSS/relocation contract before implementing the linker.
 4. Implement general user-process loading and startup before enabling `xgo run`.
 5. Expand the Xzuff Go typed AST/IR and runtime code generation.
+
+## 2026-12-06 follow-up — Actions evidence on exact PR head
+
+Checked PR #36 head e738e6c231ea7401171e53bd5ce6970c901d2c5f.
+PR remains OPEN, DRAFT, mergeable, and stacked on draft PR #16
+(feat/xgo-cross-platform-host-cli). It must not be merged independently
+of PR #16.
+
+Successful runs for the exact head:
+
+- Runtime/Core/OS Contracts/3D:
+  https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47447830670
+  job 145441693109 — SUCCESS. All 31 workflow steps completed. Host OS
+  contracts/Xzuff Go build and tests, .xexe fixture, RV64 NDK configure/build,
+  Android ARM64 xgo cross-build/package, Luau build/source/package smoke,
+  JavaScript host tests, Lua CTest 2/2, OpenXzuff3D CTest 1/1, scene render,
+  nonempty PPM verification and artifact upload completed. Artifact
+  https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47447830670/artifacts/15900532478
+- VisionFive 2 host/contract checks:
+  https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47447830654
+  job 145441693147 — SUCCESS; CTest 20/20, including gravity-xexe-validation,
+  xzuff-go-xexe-validation and expression validation. Host validation only;
+  not a physical board boot.
+- Windows host smoke:
+  https://github.com/FQ-studio/OpenXzuff-UI-1.0/actions/runs/47447830668
+  job 145441693485 — SUCCESS; selected Xzuff Go/CLI/XEXE CTest 15/15,
+  including the odd-entry rejection fixture.
+
+A prior push attempt on earlier head fed0a1de failed in the strict-warning
+VisionFive host build because XexeValidationError::MisalignedEntry was not
+handled by the diagnostic switch (-Werror=switch). The same earlier head
+also failed Runtime/Core. Later commits added the missing switch case and
+the final exact-head Runtime/Core, VisionFive and Windows runs all succeeded.
+This was a fixed intermediate regression, not a failure on the final PR head.
+
+## Scope and remaining validation gates
+
+The change validates the existing code-only XEXE v1 format. Odd entry offsets
+are rejected; RV64IMAC IALIGN=16 means 16 bits (2-byte alignment), not 16
+bytes. The compiler-generated aligned entry at offset 32 remains valid.
+
+No Gravity Kernel RV64 S-Mode/QEMU boot was run for this exact PR head.
+VisionFive workflow is host contract validation, not board boot. The change
+does not implement a general process loader, executable memory mapping,
+data/BSS segments, relocations, dynamic linker, CRT or runtime startup.
+xgo run must continue to report that the general loader is unavailable.
+
+The default-branch commit listing has latest commit 1ca1a753 dated
+2026-12-04; PR #36 is a separate branch and is not merged. Do not treat
+the default branch as containing this work.
