@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "dataset": "Gravity Language Seed",
+  "locale": "en-IE",
+  "variety": "Irish English",
+  "batch": "002",
+  "lexicon_records": 8,
+  "grammar_records": 4,
+  "phrase_records": 4,
+  "sentence_pattern_records": 3,
+  "dialogue_records": 2,
+  "total_records": 21,
+  "provenance": "AI-generated draft; human review required",
+  "checksum_status": "pending GMSE build"
+}
