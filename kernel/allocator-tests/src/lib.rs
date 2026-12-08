@@ -424,6 +424,88 @@ mod fdt_tests {
         );
     }
 
+    fn fdt_with_reserved_memory(child_status: Option<&[u8]>, ranges: &[u8]) -> Vec<u8> {
+        let strings = b"#address-cells\0#size-cells\0device_type\0reg\0ranges\0status\0";
+        let address_cells = string_offset(strings, b"#address-cells");
+        let size_cells = string_offset(strings, b"#size-cells");
+        let device_type = string_offset(strings, b"device_type");
+        let reg = string_offset(strings, b"reg");
+        let ranges_name = string_offset(strings, b"ranges");
+        let status = string_offset(strings, b"status");
+        let mut structure = Vec::new();
+        begin_node(&mut structure, b"");
+        property(&mut structure, address_cells, &2u32.to_be_bytes());
+        property(&mut structure, size_cells, &2u32.to_be_bytes());
+        begin_node(&mut structure, b"memory@180000000");
+        property(&mut structure, device_type, b"memory\0");
+        let mut memory_reg = Vec::new();
+        for cell in [1u32, 0x8000_0000, 1, 0x0002_0000] { push_be32(&mut memory_reg, cell); }
+        property(&mut structure, reg, &memory_reg);
+        push_be32(&mut structure, END_NODE);
+        begin_node(&mut structure, b"reserved-memory");
+        property(&mut structure, address_cells, &2u32.to_be_bytes());
+        property(&mut structure, size_cells, &2u32.to_be_bytes());
+        property(&mut structure, ranges_name, ranges);
+        begin_node(&mut structure, b"framebuffer@180004000");
+        if let Some(value) = child_status { property(&mut structure, status, value); }
+        let mut reserved_reg = Vec::new();
+        for cell in [1u32, 0x8000_4000, 0, 0x2000] { push_be32(&mut reserved_reg, cell); }
+        property(&mut structure, reg, &reserved_reg);
+        push_be32(&mut structure, END_NODE);
+        push_be32(&mut structure, END_NODE);
+        push_be32(&mut structure, END_NODE);
+        push_be32(&mut structure, END);
+        const RESERVE_OFFSET: u32 = 40;
+        const STRUCT_OFFSET: u32 = 72;
+        let strings_offset = STRUCT_OFFSET + structure.len() as u32;
+        let total_size = strings_offset + strings.len() as u32;
+        let mut blob = Vec::with_capacity(total_size as usize);
+        for value in [0xd00d_feed,total_size,STRUCT_OFFSET,strings_offset,RESERVE_OFFSET,17,16,0,strings.len() as u32,structure.len() as u32] {
+            push_be32(&mut blob, value);
+        }
+        push_be64(&mut blob, 0x1_8000_2000);
+        push_be64(&mut blob, 0x1000);
+        push_be64(&mut blob, 0);
+        push_be64(&mut blob, 0);
+        blob.extend_from_slice(&structure);
+        blob.extend_from_slice(strings);
+        assert_eq!(blob.len(), total_size as usize);
+        blob
+    }
+
+    #[test]
+    fn fdt_parser_reserves_static_reserved_memory_reg_tuples() {
+        let blob = fdt_with_reserved_memory(None, b"");
+        let mut map = MemoryMap::new();
+        assert_eq!(fdt::parse_memory(&blob, &mut map), Ok(blob.len()));
+        let reserved = map.reserved_ranges().collect::<Vec<_>>();
+        assert!(reserved.contains(&Range { start: 0x1_8000_4000, end: 0x1_8000_6000 }));
+        assert!(reserved.contains(&Range { start: 0x1_8000_2000, end: 0x1_8000_3000 }));
+        let mut pages = super::page_alloc::PageAllocator::new();
+        let bounded = map.bounded_ram_bytes(super::page_alloc::MAX_MANAGED_BYTES).unwrap();
+        pages.init(&bounded).unwrap();
+        while let Some(page) = pages.alloc() {
+            assert!(page < 0x1_8000_4000 || page >= 0x1_8000_6000);
+        }
+    }
+
+    #[test]
+    fn fdt_parser_skips_disabled_reserved_memory_children() {
+        let blob = fdt_with_reserved_memory(Some(b"disabled\0"), b"");
+        let mut map = MemoryMap::new();
+        assert_eq!(fdt::parse_memory(&blob, &mut map), Ok(blob.len()));
+        let reserved = map.reserved_ranges().collect::<Vec<_>>();
+        assert!(!reserved.contains(&Range { start: 0x1_8000_4000, end: 0x1_8000_6000 }));
+        assert!(reserved.contains(&Range { start: 0x1_8000_2000, end: 0x1_8000_3000 }));
+    }
+
+    #[test]
+    fn fdt_parser_rejects_nonempty_reserved_memory_ranges() {
+        let blob = fdt_with_reserved_memory(None, &0x8000_0000u32.to_be_bytes());
+        let mut map = MemoryMap::new();
+        assert_eq!(fdt::parse_memory(&blob, &mut map), Err(FdtError::ReservedMemory));
+    }
+
     #[test]
     fn fdt_parser_extracts_ram_and_memreserve_ranges() {
         let blob = valid_fdt();
