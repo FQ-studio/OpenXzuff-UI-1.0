@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "dataset": "Gravity Language Seed",
+  "locale": "en-GB",
+  "variety": "British English",
+  "batch": "001",
+  "lexicon_records": 31,
+  "grammar_records": 8,
+  "provenance": "AI-generated draft; human review required",
+  "checksum_status": "pending GMSE build"
+}
