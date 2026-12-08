@@ -8,7 +8,7 @@ const NOP: u32 = 4;
 const END: u32 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FdtError { Header, Bounds, Structure, Cells, Memory, Reservation, Timebase, Translation, Interrupts }
+pub enum FdtError { Header, Bounds, Structure, Cells, Memory, Reservation, ReservedMemory, Timebase, Translation, Interrupts }
 
 fn be32(b: &[u8], p: usize) -> Result<u32, FdtError> {
     let s = b.get(p..p.checked_add(4).ok_or(FdtError::Bounds)?).ok_or(FdtError::Bounds)?;
@@ -204,9 +204,16 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
     // Pass two: hold node properties until END_NODE so reg tuples are complete.
     let mut node_memory = [false; 32];
     let mut node_device_memory = [false; 32];
-    // A missing status means enabled; only "okay" and "ok" nodes contribute RAM.
+    let mut node_reserved_root = [false; 32];
+    let mut node_reserved_child = [false; 32];
+    // Availability is inherited: a disabled parent disables its descendants.
     let mut node_enabled = [true; 32];
     let mut node_reg: [Option<(usize, usize)>; 32] = [None; 32];
+    let mut reserved_root_count = 0usize;
+    let mut reserved_address_cells = None;
+    let mut reserved_size_cells = None;
+    let mut reserved_ranges_seen = false;
+    let mut reserved_ranges_empty = false;
     cursor = off_struct;
     depth = 0;
     let mut root_seen = false;
@@ -225,7 +232,13 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
                     .iter().position(|b| *b == 0).map(|n| cursor + n).ok_or(FdtError::Structure)?;
                 node_memory[depth] = node_is_memory(&blob[cursor..end]);
                 node_device_memory[depth] = false;
-                node_enabled[depth] = true;
+                node_enabled[depth] = if depth == 0 { true } else { node_enabled[depth - 1] };
+                node_reserved_root[depth] = depth == 1 && name_eq(&blob[cursor..end], b"reserved-memory");
+                node_reserved_child[depth] = depth == 2 && node_reserved_root[depth - 1];
+                if node_reserved_root[depth] {
+                    reserved_root_count = reserved_root_count.checked_add(1).ok_or(FdtError::ReservedMemory)?;
+                    if reserved_root_count != 1 { return Err(FdtError::ReservedMemory); }
+                }
                 node_reg[depth] = None;
                 cursor = align4(end.checked_add(1).ok_or(FdtError::Bounds)?)?;
                 depth += 1;
@@ -233,6 +246,32 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
             END_NODE => {
                 if depth == 0 { return Err(FdtError::Structure); }
                 depth -= 1;
+                if node_reserved_child[depth] && node_enabled[depth] {
+                    let (p, len) = node_reg[depth].ok_or(FdtError::ReservedMemory)?;
+                    let tuple_cells = address_cells.checked_add(size_cells).ok_or(FdtError::Cells)?;
+                    let tuple_bytes = tuple_cells as usize * 4;
+                    if tuple_bytes == 0 || len == 0 || len % tuple_bytes != 0 {
+                        return Err(FdtError::ReservedMemory);
+                    }
+                    let mut off = 0usize;
+                    while off < len {
+                        let base = read_cells(blob, p + off, address_cells)?;
+                        let size = read_cells(blob, p + off + address_cells as usize * 4, size_cells)?;
+                        if size == 0 { return Err(FdtError::ReservedMemory); }
+                        let end = base.checked_add(size).ok_or(FdtError::Bounds)?;
+                        let start = usize::try_from(base).map_err(|_| FdtError::Bounds)?;
+                        let end = usize::try_from(end).map_err(|_| FdtError::Bounds)?;
+                        map.reserve(start, end).map_err(|_| FdtError::Reservation)?;
+                        off += tuple_bytes;
+                    }
+                }
+                if node_reserved_root[depth] {
+                    if reserved_address_cells != Some(address_cells)
+                        || reserved_size_cells != Some(size_cells)
+                        || !reserved_ranges_seen || !reserved_ranges_empty {
+                        return Err(FdtError::ReservedMemory);
+                    }
+                }
                 if node_enabled[depth] && (node_memory[depth] || node_device_memory[depth]) {
                     let (p, len) = node_reg[depth].ok_or(FdtError::Memory)?;
                     let tuple_cells = address_cells + size_cells;
@@ -263,7 +302,20 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
                 match prop_name(strings, nameoff)? {
                     b"reg" => node_reg[depth - 1] = Some((cursor, len)),
                     b"device_type" if name_eq(&blob[cursor..end], b"memory") => node_device_memory[depth - 1] = true,
-                    b"status" => node_enabled[depth - 1] = status_is_enabled(&blob[cursor..end])?,
+                    b"status" => node_enabled[depth - 1] &= status_is_enabled(&blob[cursor..end])?,
+                    b"#address-cells" if depth == 2 && node_reserved_root[1] => {
+                        if len != 4 || reserved_address_cells.is_some() { return Err(FdtError::ReservedMemory); }
+                        reserved_address_cells = Some(be32(blob, cursor)?);
+                    }
+                    b"#size-cells" if depth == 2 && node_reserved_root[1] => {
+                        if len != 4 || reserved_size_cells.is_some() { return Err(FdtError::ReservedMemory); }
+                        reserved_size_cells = Some(be32(blob, cursor)?);
+                    }
+                    b"ranges" if depth == 2 && node_reserved_root[1] => {
+                        if reserved_ranges_seen { return Err(FdtError::ReservedMemory); }
+                        reserved_ranges_seen = true;
+                        reserved_ranges_empty = len == 0;
+                    }
                     _ => {}
                 }
                 cursor = align4(end)?;
