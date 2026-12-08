@@ -1,0 +1,3 @@
+{"id":"en-IE-pattern-001","locale":"en-IE","pattern_name":"greeting_checkin","example":"How's things?","function":"Informal greeting asking how someone is.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
+{"id":"en-IE-pattern-002","locale":"en-IE","pattern_name":"reassurance","example":"Ah, you're grand; don't worry about it.","function":"Reassurance that a problem is minor.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
+{"id":"en-IE-pattern-003","locale":"en-IE","pattern_name":"recent_action","example":"I'm after finishing the report.","function":"Regional recent-past construction; use in appropriate Irish English contexts.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
