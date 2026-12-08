@@ -1,0 +1,3 @@
+{"id":"en-AU-pattern-001","locale":"en-AU","pattern_name":"greeting_checkin","example":"G'day, how are you going?","function":"Greeting followed by a wellbeing question.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
+{"id":"en-AU-pattern-002","locale":"en-AU","pattern_name":"offer_help","example":"Would you like a hand with that?","function":"Polite offer of assistance.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
+{"id":"en-AU-pattern-003","locale":"en-AU","pattern_name":"softened_request","example":"Could you give us a moment, please?","function":"Polite request; us can be colloquial for me in some Australian contexts.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
