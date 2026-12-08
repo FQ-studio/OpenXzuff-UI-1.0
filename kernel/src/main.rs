@@ -204,6 +204,7 @@ fn report_uart_candidate(blob: &[u8]) -> Option<(mmio::MmioRegion, bool)> {
                     fdt::FdtError::Cells => 4,
                     fdt::FdtError::Memory => 5,
                     fdt::FdtError::Reservation => 6,
+                    fdt::FdtError::ReservedMemory => 10,
                     fdt::FdtError::Timebase => 7,
                     fdt::FdtError::Translation => 8,
                     fdt::FdtError::Interrupts => 9,
