@@ -209,6 +209,7 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
     // Availability is inherited: a disabled parent disables its descendants.
     let mut node_enabled = [true; 32];
     let mut node_reg: [Option<(usize, usize)>; 32] = [None; 32];
+    let mut node_reg_seen = [false; 32];
     let mut reserved_root_count = 0usize;
     let mut reserved_address_cells = None;
     let mut reserved_size_cells = None;
@@ -240,6 +241,7 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
                     if reserved_root_count != 1 { return Err(FdtError::ReservedMemory); }
                 }
                 node_reg[depth] = None;
+                node_reg_seen[depth] = false;
                 cursor = align4(end.checked_add(1).ok_or(FdtError::Bounds)?)?;
                 depth += 1;
             }
@@ -300,7 +302,17 @@ pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError>
                 cursor += 8;
                 let end = cursor.checked_add(len).filter(|v| *v <= struct_end).ok_or(FdtError::Bounds)?;
                 match prop_name(strings, nameoff)? {
-                    b"reg" => node_reg[depth - 1] = Some((cursor, len)),
+                    b"reg" => {
+                        if node_reg_seen[depth - 1] {
+                            return Err(if node_reserved_child[depth - 1] {
+                                FdtError::ReservedMemory
+                            } else {
+                                FdtError::Structure
+                            });
+                        }
+                        node_reg_seen[depth - 1] = true;
+                        node_reg[depth - 1] = Some((cursor, len));
+                    },
                     b"device_type" if name_eq(&blob[cursor..end], b"memory") => node_device_memory[depth - 1] = true,
                     b"status" => node_enabled[depth - 1] &= status_is_enabled(&blob[cursor..end])?,
                     b"#address-cells" if depth == 2 && node_reserved_root[1] => {
