@@ -424,7 +424,7 @@ mod fdt_tests {
         );
     }
 
-    fn fdt_with_reserved_memory(child_status: Option<&[u8]>, ranges: &[u8]) -> Vec<u8> {
+    fn fdt_with_reserved_memory(child_status: Option<&[u8]>, ranges: &[u8], duplicate_reg: bool) -> Vec<u8> {
         let strings = b"#address-cells\0#size-cells\0device_type\0reg\0ranges\0status\0";
         let address_cells = string_offset(strings, b"#address-cells");
         let size_cells = string_offset(strings, b"#size-cells");
@@ -451,6 +451,7 @@ mod fdt_tests {
         let mut reserved_reg = Vec::new();
         for cell in [1u32, 0x8000_4000, 0, 0x2000] { push_be32(&mut reserved_reg, cell); }
         property(&mut structure, reg, &reserved_reg);
+        if duplicate_reg { property(&mut structure, reg, &reserved_reg); }
         push_be32(&mut structure, END_NODE);
         push_be32(&mut structure, END_NODE);
         push_be32(&mut structure, END_NODE);
@@ -475,7 +476,7 @@ mod fdt_tests {
 
     #[test]
     fn fdt_parser_reserves_static_reserved_memory_reg_tuples() {
-        let blob = fdt_with_reserved_memory(None, b"");
+        let blob = fdt_with_reserved_memory(None, b"", false);
         let mut map = MemoryMap::new();
         assert_eq!(fdt::parse_memory(&blob, &mut map), Ok(blob.len()));
         let reserved = map.reserved_ranges().collect::<Vec<_>>();
@@ -491,7 +492,7 @@ mod fdt_tests {
 
     #[test]
     fn fdt_parser_skips_disabled_reserved_memory_children() {
-        let blob = fdt_with_reserved_memory(Some(b"disabled\0"), b"");
+        let blob = fdt_with_reserved_memory(Some(b"disabled\0"), b"", false);
         let mut map = MemoryMap::new();
         assert_eq!(fdt::parse_memory(&blob, &mut map), Ok(blob.len()));
         let reserved = map.reserved_ranges().collect::<Vec<_>>();
@@ -499,9 +500,17 @@ mod fdt_tests {
         assert!(reserved.contains(&Range { start: 0x1_8000_2000, end: 0x1_8000_3000 }));
     }
 
+
+    #[test]
+    fn fdt_parser_rejects_duplicate_reserved_memory_reg_property() {
+        let blob = fdt_with_reserved_memory(None, b"", true);
+        let mut map = MemoryMap::new();
+        assert_eq!(fdt::parse_memory(&blob, &mut map), Err(FdtError::ReservedMemory));
+    }
+
     #[test]
     fn fdt_parser_rejects_nonempty_reserved_memory_ranges() {
-        let blob = fdt_with_reserved_memory(None, &0x8000_0000u32.to_be_bytes());
+        let blob = fdt_with_reserved_memory(None, &0x8000_0000u32.to_be_bytes(), false);
         let mut map = MemoryMap::new();
         assert_eq!(fdt::parse_memory(&blob, &mut map), Err(FdtError::ReservedMemory));
     }
