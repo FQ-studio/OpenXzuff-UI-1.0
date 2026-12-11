@@ -204,6 +204,7 @@ fn report_uart_candidate(blob: &[u8]) -> Option<(mmio::MmioRegion, bool)> {
                     fdt::FdtError::Cells => 4,
                     fdt::FdtError::Memory => 5,
                     fdt::FdtError::Reservation => 6,
+                    fdt::FdtError::ReservedMemory => 10,
                     fdt::FdtError::Timebase => 7,
                     fdt::FdtError::Translation => 8,
                     fdt::FdtError::Interrupts => 9,
@@ -561,8 +562,19 @@ pub extern "C" fn rust_main(hart_id: usize, fdt_addr: usize) -> ! {
                 console_write("\nFDT blob bytes: ");
                 print_hex(parsed_size);
                 console_write("\nFDT memory map: parsed\n");
+                // The early fixed-capacity allocator intentionally manages the first
+                // 64 MiB of firmware-reported RAM. Bound the map before init so
+                // larger boards do not turn a deliberate capacity limit into boot failure.
+                let allocator_map = match map.bounded_ram_bytes(page_alloc::MAX_MANAGED_BYTES) {
+                    Ok(bounded) => bounded,
+                    Err(_) => {
+                        console_write("Physical page allocator: FAIL (RAM window construction)\n");
+                        halt();
+                    }
+                };
+                console_write("Physical page allocator RAM budget: 64 MiB\n");
                 let allocator = core::ptr::addr_of_mut!(PAGE_ALLOCATOR);
-                let page_count = unsafe { (*allocator).init(&map) };
+                let page_count = unsafe { (*allocator).init(&allocator_map) };
                 match page_count {
                     Ok(count) if count > 0 => {
                         let managed = unsafe { (*allocator).managed_pages() };

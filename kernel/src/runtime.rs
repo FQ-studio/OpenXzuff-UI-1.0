@@ -79,13 +79,24 @@ pub fn configure_timebase(frequency_hz: usize) -> Result<usize, ()> {
 }
 
 fn activate_address_space(task: TaskId) {
-    let expects_user = task.0 == 2;
-    let switched = if expects_user {
-        crate::vm::switch_to_user()
-    } else {
-        crate::vm::switch_to_kernel()
+    let root = unsafe {
+        let manager = &*core::ptr::addr_of!(SCHEDULER);
+        let process = match manager.process_for_task(task) {
+            Ok(process) => process,
+            Err(_) => {
+                crate::console_write("Task address-space lookup: FAIL\n");
+                crate::halt();
+            }
+        };
+        match manager.get(process) {
+            Ok(info) => info.address_space_root,
+            Err(_) => {
+                crate::console_write("Task address-space metadata: FAIL\n");
+                crate::halt();
+            }
+        }
     };
-    if !switched || crate::vm::current_is_user() != expects_user {
+    if !crate::vm::switch_to_root(root) || crate::vm::current_root_address() != root {
         crate::console_write("Task address-space switch: FAIL\n");
         crate::halt();
     }
@@ -251,10 +262,19 @@ extern "C" fn task_b() -> ! {
 /// Create two S-mode tasks and one isolated U-mode task, then enter task A.
 pub fn start() -> ! {
     let (a, b, user) = unsafe {
+        let kernel_root = crate::vm::kernel_root_address();
+        let user_root = crate::vm::user_root_address();
+        if kernel_root == 0 || user_root == 0 || kernel_root == user_root {
+            crate::console_write("Runtime address-space roots: FAIL\n");
+            crate::halt();
+        }
         let scheduler = core::ptr::addr_of_mut!(SCHEDULER);
-        let a = (*scheduler).create_runtime_task().unwrap_or_else(|_| crate::halt());
-        let b = (*scheduler).create_runtime_task().unwrap_or_else(|_| crate::halt());
-        let user = (*scheduler).create_runtime_task().unwrap_or_else(|_| crate::halt());
+        let a = (*scheduler).create_runtime_task_in_address_space(kernel_root)
+            .unwrap_or_else(|_| crate::halt());
+        let b = (*scheduler).create_runtime_task_in_address_space(kernel_root)
+            .unwrap_or_else(|_| crate::halt());
+        let user = (*scheduler).create_runtime_task_in_address_space(user_root)
+            .unwrap_or_else(|_| crate::halt());
         let stack0 = core::ptr::addr_of_mut!(TASK0_STACK);
         let stack1 = core::ptr::addr_of_mut!(TASK1_STACK);
         let frame0 = make_initial_frame(stack0, task_a);
