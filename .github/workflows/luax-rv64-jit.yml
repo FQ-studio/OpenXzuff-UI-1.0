@@ -1,0 +1,40 @@
+name: LuaX RV64 JIT backend
+
+on:
+  push:
+    paths:
+      - "runtime/jit/rv64/**"
+      - "runtime/CMakeLists.txt"
+      - ".github/workflows/luax-rv64-jit.yml"
+  pull_request:
+    paths:
+      - "runtime/jit/rv64/**"
+      - "runtime/CMakeLists.txt"
+      - ".github/workflows/luax-rv64-jit.yml"
+
+jobs:
+  host-encoding-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S runtime -B build/luax-rv64 -DCMAKE_BUILD_TYPE=Release
+      - name: Build RV64 emitter tests
+        run: cmake --build build/luax-rv64 --target luax-rv64-emitter-test --parallel 2
+      - name: Verify instruction encodings
+        run: ctest --test-dir build/luax-rv64 --output-on-failure
+
+  riscv64-cross-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install RV64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-riscv64-linux-gnu
+      - name: Compile backend for RV64
+        run: |
+          riscv64-linux-gnu-g++ -std=c++20 -Wall -Wextra -Wpedantic \
+            -c runtime/jit/rv64/rv64_emitter.cpp \
+            -o rv64_emitter.o
+          file rv64_emitter.o
