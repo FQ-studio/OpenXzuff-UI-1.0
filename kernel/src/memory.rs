@@ -6,7 +6,7 @@ const MAX_RANGES: usize = 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Range { pub start: usize, pub end: usize }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct MemoryMap {
     ram: [Option<Range>; MAX_RANGES],
     reserved: [Option<Range>; MAX_RANGES],
