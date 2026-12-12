@@ -516,6 +516,20 @@ mod fdt_tests {
     }
 
     #[test]
+    fn fdt_parser_failure_does_not_partially_mutate_memory_map() {
+        let blob = fdt_with_reserved_memory(None, &0x8000_0000u32.to_be_bytes(), false);
+        let mut map = MemoryMap::new();
+        map.add(0x4000, 0x9000).unwrap();
+        map.reserve(0x5000, 0x6000).unwrap();
+        let before_ram = map.ram_ranges().collect::<Vec<_>>();
+        let before_reserved = map.reserved_ranges().collect::<Vec<_>>();
+
+        assert_eq!(fdt::parse_memory(&blob, &mut map), Err(FdtError::ReservedMemory));
+        assert_eq!(map.ram_ranges().collect::<Vec<_>>(), before_ram);
+        assert_eq!(map.reserved_ranges().collect::<Vec<_>>(), before_reserved);
+    }
+
+    #[test]
     fn fdt_parser_extracts_ram_and_memreserve_ranges() {
         let blob = valid_fdt();
         let mut map = MemoryMap::new();
