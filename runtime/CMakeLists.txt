@@ -25,3 +25,21 @@ if(MSVC)
 else()
   target_compile_options(xzuff-luau PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# LuaX RV64 JIT backend foundation (portable encoder tests run on the host).
+add_library(luax_rv64_jit_backend STATIC
+  jit/rv64/rv64_emitter.cpp
+)
+target_include_directories(luax_rv64_jit_backend PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/jit/rv64
+)
+target_compile_features(luax_rv64_jit_backend PUBLIC cxx_std_20)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(luax-rv64-emitter-test
+    jit/rv64/tests/rv64_emitter_test.cpp
+  )
+  target_link_libraries(luax-rv64-emitter-test PRIVATE luax_rv64_jit_backend)
+  add_test(NAME luax-rv64-emitter-test COMMAND luax-rv64-emitter-test)
+endif()
