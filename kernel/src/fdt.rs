@@ -132,6 +132,15 @@ pub fn timebase_frequency(blob: &[u8]) -> Result<usize, FdtError> {
 /// Parse firmware FDT into usable RAM ranges and apply its memreserve entries.
 /// Kernel image and the complete FDT blob must be reserved by the caller.
 pub fn parse_memory(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError> {
+    // Parse into a private copy. FDT may contain valid RAM/reserved entries
+    // before a malformed later node; never expose a partially applied map.
+    let mut staged = *map;
+    let total = parse_memory_into_map(blob, &mut staged)?;
+    *map = staged;
+    Ok(total)
+}
+
+fn parse_memory_into_map(blob: &[u8], map: &mut MemoryMap) -> Result<usize, FdtError> {
     if blob.len() < 40 || be32(blob, 0)? != MAGIC { return Err(FdtError::Header); }
     let total = be32(blob, 4)? as usize;
     let off_struct = be32(blob, 8)? as usize;
