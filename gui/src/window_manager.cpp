@@ -1,6 +1,7 @@
 #include "openxzuff/gui/window_manager.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <utility>
 
