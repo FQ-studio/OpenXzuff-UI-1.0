@@ -13,6 +13,8 @@ add_library(xzuff_os_base
     Kernel/arch/riscv64/trap_dispatch.cpp
     sys/src/service_registry.cpp
     gui/src/framebuffer.cpp
+    gui/src/window_manager.cpp
+    gui/src/compositor.cpp
     drivers/serial/uart.cpp
 )
 target_include_directories(xzuff_os_base PUBLIC Kernel/include sys/include user/app/include gui/include drivers/serial)
@@ -93,3 +95,9 @@ add_executable(rv64-trap-dispatch-test tests/rv64_trap_dispatch_test.cpp)
 target_link_libraries(rv64-trap-dispatch-test PRIVATE xzuff_os_base)
 target_compile_options(rv64-trap-dispatch-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME gravity-rv64-user-trap-dispatch COMMAND rv64-trap-dispatch-test)
+
+# Host-testable desktop window management and software compositor.
+add_executable(gui-compositor-test tests/gui_compositor_test.cpp)
+target_link_libraries(gui-compositor-test PRIVATE xzuff_os_base)
+target_compile_options(gui-compositor-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME openxzuff-gui-compositor COMMAND gui-compositor-test)
