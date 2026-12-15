@@ -82,7 +82,8 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
         }
         const auto flags = u16(bytes, cursor + 8);
         const auto method = u16(bytes, cursor + 10);
-        const auto crc = u32(bytes, cursor + 16);\n        const auto compressed = u32(bytes, cursor + 20);
+        const auto crc = u32(bytes, cursor + 16);
+        const auto compressed = u32(bytes, cursor + 20);
         const auto uncompressed = u32(bytes, cursor + 24);
         const auto name_len = u16(bytes, cursor + 28);
         const auto extra_len = u16(bytes, cursor + 30);
@@ -189,7 +190,9 @@ const char* apk_error_name(ApkError e) noexcept {
     case ApkError::MissingDex: return "missing_dex";
     case ApkError::MissingSigningBlock: return "missing_signing_block";
     case ApkError::SignatureRejected: return "signature_rejected";
-    case ApkError::SignatureVerifierUnavailable: return "signature_verifier_unavailable";\n    case ApkError::UnsupportedCompression: return "unsupported_compression";\n    case ApkError::ChecksumMismatch: return "checksum_mismatch";
+    case ApkError::SignatureVerifierUnavailable: return "signature_verifier_unavailable";
+    case ApkError::UnsupportedCompression: return "unsupported_compression";
+    case ApkError::ChecksumMismatch: return "checksum_mismatch";
     }
     return "unknown";
 }
