@@ -7,6 +7,7 @@ namespace {
 constexpr std::uint16_t kXml=0x0003,kStringPool=0x0001,kStartElement=0x0102,kEndElement=0x0103;
 constexpr std::uint32_t kUtf8=0x100;
 constexpr std::uint8_t kString=0x03,kIntDec=0x10,kIntHex=0x11;
+constexpr char kAndroidNs[]="http://schemas.android.com/apk/res/android";
 bool range(std::size_t p,std::size_t n,std::size_t end) noexcept{return p<=end&&n<=end-p;}
 std::uint16_t u16(std::span<const std::uint8_t>b,std::size_t p) noexcept{return std::uint16_t(b[p])|(std::uint16_t(b[p+1])<<8);}
 std::uint32_t u32(std::span<const std::uint8_t>b,std::size_t p) noexcept{return std::uint32_t(b[p])|(std::uint32_t(b[p+1])<<8)|(std::uint32_t(b[p+2])<<16)|(std::uint32_t(b[p+3])<<24);}
@@ -31,7 +32,7 @@ bool valid_utf8(std::span<const std::uint8_t>b){
 }
 bool decode_string(std::span<const std::uint8_t>b,std::size_t start,std::size_t end,bool utf8,std::string& out){
  std::size_t p=start,n=0;
- if(utf8){std::size_t utf16len=0;if(!length8(b,p,end,utf16len)||!length8(b,p,end,n)||!range(p,n+1,end)||b[p+n]!=0)return false;auto raw=b.subspan(p,n);if(!valid_utf8(raw))return false;out.assign(reinterpret_cast<const char*>(raw.data()),raw.size());return true;}
+ if(utf8){std::size_t utf16len=0;if(!length8(b,p,end,utf16len)||!length8(b,p,end,n)||!range(p,n+1,end)||b[p+n]!=0)return false;auto raw=b.subspan(p,n);if(!valid_utf8(raw))return false;std::size_t units=0;for(std::size_t i=0;i<raw.size();){auto c=raw[i];if(c<0x80){++i;++units;}else if((c&0xe0)==0xc0){i+=2;++units;}else if((c&0xf0)==0xe0){i+=3;++units;}else{i+=4;units+=2;}}if(units!=utf16len)return false;out.assign(reinterpret_cast<const char*>(raw.data()),raw.size());return true;}
  if(!length16(b,p,end,n)||n>(end-p)/2||!range(p,n*2+2,end)||u16(b,p+n*2)!=0)return false;
  for(std::size_t i=0;i<n;++i){std::uint32_t cp=u16(b,p+i*2);if(cp>=0xd800&&cp<=0xdbff){if(++i>=n)return false;auto lo=u16(b,p+i*2);if(lo<0xdc00||lo>0xdfff)return false;cp=0x10000+((cp-0xd800)<<10)+(lo-0xdc00);}else if(cp>=0xdc00&&cp<=0xdfff)return false;if(!append_utf8(out,cp))return false;}return true;
 }
@@ -76,18 +77,19 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
       if(!get_string(pool,u32(b,a+4),aname)){out.error=ManifestError::InvalidElement;return out;}
       if(std::find(seen_attributes.begin(),seen_attributes.end(),aname)!=seen_attributes.end()){out.error=ManifestError::DuplicateAttribute;return out;}
       seen_attributes.push_back(aname);
-      const auto raw=u32(b,a+8),value_type=b[a+15],data=u32(b,a+16);
+      const auto ns=u32(b,a),raw=u32(b,a+8),value_type=b[a+15],data=u32(b,a+16);
+      const bool android_attribute=ns!=0xffffffffu&&ns<pool.strings.size()&&pool.strings[ns]==kAndroidNs;
       std::string value;
-      if(element=="manifest"&&aname=="package"){
+      if(element=="manifest"&&aname=="package"&&ns==0xffffffffu){
        if(have_package||value_type!=kString||!get_string(pool,raw,value)||value.empty()){out.error=ManifestError::MissingPackage;return out;}
        out.package_name=value;have_package=true;
-      }else if(element=="manifest"&&aname=="versionName"){
+      }else if(element=="manifest"&&aname=="versionName"&&android_attribute){
        if(value_type==kString&&get_string(pool,raw,value))out.version_name=value;
-      }else if(element=="manifest"&&aname=="versionCode"){
+      }else if(element=="manifest"&&aname=="versionCode"&&android_attribute){
        if(value_type!=kIntDec&&value_type!=kIntHex){out.error=ManifestError::UnsupportedValue;return out;}out.version_code=data;out.has_version_code=true;
-      }else if(element=="uses-sdk"&&aname=="minSdkVersion"){
+      }else if(element=="uses-sdk"&&aname=="minSdkVersion"&&android_attribute){
        if(value_type!=kIntDec&&value_type!=kIntHex){out.error=ManifestError::UnsupportedValue;return out;}out.min_sdk=data;out.has_min_sdk=true;
-      }else if(element=="uses-sdk"&&aname=="targetSdkVersion"){
+      }else if(element=="uses-sdk"&&aname=="targetSdkVersion"&&android_attribute){
        if(value_type!=kIntDec&&value_type!=kIntHex){out.error=ManifestError::UnsupportedValue;return out;}out.target_sdk=data;out.has_target_sdk=true;
       }
      }
