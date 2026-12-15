@@ -42,17 +42,39 @@ bool safe_name(const std::string& name) {
     return true;
 }
 bool has_signing_block(std::span<const std::uint8_t> b, std::size_t cd) noexcept {
-    if (cd < 32 || !range_ok(cd - 16, 16, b.size())) return false;
+    constexpr std::uint32_t kV2BlockId = 0x7109871a;
+    constexpr std::uint32_t kV3BlockId = 0xf05368c0;
+    if (cd < 32 || !range_ok(cd - 24, 24, b.size())) return false;
     const auto magic = cd - 16;
     if (!std::equal(kSigningMagic, kSigningMagic + 16,
                     reinterpret_cast<const char*>(b.data() + magic))) return false;
-    const std::uint64_t trailing_size = static_cast<std::uint64_t>(u32(b, cd - 24)) |
-        (static_cast<std::uint64_t>(u32(b, cd - 20)) << 32);
-    if (trailing_size < 24 || trailing_size > cd - 8) return false;
+
+    const auto read64 = [&](std::size_t p) noexcept -> std::uint64_t {
+        return static_cast<std::uint64_t>(u32(b, p)) |
+               (static_cast<std::uint64_t>(u32(b, p + 4)) << 32);
+    };
+    const std::uint64_t trailing_size = read64(cd - 24);
+    if (trailing_size < 32 || trailing_size > cd - 8) return false;
     const std::size_t start = cd - static_cast<std::size_t>(trailing_size) - 8;
-    const std::uint64_t leading_size = static_cast<std::uint64_t>(u32(b, start)) |
-        (static_cast<std::uint64_t>(u32(b, start + 4)) << 32);
-    return leading_size == trailing_size && start + 8 + trailing_size == cd;
+    if (read64(start) != trailing_size) return false;
+
+    const std::size_t pairs_begin = start + 8;
+    const std::size_t pairs_end = cd - 24;
+    if (pairs_begin > pairs_end) return false;
+    std::size_t cursor = pairs_begin;
+    bool has_supported_scheme = false;
+    while (cursor < pairs_end) {
+        if (!range_ok(cursor, 8, pairs_end)) return false;
+        const std::uint64_t pair_length = read64(cursor);
+        cursor += 8;
+        if (pair_length < 4 || pair_length > pairs_end - cursor) return false;
+        const auto id = u32(b, cursor);
+        const auto value_size = static_cast<std::size_t>(pair_length - 4);
+        if ((id == kV2BlockId || id == kV3BlockId) && value_size != 0)
+            has_supported_scheme = true;
+        cursor += static_cast<std::size_t>(pair_length);
+    }
+    return cursor == pairs_end && has_supported_scheme;
 }
 } // namespace
 
