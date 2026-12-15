@@ -1,6 +1,7 @@
 #include "art/package/binary_manifest.h"
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 namespace {
 using B=std::vector<std::uint8_t>;
