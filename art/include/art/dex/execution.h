@@ -7,7 +7,7 @@
 
 namespace art::dex {
 enum class PipelineError {
-    None, RuntimeNotReady, InvalidMethod, ArgumentCountMismatch, VerificationFailed,
+    None, RuntimeNotReady, IntegrityFailure, InvalidMethod, ArgumentCountMismatch, VerificationFailed,
     InterpreterFailed, OutOfMemory
 };
 struct MethodExecution {
