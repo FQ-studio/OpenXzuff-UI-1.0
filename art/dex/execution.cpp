@@ -13,8 +13,18 @@ MethodExecution execute_method(const DexFile& dex,
         out.error=PipelineError::IntegrityFailure;
         return out;
     }
+    Header validated_header{};
+    if(validate(dex.bytes(),validated_header)!=ParseError::None) {
+        out.error=PipelineError::InvalidDex;
+        return out;
+    }
+    if(validate_map_list(dex.bytes(),validated_header)!=MapListError::None) {
+        out.error=PipelineError::MapListFailure;
+        return out;
+    }
+    const DexFile validated_dex(dex.bytes(),validated_header);
     CodeItemView item{};
-    if(!dex.method_code(class_def_index,method_index,item)) {
+    if(!validated_dex.method_code(class_def_index,method_index,item)) {
         out.error=PipelineError::InvalidMethod;
         return out;
     }
