@@ -24,14 +24,17 @@ void put_lp(Bytes& out, const Bytes& value) {
     put32(out, static_cast<std::uint32_t>(value.size()));
     out.insert(out.end(), value.begin(), value.end());
 }
-Bytes make_v2_value() {
+Bytes make_v2_value(unsigned invalid = 0) {
     Bytes digest_record; put32(digest_record, 0x0103); put_lp(digest_record, Bytes(32, 0x11));
     Bytes digests; put_lp(digests, digest_record);
-    Bytes certs; put_lp(certs, Bytes{0x30, 0x00});
+    if (invalid == 1) put_lp(digests, digest_record);
+    Bytes certs; put_lp(certs, invalid == 2 ? Bytes{0x30, 0x02, 0x00} : Bytes{0x30, 0x00});
     Bytes signed_data; put_lp(signed_data, digests); put_lp(signed_data, certs); put_lp(signed_data, Bytes{});
     Bytes signature_record; put32(signature_record, 0x0103); put_lp(signature_record, Bytes{0x22});
     Bytes signatures; put_lp(signatures, signature_record);
-    Bytes signer; put_lp(signer, signed_data); put_lp(signer, signatures); put_lp(signer, Bytes{0x30, 0x00});
+    if (invalid == 1) put_lp(signatures, signature_record);
+    Bytes signer; put_lp(signer, signed_data); put_lp(signer, signatures);
+    put_lp(signer, invalid == 3 ? Bytes{0x30, 0x02, 0x00} : Bytes{0x30, 0x00});
     Bytes signers; put_lp(signers, signer);
     Bytes value; put_lp(value, signers); return value;
 }
@@ -48,7 +51,7 @@ struct Entry {
 };
 
 Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,
-               std::uint32_t signing_scheme_id = 0x7109871a) {
+               std::uint32_t signing_scheme_id = 0x7109871a, unsigned invalid_signer = 0) {
     Bytes out;
     for (auto& entry : entries) {
         entry.local_offset = static_cast<std::uint32_t>(out.size());
@@ -66,7 +69,7 @@ Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,
     if (signing_block) {
         // Structural v2 pair fixture. Cryptographic validity is tested only
         // by a real verifier; this payload deliberately is not a real signature.
-        const auto value = signing_scheme_id == 0x7109871a ? make_v2_value() : Bytes{0x00};
+        const auto value = signing_scheme_id == 0x7109871a ? make_v2_value(invalid_signer) : Bytes{0x00};
         const auto pair_length = static_cast<std::uint64_t>(4 + value.size());
         const auto block_size = static_cast<std::uint64_t>(8 + pair_length + 8 + 16);
         put64(out, block_size);
@@ -153,6 +156,16 @@ int main() {
     if (!expect(inspect_apk(unknown_signing_pair,
         [](std::span<const std::uint8_t>) { return true; }).error,
         ApkError::MissingSigningBlock)) return 12;
+
+    for (unsigned malformed = 1; malformed <= 3; ++malformed) {
+        const auto bad_signer = make_apk({
+            {"AndroidManifest.xml", {0x01}, 0, 0, 0},
+            {"classes.dex", {0x64}, 0, 0, 0}
+        }, true, 0x7109871a, malformed);
+        if (!expect(inspect_apk(bad_signer,
+            [](std::span<const std::uint8_t>) { return true; }).error,
+            ApkError::MissingSigningBlock)) return 13 + static_cast<int>(malformed);
+    }
 
     const auto unsafe_path = make_apk({
         {"../AndroidManifest.xml", {0x01}, 0, 0, 0},
