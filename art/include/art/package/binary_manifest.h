@@ -1,4 +1,5 @@
 #pragma once
+#include "art/package/apk_inspector.h"
 #include <cstdint>
 #include <span>
 #include <string>
@@ -20,8 +21,7 @@ struct AndroidManifestInfo {
     bool has_target_sdk{false};
     explicit operator bool() const noexcept { return error == ManifestError::Ok; }
 };
-struct ApkInspection;
 AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>) noexcept;
-AndroidManifestInfo parse_apk_manifest(std::span<const std::uint8_t>, const ApkInspection&) noexcept;
+AndroidManifestInfo parse_apk_manifest(std::span<const std::uint8_t>, const SignatureVerifier&) noexcept;
 const char* manifest_error_name(ManifestError) noexcept;
 }
