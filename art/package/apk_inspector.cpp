@@ -115,6 +115,26 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
                         reinterpret_cast<const char*>(bytes.data() + local_offset + 30))) {
             out.error = ApkError::InvalidEntry; return out;
         }
+        std::size_t local_end = data_offset + compressed;
+        if ((flags & 0x0008u) != 0) {
+            std::size_t descriptor = local_end;
+            if (range_ok(descriptor, 4, cd_offset) && u32(bytes, descriptor) == 0x08074b50u)
+                descriptor += 4;
+            if (!range_ok(descriptor, 12, cd_offset) ||
+                u32(bytes, descriptor) != crc ||
+                u32(bytes, descriptor + 4) != compressed ||
+                u32(bytes, descriptor + 8) != uncompressed) {
+                out.error = ApkError::InvalidEntry; return out;
+            }
+            local_end = descriptor + 12;
+        }
+        for (const auto& range : local_ranges) {
+            if (static_cast<std::size_t>(local_offset) < range.second &&
+                range.first < local_end) {
+                out.error = ApkError::InvalidEntry; return out;
+            }
+        }
+        local_ranges.emplace_back(local_offset, local_end);
         if (std::any_of(out.entries.begin(), out.entries.end(),
                         [&](const ApkEntry& e) { return e.name == name; })) {
             out.error = ApkError::DuplicateEntry; return out;
