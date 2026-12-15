@@ -30,6 +30,20 @@ int main() {
     art::dex::DexFile dex(file,h);
     std::string_view value;
     if (!dex.string_data(0,value) || value!="dex") return 4;
+    std::vector<std::uint16_t> utf16;
+    if (!dex.string_data_utf16(0,utf16) || utf16.size()!=3 ||
+        utf16[0]!='d' || utf16[1]!='e' || utf16[2]!='x') return 13;
+    auto mutf_file=file;
+    mutf_file[0x78]=1; mutf_file[0x79]=0xc0; mutf_file[0x7a]=0x80; mutf_file[0x7b]=0;
+    art::dex::Header mutf_header{};
+    if (art::dex::validate(mutf_file,mutf_header)!=art::dex::ParseError::None) return 14;
+    art::dex::DexFile mutf_dex(mutf_file,mutf_header);
+    if (!mutf_dex.string_data_utf16(0,utf16) || utf16.size()!=1 || utf16[0]!=0) return 15;
+    mutf_file[0x79]=0xc1; mutf_file[0x7a]=0x81;
+    art::dex::Header invalid_mutf_header{};
+    if (art::dex::validate(mutf_file,invalid_mutf_header)!=art::dex::ParseError::None) return 16;
+    art::dex::DexFile invalid_mutf_dex(mutf_file,invalid_mutf_header);
+    if (invalid_mutf_dex.string_data_utf16(0,utf16)) return 17;
     if (dex.string_data(1,value)) return 5;
     putv(60,0xfffffff0);
     if (art::dex::validate(file,h)!=art::dex::ParseError::SectionOutOfBounds) return 6;
