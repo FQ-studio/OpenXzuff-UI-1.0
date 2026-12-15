@@ -66,7 +66,7 @@ Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,
         entry.local_offset = static_cast<std::uint32_t>(out.size());
         put32(out, 0x04034b50);
         put16(out, 20); put16(out, entry.flags); put16(out, entry.method);
-        put16(out, 0); put16(out, 0); put32(out, 0);
+        put16(out, 0); put16(out, 0); put32(out, crc32(entry.data));
         put32(out, static_cast<std::uint32_t>(entry.data.size()));
         put32(out, static_cast<std::uint32_t>(entry.data.size()));
         put16(out, static_cast<std::uint16_t>(entry.name.size()));
@@ -94,7 +94,7 @@ Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,
         put32(out, 0x02014b50);
         put16(out, 20); put16(out, 20);
         put16(out, entry.flags); put16(out, entry.method);
-        put16(out, 0); put16(out, 0); put32(out, 0);
+        put16(out, 0); put16(out, 0); put32(out, crc32(entry.data));
         put32(out, static_cast<std::uint32_t>(entry.data.size()));
         put32(out, static_cast<std::uint32_t>(entry.data.size()));
         put16(out, static_cast<std::uint16_t>(entry.name.size()));
