@@ -1,6 +1,7 @@
 #include "apk_signature_block.h"
 #include <algorithm>
 #include <span>
+#include <algorithm>
 #include <vector>
 namespace art::package::detail {
 namespace {
@@ -23,16 +24,33 @@ bool algorithms(std::span<const std::uint8_t> b, std::vector<std::uint32_t>& ids
   if(!read_lp(b,p,item)||item.size()<8) return false;
   auto id=r32(item,0); std::size_t q=4;
   if(!read_lp(item,q,blob)||blob.empty()||q!=item.size()) return false;
+  if(std::find(ids.begin(),ids.end(),id)!=ids.end()) return false;
   ids.push_back(id);
  }
  return p==b.size()&&!ids.empty();
+}
+bool der_sequence(std::span<const std::uint8_t> b) noexcept {
+ if(b.size()<2||b[0]!=0x30) return false;
+ std::size_t p=1, length=0;
+ const auto first=b[p++];
+ if(first<0x80) length=first;
+ else {
+  const auto octets=static_cast<std::size_t>(first&0x7f);
+  if(octets==0||octets>sizeof(std::size_t)||!ok(p,octets,b.size())||b[p]==0) return false;
+  for(std::size_t i=0;i<octets;++i) {
+   if(length>(static_cast<std::size_t>(-1)>>8)) return false;
+   length=(length<<8)|b[p++];
+  }
+  if(length<128) return false;
+ }
+ return length==b.size()-p;
 }
 bool records(std::span<const std::uint8_t> b, unsigned kind) noexcept {
  std::size_t p=0,count=0;
  while(p<b.size()) {
   std::span<const std::uint8_t> item;
   if(!read_lp(b,p,item)||item.empty()) return false;
-  if(kind==0 && (item.size()<2||item[0]!=0x30)) return false;
+  if(kind==0 && !der_sequence(item)) return false;
   if(kind==1 && item.size()<4) return false;
   ++count;
  }
@@ -43,7 +61,7 @@ bool signer(std::span<const std::uint8_t> b,bool is_v3) {
  if(!read_lp(b,p,sd)) return false;
  std::uint32_t min=0,max=0;
  if(is_v3) { if(!ok(p,8,b.size())) return false; min=r32(b,p); max=r32(b,p+4); p+=8; if(min>max) return false; }
- if(!read_lp(b,p,sigs)||!read_lp(b,p,key)||key.empty()||p!=b.size()) return false;
+ if(!read_lp(b,p,sigs)||!read_lp(b,p,key)||!der_sequence(key)||p!=b.size()) return false;
  std::vector<std::uint32_t> sig_ids;
  if(!algorithms(sigs,sig_ids)) return false;
  std::size_t q=0; std::span<const std::uint8_t> digs,certs,attrs;
