@@ -38,7 +38,7 @@ bool decode_string(std::span<const std::uint8_t>b,std::size_t start,std::size_t 
 struct Pool{std::vector<std::string> strings;};
 bool parse_pool(std::span<const std::uint8_t>b,std::size_t off,std::size_t size,std::uint16_t hs,Pool& pool){
  if(hs<28||size<hs)return false;auto count=u32(b,off+8),styles=u32(b,off+12),flags=u32(b,off+16),strings=u32(b,off+20),stylesoff=u32(b,off+24);
- if(count>100000||styles>100000||!range(off+hs,std::size_t(count+styles)*4,off+size)||strings>size||(stylesoff&&stylesoff>size))return false;
+ if(count>100000||styles>100000||!range(off+hs,std::size_t(count+styles)*4,off+size)||strings>size||(stylesoff&&(stylesoff>size||strings>stylesoff)))return false;
  const bool utf8=(flags&kUtf8)!=0;const auto data_end=stylesoff?off+stylesoff:off+size;pool.strings.reserve(count);
  for(std::uint32_t i=0;i<count;++i){auto rel=u32(b,off+hs+i*4);if(rel>data_end-(off+strings))return false;std::string value;if(!decode_string(b,off+strings+rel,data_end,utf8,value))return false;pool.strings.push_back(std::move(value));}
  return true;
@@ -50,7 +50,7 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
  try{
   if(b.size()<8){out.error=ManifestError::TooSmall;return out;}
   if(u16(b,0)!=kXml||u16(b,2)<8||u32(b,4)!=b.size()){out.error=ManifestError::InvalidHeader;return out;}
-  Pool pool;bool have_pool=false,have_root=false,have_package=false;std::size_t p=u16(b,2);
+  Pool pool;bool have_pool=false,have_root=false,have_package=false,uses_sdk_seen=false;std::vector<std::string> stack;std::size_t p=u16(b,2);
   while(p<b.size()){
    if(!range(p,8,b.size())){out.error=ManifestError::InvalidChunk;return out;}
    auto type=u16(b,p),hs=u16(b,p+2),sz=u32(b,p+4);
@@ -63,13 +63,19 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
     if(attr_size<20||attr_count>4096){out.error=ManifestError::InvalidElement;return out;}
     const std::size_t ext=p+16,base=ext+attr_start;
     if(base<p+hs||!range(base,std::size_t(attr_count)*attr_size,p+sz)){out.error=ManifestError::InvalidElement;return out;}
-    if(element=="manifest"){
-     if(have_root){out.error=ManifestError::InvalidElement;return out;}have_root=true;
+    if(stack.empty()){
+     if(element!="manifest"||have_root){out.error=ManifestError::InvalidElement;return out;}have_root=true;
+    }else if(element=="manifest"){out.error=ManifestError::InvalidElement;return out;}
+    if(element=="uses-sdk"){
+     if(stack.size()!=1||uses_sdk_seen){out.error=ManifestError::InvalidElement;return out;}uses_sdk_seen=true;
     }
     if(element=="manifest"||element=="uses-sdk"){
+     std::vector<std::string> seen_attributes;
      for(std::uint16_t i=0;i<attr_count;++i){
       auto a=base+std::size_t(i)*attr_size;std::string aname;
       if(!get_string(pool,u32(b,a+4),aname)){out.error=ManifestError::InvalidElement;return out;}
+      if(std::find(seen_attributes.begin(),seen_attributes.end(),aname)!=seen_attributes.end()){out.error=ManifestError::DuplicateAttribute;return out;}
+      seen_attributes.push_back(aname);
       const auto raw=u32(b,a+8),value_type=b[a+15],data=u32(b,a+16);
       std::string value;
       if(element=="manifest"&&aname=="package"){
@@ -86,11 +92,16 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
       }
      }
     }
-   }else if(type==kEndElement){if(!have_pool||hs<16||sz<24){out.error=ManifestError::InvalidElement;return out;}}
+    stack.push_back(element);
+   }else if(type==kEndElement){
+    if(!have_pool||hs<16||sz<24||stack.empty()){out.error=ManifestError::InvalidElement;return out;}
+    std::string ended;if(!get_string(pool,u32(b,p+20),ended)||ended!=stack.back()){out.error=ManifestError::InvalidElement;return out;}
+    stack.pop_back();
+   }
    p+=sz;
   }
   if(!have_pool){out.error=ManifestError::MissingStringPool;return out;}
-  if(!have_root||!have_package){out.error=ManifestError::MissingPackage;return out;}
+  if(!stack.empty()||!have_root||!have_package){out.error=ManifestError::MissingPackage;return out;}
   out.error=ManifestError::Ok;return out;
  }catch(...){out.error=ManifestError::InvalidString;return out;}
 }
