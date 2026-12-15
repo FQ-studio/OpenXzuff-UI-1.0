@@ -35,7 +35,7 @@ struct ApkInspection {
     explicit operator bool() const noexcept { return error == ApkError::Ok; }
 };
 
-// The verifier must perform real APK Signature Scheme verification (v2/v3/v3.1)
+// The verifier must perform real APK Signature Scheme verification (v2/v3)
 // against the original APK bytes. Merely finding the signing block is not trust.
 using SignatureVerifier = std::function<bool(std::span<const std::uint8_t>)>;
 
