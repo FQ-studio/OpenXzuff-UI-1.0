@@ -252,6 +252,70 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
             const std::uint64_t nbytes=static_cast<std::uint64_t>(insns)*2U;
             if(ins>regs || nbytes>bytes_.size()-(code_off+16U) ||
                static_cast<std::uint64_t>(code_off)+16U+nbytes>data_end) return false;
+            if(debug!=0 && (debug<header_.data_off || debug>=data_end)) return false;
+
+            // Validate the complete try table and encoded catch-handler list before
+            // exposing this code item to the interpreter.
+            if(tries!=0) {
+                std::uint64_t tries_pos=static_cast<std::uint64_t>(code_off)+16U+nbytes;
+                if((insns&1U)!=0) tries_pos+=2U; // code_item alignment padding
+                const std::uint64_t tries_bytes=static_cast<std::uint64_t>(tries)*8U;
+                if(tries_pos>data_end || tries_bytes>data_end-tries_pos) return false;
+                const std::size_t handlers_pos=static_cast<std::size_t>(tries_pos+tries_bytes);
+                std::size_t hp=handlers_pos;
+                std::uint32_t handler_count{};
+                if(!read_uleb(data_bytes,hp,handler_count) || handler_count==0) return false;
+                const auto get16=[&](std::size_t q) noexcept {
+                    return static_cast<std::uint16_t>(bytes_[q] |
+                        (static_cast<std::uint16_t>(bytes_[q+1U])<<8U));
+                };
+                const auto read_sleb_bounded=[&](std::size_t& q,std::int32_t& value) noexcept {
+                    std::uint32_t raw=0; unsigned shift=0; std::uint8_t byte=0;
+                    for(unsigned n=0;n<5U;++n) {
+                        if(q>=data_bytes.size()) return false;
+                        byte=data_bytes[q++];
+                        raw|=static_cast<std::uint32_t>(byte&0x7fU)<<shift;
+                        shift+=7U;
+                        if((byte&0x80U)==0) {
+                            if(shift<32U && (byte&0x40U)!=0) raw|=(~0U)<<shift;
+                            value=static_cast<std::int32_t>(raw);
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                for(std::uint32_t t=0;t<tries;++t) {
+                    const std::size_t tp=static_cast<std::size_t>(tries_pos)+static_cast<std::size_t>(t)*8U;
+                    const std::uint32_t start=u32(bytes_,tp);
+                    const std::uint16_t length=get16(tp+4U), handler_off=get16(tp+6U);
+                    if(length==0 || start>=insns || static_cast<std::uint64_t>(start)+length>insns)
+                        return false;
+                    // The handler offset is relative to the encoded handler-list start.
+                    if(handler_off>=data_end-handlers_pos) return false;
+                }
+                for(std::uint32_t hidx=0;hidx<handler_count;++hidx) {
+                    const std::size_t handler_start=hp-handlers_pos;
+                    for(std::uint32_t t=0;t<tries;++t) {
+                        const std::size_t tp=static_cast<std::size_t>(tries_pos)+static_cast<std::size_t>(t)*8U;
+                        if(get16(tp+6U)==handler_start) break;
+                        if(t+1U==tries) return false;
+                    }
+                    std::int32_t signed_count{};
+                    if(!read_sleb_bounded(hp,signed_count) || signed_count==std::numeric_limits<std::int32_t>::min())
+                        return false;
+                    const std::uint32_t typed_count=static_cast<std::uint32_t>(
+                        signed_count<0 ? -signed_count : signed_count);
+                    for(std::uint32_t n=0;n<typed_count;++n) {
+                        std::uint32_t type_idx{}, address{};
+                        if(!read_uleb(data_bytes,hp,type_idx) || !read_uleb(data_bytes,hp,address) ||
+                           type_idx>=header_.type_ids_size || address>=insns) return false;
+                    }
+                    if(signed_count<=0) {
+                        std::uint32_t catch_all{};
+                        if(!read_uleb(data_bytes,hp,catch_all) || catch_all>=insns) return false;
+                    }
+                }
+            }
             out={regs,ins,outs,tries,debug,insns,
                  bytes_.subspan(code_off+16U,static_cast<std::size_t>(nbytes))};
             return true;
