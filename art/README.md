@@ -42,7 +42,8 @@ Android / Java application
 | `jni/` | JNI types, tables, native method registration | Planned; not implemented |
 | `linker/` | ELF64/RV64 loader, relocations and symbol resolution | Planned; not implemented |
 | `system_properties/` | Android-compatible property read interface | Foundation scaffold |
-| `api_level/` | Runtime API-level query | Basic API-level value provider |\n| `package/` | APK ZIP structure inspection and signature-verification gate | ZIP directory checks and mandatory external signature-verifier callback; no cryptographic verifier or installer yet |
+| `api_level/` | Runtime API-level query | Basic API-level value provider |
+| `package/` | APK ZIP structure inspection and signature-verification gate | ZIP directory checks and mandatory external signature-verifier callback; no cryptographic verifier or installer yet |
 | `android/` | Android runtime interfaces and lifecycle integration | Documentation only; framework services are absent |
 
 ## Build
