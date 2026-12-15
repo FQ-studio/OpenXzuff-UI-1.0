@@ -129,12 +129,6 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
             }
             local_end = descriptor + 12;
         }
-        for (const auto& range : local_ranges) {
-            if (static_cast<std::size_t>(local_offset) < range.second &&
-                range.first < local_end) {
-                out.error = ApkError::InvalidEntry; return out;
-            }
-        }
         local_ranges.emplace_back(local_offset, local_end);
         if (std::any_of(out.entries.begin(), out.entries.end(),
                         [&](const ApkEntry& e) { return e.name == name; })) {
@@ -144,6 +138,12 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
         if (name == "classes.dex") out.has_dex = true;
         out.entries.push_back({std::move(name), method, crc, compressed, uncompressed, local_offset});
         cursor += record_size;
+    }
+    std::sort(local_ranges.begin(), local_ranges.end());
+    for (std::size_t i = 1; i < local_ranges.size(); ++i) {
+        if (local_ranges[i - 1].second > local_ranges[i].first) {
+            out.error = ApkError::InvalidEntry; return out;
+        }
     }
     if (cursor != static_cast<std::size_t>(cd_offset) + cd_size) {
         out.error = ApkError::InvalidDirectory; return out;
