@@ -44,7 +44,7 @@ int main() {
     putm(0x90,0x98); // class_def.class_data_off
     method_file[0x98]=0; method_file[0x99]=0; method_file[0x9a]=1; method_file[0x9b]=0;
     method_file[0x9c]=0; method_file[0x9d]=1; method_file[0x9e]=0xa0;
-    putm(0xac,1); // one 16-bit instruction code unit
+    putm(0xa0,1); putm(0xac,1); // one 16-bit instruction code unit
     method_file[0xb0]=0x0e; // return-void
     if (art::dex::validate(method_file,h)!=art::dex::ParseError::None) return 7;
     art::dex::DexFile method_dex(method_file,h);
