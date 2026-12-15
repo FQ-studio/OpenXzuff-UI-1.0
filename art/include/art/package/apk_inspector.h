@@ -12,12 +12,13 @@ enum class ApkError {
     Ok, TooSmall, MissingEndRecord, MultiDiskArchive, Zip64Unsupported,
     InvalidDirectory, InvalidEntry, EncryptedEntry, UnsafePath,
     DuplicateEntry, MissingManifest, MissingDex, MissingSigningBlock,
-    SignatureRejected, SignatureVerifierUnavailable
+    SignatureRejected, SignatureVerifierUnavailable, UnsupportedCompression, ChecksumMismatch
 };
 
 struct ApkEntry {
     std::string name;
     std::uint16_t compression_method{};
+    std::uint32_t crc32{};
     std::uint32_t compressed_size{};
     std::uint32_t uncompressed_size{};
     std::uint32_t local_header_offset{};
@@ -42,6 +43,6 @@ using SignatureVerifier = std::function<bool(std::span<const std::uint8_t>)>;
 ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
                           const SignatureVerifier& verify_signature);
 
-const char* apk_error_name(ApkError error) noexcept;
+ApkError extract_apk_entry(std::span<const std::uint8_t> apk, const ApkEntry& entry,\n                           std::vector<std::uint8_t>& output) noexcept;\n\nconst char* apk_error_name(ApkError error) noexcept;
 
 } // namespace art::package
