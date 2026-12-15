@@ -8,6 +8,7 @@ add_library(art_minimal STATIC
     system_properties/properties.cpp
     api_level/api_level.cpp
     dex/interpreter.cpp
+    dex/verifier.cpp
     dex/file.cpp
     gc/heap.cpp
     libcore/string.cpp
@@ -27,6 +28,9 @@ if(ART_MINIMAL_BUILD_TESTS)
     add_executable(art_minimal_execution_test tests/execution_test.cpp)
     target_link_libraries(art_minimal_execution_test PRIVATE art_minimal)
     add_test(NAME art_minimal_execution COMMAND art_minimal_execution_test)
+    add_executable(art_minimal_dex_verifier_test tests/dex_verifier_test.cpp)
+    target_link_libraries(art_minimal_dex_verifier_test PRIVATE art_minimal)
+    add_test(NAME art_minimal_dex_verifier COMMAND art_minimal_dex_verifier_test)
     add_executable(art_minimal_dex_parser_test tests/dex_parser_test.cpp)
     target_link_libraries(art_minimal_dex_parser_test PRIVATE art_minimal)
     add_test(NAME art_minimal_dex_parser COMMAND art_minimal_dex_parser_test)
