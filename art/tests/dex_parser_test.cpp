@@ -22,6 +22,38 @@ int main() {
     if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::SignatureMismatch) return 19;
     corrupt_integrity=bytes; corrupt_integrity[8]^=1;
     if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::ChecksumMismatch) return 20;
+    std::vector<std::uint8_t> map_file(0x80,0);
+    map_file[0]='d'; map_file[1]='e'; map_file[2]='x'; map_file[3]='\\n';
+    map_file[4]='0'; map_file[5]='3'; map_file[6]='5';
+    auto putmap=[&](std::size_t p,std::uint32_t v) {
+        for(unsigned i=0;i<4;++i) map_file[p+i]=static_cast<std::uint8_t>(v>>(i*8U));
+    };
+    putmap(32,static_cast<std::uint32_t>(map_file.size()));
+    putmap(36,0x70); putmap(40,0x12345678); putmap(52,0x70);
+    putmap(104,0x10); putmap(108,0x70);
+    putmap(0x70,1);
+    map_file[0x74]=0x00; map_file[0x75]=0x10;
+    putmap(0x78,1); putmap(0x7c,0x70);
+    art::dex::Header map_header{};
+    if(art::dex::validate(map_file,map_header)!=art::dex::ParseError::None) return 21;
+    if(art::dex::validate_map_list(map_file,map_header)!=art::dex::MapListError::None) return 22;
+    std::vector<std::uint8_t> duplicate_map(0x8c,0);
+    duplicate_map[0]='d'; duplicate_map[1]='e'; duplicate_map[2]='x'; duplicate_map[3]='\\n';
+    duplicate_map[4]='0'; duplicate_map[5]='3'; duplicate_map[6]='5';
+    auto putdup=[&](std::size_t p,std::uint32_t v) {
+        for(unsigned i=0;i<4;++i) duplicate_map[p+i]=static_cast<std::uint8_t>(v>>(i*8U));
+    };
+    putdup(32,static_cast<std::uint32_t>(duplicate_map.size()));
+    putdup(36,0x70); putdup(40,0x12345678); putdup(52,0x70);
+    putdup(104,0x1c); putdup(108,0x70);
+    putdup(0x70,2);
+    duplicate_map[0x74]=0x00; duplicate_map[0x75]=0x10;
+    putdup(0x78,1); putdup(0x7c,0x70);
+    duplicate_map[0x80]=0x00; duplicate_map[0x81]=0x10;
+    putdup(0x84,1); putdup(0x88,0x70);
+    art::dex::Header duplicate_header{};
+    if(art::dex::validate(duplicate_map,duplicate_header)!=art::dex::ParseError::None) return 23;
+    if(art::dex::validate_map_list(duplicate_map,duplicate_header)!=art::dex::MapListError::DuplicateType) return 24;
     art::dex::Header h{};
     if (art::dex::validate(bytes,h)!=art::dex::ParseError::None) return 1;
     put(40,0); if (art::dex::validate(bytes,h)!=art::dex::ParseError::BadEndianTag) return 2;
