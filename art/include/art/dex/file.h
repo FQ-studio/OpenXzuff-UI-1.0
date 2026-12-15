@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace art::dex {
 enum class ParseError {
@@ -34,6 +35,8 @@ public:
     // Returns the encoded MUTF-8 byte sequence; decoding and UTF-16 length
     // validation are deliberately separate from structural file parsing.
     bool string_data(std::uint32_t index, std::string_view& out) const noexcept;
+    // Decodes DEX Modified UTF-8 into UTF-16 code units and validates utf16_size.
+    bool string_data_utf16(std::uint32_t index, std::vector<std::uint16_t>& out) const noexcept;
     // Finds a defined method by its DEX method_idx inside one class definition.
     bool method_code(std::uint32_t class_def_index, std::uint32_t method_index,
                      CodeItemView& out) const noexcept;
