@@ -32,7 +32,8 @@ struct Entry {
     std::uint32_t local_offset{};
 };
 
-Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,\n               std::uint32_t signing_scheme_id = 0x7109871a) {
+Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,
+               std::uint32_t signing_scheme_id = 0x7109871a) {
     Bytes out;
     for (auto& entry : entries) {
         entry.local_offset = static_cast<std::uint32_t>(out.size());
