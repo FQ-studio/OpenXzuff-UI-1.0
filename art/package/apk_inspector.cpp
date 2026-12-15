@@ -82,7 +82,7 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
         }
         const auto flags = u16(bytes, cursor + 8);
         const auto method = u16(bytes, cursor + 10);
-        const auto compressed = u32(bytes, cursor + 20);
+        const auto crc = u32(bytes, cursor + 16);\n        const auto compressed = u32(bytes, cursor + 20);
         const auto uncompressed = u32(bytes, cursor + 24);
         const auto name_len = u16(bytes, cursor + 28);
         const auto extra_len = u16(bytes, cursor + 30);
@@ -120,7 +120,7 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
         }
         if (name == "AndroidManifest.xml") out.has_manifest = true;
         if (name == "classes.dex") out.has_dex = true;
-        out.entries.push_back({std::move(name), method, compressed, uncompressed, local_offset});
+        out.entries.push_back({std::move(name), method, crc, compressed, uncompressed, local_offset});
         cursor += record_size;
     }
     if (cursor != static_cast<std::size_t>(cd_offset) + cd_size) {
@@ -135,6 +135,42 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
     out.signature_verified = true;
     out.error = ApkError::Ok;
     return out;
+}
+
+
+ApkError extract_apk_entry(std::span<const std::uint8_t> apk, const ApkEntry& entry,
+                           std::vector<std::uint8_t>& output) noexcept {
+    try {
+        output.clear();
+        if (entry.compression_method != 0) return ApkError::UnsupportedCompression;
+        const auto offset = static_cast<std::size_t>(entry.local_header_offset);
+        if (!range_ok(offset, 30, apk.size()) || u32(apk, offset) != kLocal)
+            return ApkError::InvalidEntry;
+        const auto name_len = u16(apk, offset + 26);
+        const auto extra_len = u16(apk, offset + 28);
+        const auto data_offset = offset + 30u + name_len + extra_len;
+        if (!range_ok(data_offset, entry.compressed_size, apk.size()) ||
+            entry.compressed_size != entry.uncompressed_size)
+            return ApkError::InvalidEntry;
+        if (name_len != entry.name.size() ||
+            !std::equal(entry.name.begin(), entry.name.end(),
+                        reinterpret_cast<const char*>(apk.data() + offset + 30)))
+            return ApkError::InvalidEntry;
+        const auto data = apk.subspan(data_offset, entry.compressed_size);
+        std::uint32_t crc = 0xffffffffu;
+        for (const auto byte : data) {
+            crc ^= byte;
+            for (unsigned bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+        }
+        crc ^= 0xffffffffu;
+        if (crc != entry.crc32) return ApkError::ChecksumMismatch;
+        output.assign(data.begin(), data.end());
+        return ApkError::Ok;
+    } catch (...) {
+        output.clear();
+        return ApkError::InvalidEntry;
+    }
 }
 
 const char* apk_error_name(ApkError e) noexcept {
@@ -153,7 +189,7 @@ const char* apk_error_name(ApkError e) noexcept {
     case ApkError::MissingDex: return "missing_dex";
     case ApkError::MissingSigningBlock: return "missing_signing_block";
     case ApkError::SignatureRejected: return "signature_rejected";
-    case ApkError::SignatureVerifierUnavailable: return "signature_verifier_unavailable";
+    case ApkError::SignatureVerifierUnavailable: return "signature_verifier_unavailable";\n    case ApkError::UnsupportedCompression: return "unsupported_compression";\n    case ApkError::ChecksumMismatch: return "checksum_mismatch";
     }
     return "unknown";
 }
