@@ -35,7 +35,7 @@ Android / Java application
 
 | Module | Responsibility | Initial status |
 |---|---|---|
-| `dex/` | DEX header/table bounds parser, MUTF-8 decoding, method/code-item extraction, subset verifier and interpreter pipeline | Partial implementation; full DEX integrity checks, verifier and opcode coverage remain incomplete |
+| `dex/` | DEX header/table bounds parser, SHA-1/Adler-32 integrity checker, MUTF-8-to-UTF-16 decoder, method/code-item extraction, subset verifier and interpreter pipeline | Partial implementation; complete DEX structure validation and opcode coverage remain incomplete |
 | `runtime/` | VM lifecycle, threads, class loader, exceptions | Foundation scaffold |
 | `gc/` | Managed heap, allocation, tracing and collection | Planned; not implemented |
 | `libcore/` | Curated `java.lang`, `java.util`, `java.io`, `java.net` subset | Planned; not implemented |
@@ -67,4 +67,4 @@ ctest --test-dir build/art --output-on-failure
 
 ## Current implementation status
 
-The current branch contains a bounded DEX header/ID-table parser, string-data byte lookup, class-data method lookup, bounded code_item extraction, a structural verifier for the interpreter's supported opcode subset, and a DEX method execution pipeline that converts code_item bytes to little-endian code units before verification and interpretation. The parser now includes a strict MUTF-8-to-UTF-16 string decoder with declared UTF-16 length validation. DEX SHA-1 signature and Adler-32 checksum validation remain outstanding. Class-data and code-item extraction are bounded but not a complete structural verifier; the interpreter supports only a selected opcode subset. GC and libcore remain limited prototypes. This branch does **not** yet run Android APKs or Java applications.
+The current branch contains a bounded DEX header/ID-table parser, string-data byte lookup, class-data method lookup, bounded code_item extraction, a structural verifier for the interpreter's supported opcode subset, and a DEX method execution pipeline that converts code_item bytes to little-endian code units before verification and interpretation. The DEX module now includes a SHA-1 signature and Adler-32 checksum checker, a strict MUTF-8-to-UTF-16 decoder with declared UTF-16 length validation, bounded class-data/code-item extraction, and a verified execution path for the currently supported opcode subset. Integrity checking is exposed as a separate API and is not yet enforced automatically by the execution pipeline. The interpreter supports only a selected opcode subset. GC and libcore remain limited prototypes. This branch does **not** yet run Android APKs or Java applications.
