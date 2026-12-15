@@ -12,7 +12,7 @@ constexpr std::uint8_t high(std::uint16_t u) { return static_cast<std::uint8_t>(
 }
 
 Result execute(std::span<const std::uint16_t> code, std::uint16_t registers_size,
-               std::span<const std::int32_t> arguments, std::size_t step_limit) noexcept {
+               std::span<const std::int32_t> arguments, std::size_t step_limit) {
     Result result{};
     if (code.empty()) { result.error = Error::EmptyCode; return result; }
     if (arguments.size() > registers_size) { result.error = Error::InvalidArgumentCount; return result; }
