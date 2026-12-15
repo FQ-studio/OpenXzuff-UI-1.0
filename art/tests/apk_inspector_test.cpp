@@ -8,6 +8,15 @@
 namespace {
 using Bytes = std::vector<std::uint8_t>;
 
+std::uint32_t crc32(const Bytes& data) {
+    std::uint32_t crc = 0xffffffffu;
+    for (const auto byte : data) {
+        crc ^= byte;
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return crc ^ 0xffffffffu;
+}
 void put16(Bytes& out, std::uint16_t value) {
     out.push_back(static_cast<std::uint8_t>(value));
     out.push_back(static_cast<std::uint8_t>(value >> 8));
@@ -129,6 +138,23 @@ int main() {
     if (!expect(result.error, ApkError::SignatureVerifierUnavailable)) return 3;
     if (!result.has_manifest || !result.has_dex || !result.has_v2_v3_signing_block ||
         result.signature_verified) return 4;
+
+    result = inspect_apk(valid_structure, [](std::span<const std::uint8_t>) { return true; });
+    if (!result || result.entries.size() != 2) return 17;
+    Bytes extracted;
+    if (art::package::extract_apk_entry(valid_structure, result.entries[0], extracted) != ApkError::Ok ||
+        extracted != Bytes{0x01}) return 18;
+    auto corrupted = valid_structure;
+    corrupted[30 + std::string("AndroidManifest.xml").size()] ^= 0x01;
+    if (art::package::extract_apk_entry(corrupted, result.entries[0], extracted) !=
+        ApkError::ChecksumMismatch) return 19;
+    const auto deflated = make_apk({
+        {"AndroidManifest.xml", {0x01}, 0, 8, 0},
+        {"classes.dex", {0x64}, 0, 0, 0}
+    });
+    auto deflated_result = inspect_apk(deflated, [](std::span<const std::uint8_t>) { return true; });
+    if (!deflated_result || art::package::extract_apk_entry(deflated, deflated_result.entries[0], extracted) !=
+        ApkError::UnsupportedCompression) return 20;
 
     bool verifier_called = false;
     result = inspect_apk(valid_structure, [&](std::span<const std::uint8_t> apk) {
