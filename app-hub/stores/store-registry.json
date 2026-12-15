@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "platform": "OpenXzuff UI",
+  "default_store_id": "xzuff-app-hub",
+  "stores": [
+    {
+      "id": "xzuff-app-hub",
+      "display_name": "Xzuff App Hub",
+      "role": "primary",
+      "kind": "native_catalog",
+      "enabled": true,
+      "install_mode": "gravity_package_manager",
+      "trust_policy": "OpenXzuff UI package signatures and repository policy"
+    },
+    {
+      "id": "aurora-store",
+      "display_name": "Aurora Store",
+      "role": "secondary",
+      "kind": "external_android_store_client",
+      "enabled": true,
+      "package_id": "com.aurora.store",
+      "project_url": "https://gitlab.com/AuroraOSS/AuroraStore",
+      "website_url": "https://auroraoss.com/",
+      "install_mode": "external_signed_apk",
+      "requires": [
+        "ART Minimal Android application compatibility",
+        "Android package installer compatibility",
+        "network access",
+        "Aurora Store's supported Google Play access method"
+      ],
+      "security": {
+        "verify_apk_signature": true,
+        "verify_package_identity": true,
+        "allow_unknown_sources_by_default": false,
+        "show_external_store_warning": true
+      },
+      "availability": "registered_not_yet_runtime_verified"
+    }
+  ]
+}
