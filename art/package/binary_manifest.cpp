@@ -54,7 +54,7 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
   Pool pool;bool have_pool=false,have_root=false,have_package=false,uses_sdk_seen=false;std::vector<std::string> stack;std::size_t p=u16(b,2);
   while(p<b.size()){
    if(!range(p,8,b.size())){out.error=ManifestError::InvalidChunk;return out;}
-   auto type=u16(b,p),hs=u16(b,p+2),sz=u32(b,p+4);
+   const auto type=u16(b,p);const auto hs=u16(b,p+2);const auto sz=u32(b,p+4);
    if(hs<8||sz<hs||!range(p,sz,b.size())){out.error=ManifestError::InvalidChunk;return out;}
    if(type==kStringPool){if(have_pool||!parse_pool(b,p,sz,hs,pool)){out.error=ManifestError::InvalidStringPool;return out;}have_pool=true;}
    else if(type==kStartElement){
@@ -77,7 +77,7 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
       if(!get_string(pool,u32(b,a+4),aname)){out.error=ManifestError::InvalidElement;return out;}
       if(std::find(seen_attributes.begin(),seen_attributes.end(),aname)!=seen_attributes.end()){out.error=ManifestError::DuplicateAttribute;return out;}
       seen_attributes.push_back(aname);
-      const auto ns=u32(b,a),raw=u32(b,a+8),value_type=b[a+15],data=u32(b,a+16);
+      const auto ns=u32(b,a);const auto raw=u32(b,a+8);const auto value_type=b[a+15];const auto data=u32(b,a+16);
       const bool android_attribute=ns!=0xffffffffu&&ns<pool.strings.size()&&pool.strings[ns]==kAndroidNs;
       std::string value;
       if(element=="manifest"&&aname=="package"&&ns==0xffffffffu){
