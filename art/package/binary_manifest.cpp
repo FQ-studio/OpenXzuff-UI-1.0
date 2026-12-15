@@ -78,7 +78,8 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
       if(!get_string(pool,u32(b,a+4),aname)){out.error=ManifestError::InvalidElement;return out;}
       if(std::find(seen_attributes.begin(),seen_attributes.end(),aname)!=seen_attributes.end()){out.error=ManifestError::DuplicateAttribute;return out;}
       seen_attributes.push_back(aname);
-      if(u16(b,a+12)!=8||b[a+14]!=0){out.error=ManifestError::InvalidElement;return out;}\n      const auto ns=u32(b,a);const auto raw=u32(b,a+8);const auto value_type=b[a+15];const auto data=u32(b,a+16);
+      if(u16(b,a+12)!=8||b[a+14]!=0){out.error=ManifestError::InvalidElement;return out;}
+      const auto ns=u32(b,a);const auto raw=u32(b,a+8);const auto value_type=b[a+15];const auto data=u32(b,a+16);
       const bool android_attribute=ns!=0xffffffffu&&ns<pool.strings.size()&&pool.strings[ns]==kAndroidNs;
       std::string value;
       if(element=="manifest"&&aname=="package"&&ns==0xffffffffu){
