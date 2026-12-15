@@ -14,6 +14,7 @@ add_library(art_minimal STATIC
     gc/heap.cpp
     libcore/string.cpp
     package/apk_inspector.cpp
+    package/apk_signature_block.cpp
 )
 
 target_include_directories(art_minimal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
