@@ -26,7 +26,11 @@ std::uint32_t u32(std::span<const std::uint8_t> b, std::size_t p) noexcept {
 }
 bool safe_name(const std::string& name) {
     if (name.empty() || name.front() == '/' || name.front() == '\\') return false;
-    if (name.find('\\') != std::string::npos) return false;
+    if (name.find('\\') != std::string::npos || name.find('\0') != std::string::npos ||
+        name.find(':') != std::string::npos) return false;
+    for (unsigned char ch : name) {
+        if (ch < 0x20u || ch == 0x7fu) return false;
+    }
     std::size_t start = 0;
     while (start <= name.size()) {
         const auto end = name.find('/', start);
@@ -35,7 +39,7 @@ bool safe_name(const std::string& name) {
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    return name.find(':') == std::string::npos;
+    return true;
 }
 bool has_signing_block(std::span<const std::uint8_t> b, std::size_t cd) noexcept {
     if (cd < 32 || !range_ok(cd - 16, 16, b.size())) return false;
@@ -109,12 +113,15 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
         if (!range_ok(local_offset, 30, cd_offset) || u32(bytes, local_offset) != kLocal) {
             out.error = ApkError::InvalidEntry; return out;
         }
+        const auto local_flags = u16(bytes, local_offset + 6);
+        const auto local_method = u16(bytes, local_offset + 8);
         const auto local_name = u16(bytes, local_offset + 26);
         const auto local_extra = u16(bytes, local_offset + 28);
         const std::size_t data_offset = static_cast<std::size_t>(local_offset) + 30u +
                                         local_name + local_extra;
         if (!range_ok(data_offset, compressed, cd_offset) ||
-            local_name != name_len ||
+            local_name != name_len || local_method != method ||
+            ((local_flags ^ flags) & 0x0809u) != 0 ||
             !std::equal(name.begin(), name.end(),
                         reinterpret_cast<const char*>(bytes.data() + local_offset + 30))) {
             out.error = ApkError::InvalidEntry; return out;
