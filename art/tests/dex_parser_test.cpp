@@ -22,7 +22,7 @@ int main() {
     if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::SignatureMismatch) return 19;
     corrupt_integrity=bytes; corrupt_integrity[8]^=1;
     if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::ChecksumMismatch) return 20;
-    std::vector<std::uint8_t> map_file(0x80,0);
+    std::vector<std::uint8_t> map_file(0x8c,0);
     map_file[0]='d'; map_file[1]='e'; map_file[2]='x'; map_file[3]='\n';
     map_file[4]='0'; map_file[5]='3'; map_file[6]='5';
     auto putmap=[&](std::size_t p,std::uint32_t v) {
@@ -30,10 +30,11 @@ int main() {
     };
     putmap(32,static_cast<std::uint32_t>(map_file.size()));
     putmap(36,0x70); putmap(40,0x12345678); putmap(52,0x70);
-    putmap(104,0x10); putmap(108,0x70);
-    putmap(0x70,1);
-    map_file[0x74]=0x00; map_file[0x75]=0x10;
-    putmap(0x78,1); putmap(0x7c,0x70);
+    putmap(104,0x1c); putmap(108,0x70);
+    putmap(0x70,2);
+    putmap(0x78,1); putmap(0x7c,0);
+    map_file[0x80]=0x00; map_file[0x81]=0x10;
+    putmap(0x84,1); putmap(0x88,0x70);
     art::dex::Header map_header{};
     if(art::dex::validate(map_file,map_header)!=art::dex::ParseError::None) return 21;
     if(art::dex::validate_map_list(map_file,map_header)!=art::dex::MapListError::None) return 22;
@@ -90,25 +91,34 @@ int main() {
     if (dex.string_data(1,value)) return 5;
     putv(60,0xfffffff0);
     if (art::dex::validate(file,h)!=art::dex::ParseError::SectionOutOfBounds) return 6;
-    std::vector<std::uint8_t> method_file(0xb2,0);
+    std::vector<std::uint8_t> method_file(0x100,0);
     method_file[0]='d'; method_file[1]='e'; method_file[2]='x'; method_file[3]='\n';
     method_file[4]='0'; method_file[5]='3'; method_file[6]='5';
     auto putm=[&](std::size_t p,std::uint32_t v) {
         for(unsigned i=0;i<4;++i) method_file[p+i]=static_cast<std::uint8_t>(v>>(i*8U));
     };
     putm(32,static_cast<std::uint32_t>(method_file.size())); putm(36,0x70);
-    putm(40,0x12345678); putm(88,1); putm(92,0x70);
-    putm(96,1); putm(100,0x78); putm(104,0x1a); putm(108,0x98);
+    putm(40,0x12345678); putm(52,0xb4); putm(88,1); putm(92,0x70);
+    putm(96,1); putm(100,0x78); putm(104,0x68); putm(108,0x98);
     putm(0x90,0x98); // class_def.class_data_off
     method_file[0x98]=0; method_file[0x99]=0; method_file[0x9a]=1; method_file[0x9b]=0;
     method_file[0x9c]=0; method_file[0x9d]=1; method_file[0x9e]=0xa0; method_file[0x9f]=0x01;
     putm(0xa0,1); putm(0xac,1); // one 16-bit instruction code unit
     method_file[0xb0]=0x0e; // return-void
+    putm(0xb4,6);
+    const std::uint16_t map_types[6]={0x0000,0x0005,0x0006,0x2000,0x2001,0x1000};
+    const std::uint32_t map_offsets[6]={0,0x70,0x78,0x98,0xa0,0xb4};
+    for(unsigned i=0;i<6;++i) {
+        const std::size_t p=0xb8+i*12U;
+        method_file[p]=static_cast<std::uint8_t>(map_types[i]);
+        method_file[p+1]=static_cast<std::uint8_t>(map_types[i]>>8U);
+        putm(p+4,1); putm(p+8,map_offsets[i]);
+    }
     const std::uint8_t method_signature[20]={
-        0x4a,0xad,0x18,0x90,0x32,0x2a,0x8c,0x3b,0x82,0x6b,
-        0x8e,0x5b,0xe7,0x44,0xd9,0xea,0x8d,0x0c,0xf5,0x1e};
+        0x02,0xb8,0x7a,0x30,0x1d,0x0b,0x92,0xe5,0xfe,0x36,
+        0x6a,0xa4,0xc9,0x88,0xb1,0xe1,0x35,0x06,0xf6,0xfb};
     for(unsigned i=0;i<20;++i) method_file[12+i]=method_signature[i];
-    putm(8,0x6cc70e50);
+    putm(8,0x568712ff);
     if (art::dex::validate(method_file,h)!=art::dex::ParseError::None) return 7;
     art::dex::DexFile method_dex(method_file,h);
     art::dex::CodeItemView item{};
