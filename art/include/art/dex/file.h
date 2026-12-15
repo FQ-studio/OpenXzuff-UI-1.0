@@ -20,7 +20,12 @@ struct Header {
     std::uint32_t data_size{}, data_off{};
 };
 // Non-owning view. The source byte buffer must outlive this object.
-struct CodeItemView {\n    std::uint16_t registers_size{}, ins_size{}, outs_size{}, tries_size{};\n    std::uint32_t debug_info_off{}, insns_size{};\n    std::span<const std::uint8_t> instruction_bytes{};\n};\nclass DexFile final {
+struct CodeItemView {
+    std::uint16_t registers_size{}, ins_size{}, outs_size{}, tries_size{};
+    std::uint32_t debug_info_off{}, insns_size{};
+    std::span<const std::uint8_t> instruction_bytes{};
+};
+class DexFile final {
 public:
     DexFile(std::span<const std::uint8_t> bytes, const Header& header) noexcept
         : bytes_(bytes), header_(header) {}
@@ -28,7 +33,10 @@ public:
     std::span<const std::uint8_t> bytes() const noexcept { return bytes_; }
     // Returns the encoded MUTF-8 byte sequence; decoding and UTF-16 length
     // validation are deliberately separate from structural file parsing.
-    bool string_data(std::uint32_t index, std::string_view& out) const noexcept;\n    // Finds a defined method by its DEX method_idx inside one class definition.\n    bool method_code(std::uint32_t class_def_index, std::uint32_t method_index,\n                     CodeItemView& out) const noexcept;
+    bool string_data(std::uint32_t index, std::string_view& out) const noexcept;
+    // Finds a defined method by its DEX method_idx inside one class definition.
+    bool method_code(std::uint32_t class_def_index, std::uint32_t method_index,
+                     CodeItemView& out) const noexcept;
 private:
     std::span<const std::uint8_t> bytes_;
     Header header_{};
