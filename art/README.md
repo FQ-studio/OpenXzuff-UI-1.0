@@ -35,7 +35,7 @@ Android / Java application
 
 | Module | Responsibility | Initial status |
 |---|---|---|
-| `dex/` | DEX header/table bounds parser, string-data lookup, selected opcode interpreter | Partial implementation; verifier and class/code loading not implemented |
+| `dex/` | DEX header/table bounds parser, MUTF-8 decoding, method/code-item extraction, subset verifier and interpreter pipeline | Partial implementation; full DEX integrity checks, verifier and opcode coverage remain incomplete |
 | `runtime/` | VM lifecycle, threads, class loader, exceptions | Foundation scaffold |
 | `gc/` | Managed heap, allocation, tracing and collection | Planned; not implemented |
 | `libcore/` | Curated `java.lang`, `java.util`, `java.io`, `java.net` subset | Planned; not implemented |
@@ -67,4 +67,4 @@ ctest --test-dir build/art --output-on-failure
 
 ## Current implementation status
 
-The current branch contains a bounded DEX header/ID-table parser, string-data byte lookup, class-data method lookup, bounded code_item extraction, a structural verifier for the interpreter's supported opcode subset, and a DEX method execution pipeline that converts code_item bytes to little-endian code units before verification and interpretation. The parser does not yet validate the DEX SHA-1 signature or Adler-32 checksum, decode/validate MUTF-8, parse class_data/code_item structures, or verify bytecode. The interpreter is not yet wired to parsed DEX methods. GC and libcore remain limited prototypes. This branch does **not** yet run Android APKs or Java applications.
+The current branch contains a bounded DEX header/ID-table parser, string-data byte lookup, class-data method lookup, bounded code_item extraction, a structural verifier for the interpreter's supported opcode subset, and a DEX method execution pipeline that converts code_item bytes to little-endian code units before verification and interpretation. The parser now includes a strict MUTF-8-to-UTF-16 string decoder with declared UTF-16 length validation. DEX SHA-1 signature and Adler-32 checksum validation remain outstanding. Class-data and code-item extraction are bounded but not a complete structural verifier; the interpreter supports only a selected opcode subset. GC and libcore remain limited prototypes. This branch does **not** yet run Android APKs or Java applications.
