@@ -109,17 +109,26 @@ AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>b
  }catch(...){out.error=ManifestError::InvalidString;return out;}
 }
 AndroidManifestInfo parse_apk_manifest(std::span<const std::uint8_t> apk,
-                                             const ApkInspection& inspection) noexcept {
- if (inspection.error != ApkError::Ok || !inspection.signature_verified)
-  return AndroidManifestInfo{ManifestError::SignatureNotVerified};
- for (const auto& entry : inspection.entries) {
-  if (entry.name != "AndroidManifest.xml") continue;
-  std::vector<std::uint8_t> bytes;
-  if (extract_apk_entry(apk, entry, bytes) != ApkError::Ok)
-   return AndroidManifestInfo{ManifestError::ArchiveEntryFailure};
-  return parse_binary_android_manifest(bytes);
+                                             const SignatureVerifier& verifier) noexcept {
+ if (!verifier) return AndroidManifestInfo{ManifestError::SignatureNotVerified};
+ try {
+  const auto inspection = inspect_apk(apk, verifier);
+  if (inspection.error == ApkError::SignatureRejected ||
+      inspection.error == ApkError::SignatureVerifierUnavailable ||
+      !inspection.signature_verified)
+   return AndroidManifestInfo{ManifestError::SignatureNotVerified};
+  if (!inspection) return AndroidManifestInfo{ManifestError::ArchiveEntryFailure};
+  for (const auto& entry : inspection.entries) {
+   if (entry.name != "AndroidManifest.xml") continue;
+   std::vector<std::uint8_t> bytes;
+   if (extract_apk_entry(apk, entry, bytes) != ApkError::Ok)
+    return AndroidManifestInfo{ManifestError::ArchiveEntryFailure};
+   return parse_binary_android_manifest(bytes);
+  }
+  return AndroidManifestInfo{ManifestError::ArchiveEntryFailure};
+ } catch (...) {
+  return AndroidManifestInfo{ManifestError::ArchiveEntryFailure};
  }
- return AndroidManifestInfo{ManifestError::ArchiveEntryFailure};
 }
 const char* manifest_error_name(ManifestError e) noexcept{
  switch(e){case ManifestError::Ok:return "ok";case ManifestError::TooSmall:return "too_small";case ManifestError::InvalidHeader:return "invalid_header";case ManifestError::InvalidChunk:return "invalid_chunk";case ManifestError::MissingStringPool:return "missing_string_pool";case ManifestError::InvalidStringPool:return "invalid_string_pool";case ManifestError::InvalidString:return "invalid_string";case ManifestError::InvalidElement:return "invalid_element";case ManifestError::MissingPackage:return "missing_package";case ManifestError::DuplicateAttribute:return "duplicate_attribute";case ManifestError::UnsupportedValue:return "unsupported_value";case ManifestError::SignatureNotVerified:return "signature_not_verified";case ManifestError::ArchiveEntryFailure:return "archive_entry_failure";}return "unknown";
