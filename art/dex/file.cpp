@@ -72,9 +72,14 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
                           CodeItemView& out) const noexcept {
     out={};
     if(class_def_index>=header_.class_defs_size) return false;
+    if(method_index>=header_.method_ids_size) return false;
     const std::size_t cp=header_.class_defs_off+static_cast<std::size_t>(class_def_index)*32U;
+    const std::uint32_t owner_class=u32(bytes_,cp);
+    const std::size_t mp=header_.method_ids_off+static_cast<std::size_t>(method_index)*8U;
+    const std::uint16_t method_owner=static_cast<std::uint16_t>(bytes_[mp] | (static_cast<std::uint16_t>(bytes_[mp+1])<<8U));
+    if(owner_class!=method_owner) return false;
     const std::uint32_t data_off=u32(bytes_,cp+24U);
-    if(data_off==0 || data_off>=bytes_.size()) return false;
+    if(data_off==0 || data_off<header_.data_off || data_off>=bytes_.size()) return false;
     std::size_t p=data_off;
     std::uint32_t sf{}, inf{}, dm{}, vm{};
     if(!read_uleb(bytes_,p,sf)||!read_uleb(bytes_,p,inf)||
@@ -92,7 +97,7 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
             index+=diff;
             if(index!=method_index) continue;
             (void)access;
-            if(code_off==0 || (code_off&3U)!=0 || code_off>bytes_.size() ||
+            if(code_off==0 || code_off<header_.data_off || (code_off&3U)!=0 || code_off>bytes_.size() ||
                bytes_.size()-code_off<16U) return false;
             const auto u16=[&](std::size_t q) {
                 return static_cast<std::uint16_t>(bytes_[q] |
