@@ -1,7 +1,7 @@
 #include "art/package/apk_inspector.h"
 
 #include <algorithm>
-#include <limits>
+#include <utility>
 
 namespace art::package {
 namespace {
@@ -106,7 +106,7 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
             local_offset == 0xffffffffu) {
             out.error = ApkError::InvalidEntry; return out;
         }
-        if ((flags & 1u) != 0) { out.error = ApkError::EncryptedEntry; return out; }
+        if ((flags & 0x0041u) != 0) { out.error = ApkError::EncryptedEntry; return out; }
         if (method != 0 && method != 8) { out.error = ApkError::InvalidEntry; return out; }
         std::string name(reinterpret_cast<const char*>(bytes.data() + cursor + 46), name_len);
         if (!safe_name(name)) { out.error = ApkError::UnsafePath; return out; }
@@ -121,7 +121,7 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
                                         local_name + local_extra;
         if (!range_ok(data_offset, compressed, cd_offset) ||
             local_name != name_len || local_method != method ||
-            ((local_flags ^ flags) & 0x0809u) != 0 ||
+            ((local_flags ^ flags) & 0x0849u) != 0 ||
             !std::equal(name.begin(), name.end(),
                         reinterpret_cast<const char*>(bytes.data() + local_offset + 30))) {
             out.error = ApkError::InvalidEntry; return out;
