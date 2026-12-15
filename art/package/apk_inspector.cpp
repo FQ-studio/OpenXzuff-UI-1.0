@@ -152,6 +152,7 @@ ApkError extract_apk_entry(std::span<const std::uint8_t> apk, const ApkEntry& en
         const auto name_len = u16(apk, offset + 26);
         const auto extra_len = u16(apk, offset + 28);
         const auto data_offset = offset + 30u + name_len + extra_len;
+        if ((local_flags & 0x0041u) != 0) return ApkError::EncryptedEntry;
         if (local_method != entry.compression_method ||
             !range_ok(data_offset, entry.compressed_size, apk.size()) ||
             entry.compressed_size != entry.uncompressed_size)
