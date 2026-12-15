@@ -1,4 +1,5 @@
 #include "art/package/binary_manifest.h"
+#include "art/package/apk_inspector.h"
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -37,7 +38,7 @@ B manifest(bool bad=false){
 }
 int main(){
  using namespace art::package;
- B small{0,1};if(parse_binary_android_manifest(small).error!=ManifestError::TooSmall)return 1;
+ B small{0,1};if(parse_binary_android_manifest(small).error!=ManifestError::TooSmall)return 1;\n ApkInspection unverified{};if(parse_apk_manifest(std::span<const std::uint8_t>{},unverified).error!=ManifestError::SignatureNotVerified)return 4;
  auto good=manifest();auto r=parse_binary_android_manifest(good);
  if(!r||r.package_name!="com.example.xzuff"||r.version_code!=42||r.version_name!="1.0"||r.min_sdk!=26||r.target_sdk!=28)return 2;
  auto bad=parse_binary_android_manifest(manifest(true));if(bad.error!=ManifestError::UnsupportedValue)return 3;
