@@ -35,7 +35,7 @@ Android / Java application
 
 | Module | Responsibility | Initial status |
 |---|---|---|
-| `dex/` | DEX parsing, verification, interpreter and execution | Planned; not implemented |
+| `dex/` | DEX header/table bounds parser, string-data lookup, selected opcode interpreter | Partial implementation; verifier and class/code loading not implemented |
 | `runtime/` | VM lifecycle, threads, class loader, exceptions | Foundation scaffold |
 | `gc/` | Managed heap, allocation, tracing and collection | Planned; not implemented |
 | `libcore/` | Curated `java.lang`, `java.util`, `java.io`, `java.net` subset | Planned; not implemented |
@@ -67,4 +67,4 @@ ctest --test-dir build/art --output-on-failure
 
 ## Current implementation status
 
-The initial commit provides buildable C++20 interfaces and small platform metadata services only. It does **not** yet execute DEX, collect managed objects, load ELF shared libraries, or run Java applications.
+The current branch contains a bounded DEX header/ID-table parser, MUTF-8 string-data byte lookup, and a small interpreter for selected integer/control opcodes. The parser does not yet validate the DEX SHA-1 signature or Adler-32 checksum, decode/validate MUTF-8, parse class_data/code_item structures, or verify bytecode. The interpreter is not yet wired to parsed DEX methods. GC and libcore remain limited prototypes. This branch does **not** yet run Android APKs or Java applications.
