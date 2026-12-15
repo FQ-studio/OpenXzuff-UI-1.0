@@ -1,15 +1,17 @@
 #pragma once
 #include <cstddef>
-#include <cstdint>
 #include <memory>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace art::gc {
-
-struct Object {
+class Object {
+public:
     virtual ~Object() = default;
-    virtual void visit_references(const void* /*visitor_context*/,
-                                  void (* /*visitor*/)(void*, Object*)) const noexcept {}
+    virtual void visit_references(void* context, void (*visitor)(void*, Object*)) const noexcept {
+        (void)context; (void)visitor;
+    }
 };
 
 class Heap final {
@@ -21,23 +23,26 @@ public:
     template<class T, class... Args>
     T* allocate(Args&&... args) {
         static_assert(std::is_base_of_v<Object, T>);
-        if (used_bytes_ + sizeof(T) > byte_limit_) return nullptr;
-        auto object = std::make_unique<T>(static_cast<Args&&>(args)...);
+        if (sizeof(T) > byte_limit_ - used_bytes_) return nullptr;
+        auto object = std::make_unique<T>(std::forward<Args>(args)...);
         T* raw = object.get();
-        objects_.push_back(std::move(object));
+        objects_.push_back(Allocation{std::move(object), sizeof(T)});
         used_bytes_ += sizeof(T);
         return raw;
     }
 
-    // Precise mark/sweep: callers provide every live root for this collection.
+    // Precise mark/sweep. The caller must provide all VM/JNI roots.
     std::size_t collect(const std::vector<Object*>& roots) noexcept;
     std::size_t used_bytes() const noexcept { return used_bytes_; }
     std::size_t object_count() const noexcept { return objects_.size(); }
 
 private:
+    struct Allocation {
+        std::unique_ptr<Object> object;
+        std::size_t bytes;
+    };
     std::size_t byte_limit_;
     std::size_t used_bytes_{0};
-    std::vector<std::unique_ptr<Object>> objects_;
+    std::vector<Allocation> objects_;
 };
-
 } // namespace art::gc
