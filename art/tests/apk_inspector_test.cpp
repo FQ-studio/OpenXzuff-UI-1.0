@@ -32,7 +32,7 @@ struct Entry {
     std::uint32_t local_offset{};
 };
 
-Bytes make_apk(std::vector<Entry> entries, bool signing_block = true) {
+Bytes make_apk(std::vector<Entry> entries, bool signing_block = true,\n               std::uint32_t signing_scheme_id = 0x7109871a) {
     Bytes out;
     for (auto& entry : entries) {
         entry.local_offset = static_cast<std::uint32_t>(out.size());
@@ -52,7 +52,7 @@ Bytes make_apk(std::vector<Entry> entries, bool signing_block = true) {
         // by a real verifier; this payload deliberately is not a real signature.
         put64(out, 37);
         put64(out, 5);
-        put32(out, 0x7109871a);
+        put32(out, signing_scheme_id);
         out.push_back(0x00);
         put64(out, 37);
         put_text(out, "APK Sig Block 42");
@@ -126,6 +126,14 @@ int main() {
     if (!expect(inspect_apk(no_signing_block,
         [](std::span<const std::uint8_t>) { return true; }).error,
         ApkError::MissingSigningBlock)) return 8;
+
+    const auto unknown_signing_pair = make_apk({
+        {"AndroidManifest.xml", {0x01}, 0, 0, 0},
+        {"classes.dex", {0x64}, 0, 0, 0}
+    }, true, 0x12345678);
+    if (!expect(inspect_apk(unknown_signing_pair,
+        [](std::span<const std::uint8_t>) { return true; }).error,
+        ApkError::MissingSigningBlock)) return 12;
 
     const auto unsafe_path = make_apk({
         {"../AndroidManifest.xml", {0x01}, 0, 0, 0},
