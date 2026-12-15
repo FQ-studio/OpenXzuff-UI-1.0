@@ -1,6 +1,6 @@
 #include "art/package/binary_manifest.h"
 #include <algorithm>
-#include <limits>
+#include <utility>
 #include <vector>
 namespace art::package {
 namespace {
@@ -39,7 +39,7 @@ bool decode_string(std::span<const std::uint8_t>b,std::size_t start,std::size_t 
 struct Pool{std::vector<std::string> strings;};
 bool parse_pool(std::span<const std::uint8_t>b,std::size_t off,std::size_t size,std::uint16_t hs,Pool& pool){
  if(hs<28||size<hs)return false;auto count=u32(b,off+8),styles=u32(b,off+12),flags=u32(b,off+16),strings=u32(b,off+20),stylesoff=u32(b,off+24);
- if(count>100000||styles>100000||!range(off+hs,std::size_t(count+styles)*4,off+size)||strings>size||(stylesoff&&(stylesoff>size||strings>stylesoff)))return false;
+ if(count>100000||styles>100000||!range(off+hs,std::size_t(count+styles)*4,off+size)||strings<hs+std::size_t(count+styles)*4||strings>size||(stylesoff&&(stylesoff>size||strings>stylesoff)))return false;
  const bool utf8=(flags&kUtf8)!=0;const auto data_end=stylesoff?off+stylesoff:off+size;pool.strings.reserve(count);
  for(std::uint32_t i=0;i<count;++i){auto rel=u32(b,off+hs+i*4);if(rel>data_end-(off+strings))return false;std::string value;if(!decode_string(b,off+strings+rel,data_end,utf8,value))return false;pool.strings.push_back(std::move(value));}
  return true;
