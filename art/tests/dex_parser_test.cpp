@@ -55,8 +55,16 @@ int main() {
         item.instruction_bytes[0]!=0x0e) return 8;
     const auto run=art::dex::execute_method(method_dex,0,0);
     if (!run || run.execution.steps!=1 || run.execution.value!=0) return 9;
+    auto invalid_method_file=method_file;
+    invalid_method_file[0xb0]=0x28; // goto is deliberately outside the supported subset
+    art::dex::Header invalid_header{};
+    if (art::dex::validate(invalid_method_file,invalid_header)!=art::dex::ParseError::None) return 10;
+    art::dex::DexFile invalid_dex(invalid_method_file,invalid_header);
+    const auto rejected=art::dex::execute_method(invalid_dex,0,0);
+    if (rejected.error!=art::dex::PipelineError::VerificationFailed ||
+        rejected.verification.error!=art::dex::VerifyError::UnsupportedOpcode) return 11;
     const std::int32_t unexpected_arg=7;
     const auto wrong_args=art::dex::execute_method(method_dex,0,0,{&unexpected_arg,1});
-    if (wrong_args.error!=art::dex::PipelineError::ArgumentCountMismatch) return 10;
+    if (wrong_args.error!=art::dex::PipelineError::ArgumentCountMismatch) return 12;
     return 0;
 }
