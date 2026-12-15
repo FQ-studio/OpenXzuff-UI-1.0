@@ -24,6 +24,6 @@ struct Result {
 Result execute(std::span<const std::uint16_t> code,
                std::uint16_t registers_size,
                std::span<const std::int32_t> arguments = {},
-               std::size_t step_limit = 100000) noexcept;
+               std::size_t step_limit = 100000);
 
 } // namespace art::dex
