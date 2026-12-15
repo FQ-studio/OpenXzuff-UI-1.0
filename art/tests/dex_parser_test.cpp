@@ -32,7 +32,7 @@ int main() {
     if (dex.string_data(1,value)) return 5;
     putv(60,0xfffffff0);
     if (art::dex::validate(file,h)!=art::dex::ParseError::SectionOutOfBounds) return 6;
-    std::vector<std::uint8_t> method_file(0xae,0);
+    std::vector<std::uint8_t> method_file(0xb2,0);
     method_file[0]='d'; method_file[1]='e'; method_file[2]='x'; method_file[3]='\n';
     method_file[4]='0'; method_file[5]='3'; method_file[6]='5';
     auto putm=[&](std::size_t p,std::uint32_t v) {
@@ -40,12 +40,12 @@ int main() {
     };
     putm(32,static_cast<std::uint32_t>(method_file.size())); putm(36,0x70);
     putm(40,0x12345678); putm(88,1); putm(92,0x70);
-    putm(96,1); putm(100,0x78); putm(104,0x16); putm(108,0x98);
+    putm(96,1); putm(100,0x78); putm(104,0x1a); putm(108,0x98);
     putm(0x90,0x98); // class_def.class_data_off
     method_file[0x98]=0; method_file[0x99]=0; method_file[0x9a]=1; method_file[0x9b]=0;
-    method_file[0x9c]=0; method_file[0x9d]=1; method_file[0x9e]=0x9c;
-    putm(0xa8,1); // one 16-bit instruction code unit
-    method_file[0xac]=0x0e; // return-void
+    method_file[0x9c]=0; method_file[0x9d]=1; method_file[0x9e]=0xa0;
+    putm(0xac,1); // one 16-bit instruction code unit
+    method_file[0xb0]=0x0e; // return-void
     if (art::dex::validate(method_file,h)!=art::dex::ParseError::None) return 7;
     art::dex::DexFile method_dex(method_file,h);
     art::dex::CodeItemView item{};
