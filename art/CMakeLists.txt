@@ -15,6 +15,7 @@ add_library(art_minimal STATIC
     libcore/string.cpp
     package/apk_inspector.cpp
     package/apk_signature_block.cpp
+    package/binary_manifest.cpp
 )
 
 target_include_directories(art_minimal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -37,6 +38,9 @@ if(ART_MINIMAL_BUILD_TESTS)
     add_executable(art_minimal_dex_parser_test tests/dex_parser_test.cpp)
     target_link_libraries(art_minimal_dex_parser_test PRIVATE art_minimal)
     add_test(NAME art_minimal_dex_parser COMMAND art_minimal_dex_parser_test)
+    add_executable(art_minimal_binary_manifest_test tests/binary_manifest_test.cpp)
+    target_link_libraries(art_minimal_binary_manifest_test PRIVATE art_minimal)
+    add_test(NAME art_minimal_binary_manifest COMMAND art_minimal_binary_manifest_test)
     add_executable(art_minimal_apk_inspector_test tests/apk_inspector_test.cpp)
     target_link_libraries(art_minimal_apk_inspector_test PRIVATE art_minimal)
     add_test(NAME art_minimal_apk_inspector COMMAND art_minimal_apk_inspector_test)
