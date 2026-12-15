@@ -11,6 +11,17 @@ int main() {
         for(unsigned i=0;i<4;++i) bytes[p+i]=static_cast<std::uint8_t>(v>>(i*8U));
     };
     put(32,0x70); put(36,0x70); put(40,0x12345678);
+    const std::uint8_t signature[20]={
+        0xa5,0xfc,0x7b,0xea,0x8f,0xa9,0xff,0xaa,0x52,0x24,
+        0x35,0x40,0xc8,0x02,0x60,0x66,0x51,0x1b,0x9f,0xce};
+    for(unsigned i=0;i<20;++i) bytes[12+i]=signature[i];
+    put(8,0x3d120c30);
+    if(art::dex::verify_integrity(bytes)!=art::dex::IntegrityError::None) return 18;
+    auto corrupt_integrity=bytes;
+    corrupt_integrity[40]^=1;
+    if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::SignatureMismatch) return 19;
+    corrupt_integrity=bytes; corrupt_integrity[8]^=1;
+    if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::ChecksumMismatch) return 20;
     art::dex::Header h{};
     if (art::dex::validate(bytes,h)!=art::dex::ParseError::None) return 1;
     put(40,0); if (art::dex::validate(bytes,h)!=art::dex::ParseError::BadEndianTag) return 2;
