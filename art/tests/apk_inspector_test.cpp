@@ -48,9 +48,13 @@ Bytes make_apk(std::vector<Entry> entries, bool signing_block = true) {
     }
 
     if (signing_block) {
-        // Minimal structural APK Signing Block: empty pair area.
-        put64(out, 24);
-        put64(out, 24);
+        // Structural v2 pair fixture. Cryptographic validity is tested only
+        // by a real verifier; this payload deliberately is not a real signature.
+        put64(out, 37);
+        put64(out, 5);
+        put32(out, 0x7109871a);
+        out.push_back(0x00);
+        put64(out, 37);
         put_text(out, "APK Sig Block 42");
     }
 
