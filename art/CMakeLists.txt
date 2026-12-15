@@ -1,18 +1,18 @@
 cmake_minimum_required(VERSION 3.20)
-project(ARTMinimal VERSION 0.1.0 LANGUAGES C CXX)
+project(ARTMinimal VERSION 0.2.0 LANGUAGES C CXX)
 
-option(ART_MINIMAL_BUILD_TESTS "Build ART Minimal foundation tests" ON)
+option(ART_MINIMAL_BUILD_TESTS "Build ART Minimal tests" ON)
 
 add_library(art_minimal STATIC
     runtime/runtime.cpp
     system_properties/properties.cpp
     api_level/api_level.cpp
+    dex/interpreter.cpp
+    gc/heap.cpp
+    libcore/string.cpp
 )
 
-target_include_directories(art_minimal PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
+target_include_directories(art_minimal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(art_minimal PUBLIC cxx_std_20)
 target_compile_options(art_minimal PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>
@@ -23,4 +23,7 @@ if(ART_MINIMAL_BUILD_TESTS)
     add_executable(art_minimal_foundation_test tests/foundation_test.cpp)
     target_link_libraries(art_minimal_foundation_test PRIVATE art_minimal)
     add_test(NAME art_minimal_foundation COMMAND art_minimal_foundation_test)
+    add_executable(art_minimal_execution_test tests/execution_test.cpp)
+    target_link_libraries(art_minimal_execution_test PRIVATE art_minimal)
+    add_test(NAME art_minimal_execution COMMAND art_minimal_execution_test)
 endif()
