@@ -274,6 +274,7 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
                     for(unsigned n=0;n<5U;++n) {
                         if(q>=data_bytes.size()) return false;
                         byte=data_bytes[q++];
+                        if(n==4U && (byte&0x70U)!=0U && (byte&0x70U)!=0x70U) return false;
                         raw|=static_cast<std::uint32_t>(byte&0x7fU)<<shift;
                         shift+=7U;
                         if((byte&0x80U)==0) {
