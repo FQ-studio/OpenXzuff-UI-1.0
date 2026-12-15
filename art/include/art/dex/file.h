@@ -6,6 +6,7 @@
 #include <vector>
 
 namespace art::dex {
+enum class IntegrityError { None, TooSmall, SignatureMismatch, ChecksumMismatch };
 enum class ParseError {
     None, TooSmall, BadMagic, UnsupportedVersion, BadHeaderSize,
     BadEndianTag, FileSizeMismatch, SectionOutOfBounds
@@ -46,4 +47,6 @@ private:
 };
 // Validates the fixed DEX header and bounds of all fixed-size ID tables.
 ParseError validate(std::span<const std::uint8_t> bytes, Header& out) noexcept;
+// Checks the DEX SHA-1 signature (bytes 12..31) and Adler-32 checksum (bytes 8..11).
+IntegrityError verify_integrity(std::span<const std::uint8_t> bytes) noexcept;
 } // namespace art::dex
