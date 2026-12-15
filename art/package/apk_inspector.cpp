@@ -10,7 +10,6 @@ constexpr std::uint32_t kEocd = 0x06054b50;
 constexpr std::uint32_t kCentral = 0x02014b50;
 constexpr std::uint32_t kLocal = 0x04034b50;
 constexpr std::uint32_t kMaxComment = 65535;
-constexpr char kSigningMagic[] = "APK Sig Block 42";
 
 bool range_ok(std::size_t offset, std::size_t length, std::size_t total) noexcept {
     return offset <= total && length <= total - offset;
