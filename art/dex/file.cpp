@@ -51,6 +51,82 @@ ParseError validate(std::span<const std::uint8_t> b, Header& h) noexcept {
     return ParseError::None;
 }
 
+
+MapListError validate_map_list(std::span<const std::uint8_t> bytes, const Header& h) noexcept {
+    if(h.map_off==0) return MapListError::MissingMap;
+    if((h.map_off&3U)!=0 || h.map_off>bytes.size() || bytes.size()-h.map_off<4U)
+        return MapListError::Truncated;
+    const std::uint32_t count=u32(bytes,h.map_off);
+    const std::size_t available=(bytes.size()-h.map_off-4U)/12U;
+    if(count==0 || count>available) return MapListError::Truncated;
+    std::array<std::uint16_t,256> seen{};
+    std::size_t seen_count=0;
+    std::uint32_t previous_offset=0;
+    bool first=true;
+    bool saw_map=false;
+    bool saw_header=false;
+    bool saw_strings=false, saw_types=false, saw_protos=false;
+    bool saw_fields=false, saw_methods=false, saw_classes=false;
+    for(std::uint32_t i=0;i<count;++i) {
+        const std::size_t p=static_cast<std::size_t>(h.map_off)+4U+static_cast<std::size_t>(i)*12U;
+        const std::uint16_t type=static_cast<std::uint16_t>(bytes[p] |
+            (static_cast<std::uint16_t>(bytes[p+1])<<8U));
+        const std::uint16_t unused=static_cast<std::uint16_t>(bytes[p+2] |
+            (static_cast<std::uint16_t>(bytes[p+3])<<8U));
+        const std::uint32_t size=u32(bytes,p+4U), offset=u32(bytes,p+8U);
+        if(unused!=0 || size==0 || offset>=bytes.size()) return MapListError::InvalidEntry;
+        if(!first && offset<previous_offset) return MapListError::InvalidOrder;
+        first=false; previous_offset=offset;
+        for(std::size_t j=0;j<seen_count;++j)
+            if(seen[j]==type) return MapListError::DuplicateType;
+        if(seen_count>=seen.size()) return MapListError::InvalidEntry;
+        seen[seen_count++]=type;
+        const auto fixed=[&](std::uint32_t expected_size,std::uint32_t expected_offset) noexcept {
+            return size==expected_size && offset==expected_offset;
+        };
+        switch(type) {
+        case 0x0000:
+            if(!fixed(1,0)) return MapListError::FixedSectionMismatch;
+            saw_header=true; break;
+        case 0x0001:
+            if(!fixed(h.string_ids_size,h.string_ids_off)) return MapListError::FixedSectionMismatch;
+            saw_strings=true; break;
+        case 0x0002:
+            if(!fixed(h.type_ids_size,h.type_ids_off)) return MapListError::FixedSectionMismatch;
+            saw_types=true; break;
+        case 0x0003:
+            if(!fixed(h.proto_ids_size,h.proto_ids_off)) return MapListError::FixedSectionMismatch;
+            saw_protos=true; break;
+        case 0x0004:
+            if(!fixed(h.field_ids_size,h.field_ids_off)) return MapListError::FixedSectionMismatch;
+            saw_fields=true; break;
+        case 0x0005:
+            if(!fixed(h.method_ids_size,h.method_ids_off)) return MapListError::FixedSectionMismatch;
+            saw_methods=true; break;
+        case 0x0006:
+            if(!fixed(h.class_defs_size,h.class_defs_off)) return MapListError::FixedSectionMismatch;
+            saw_classes=true; break;
+        case 0x1000:
+            if(!fixed(1,h.map_off)) return MapListError::FixedSectionMismatch;
+            saw_map=true; break;
+        default:
+            if(offset<h.data_off || static_cast<std::uint64_t>(offset)>=
+               static_cast<std::uint64_t>(h.data_off)+h.data_size)
+                return MapListError::InvalidEntry;
+            break;
+        }
+    }
+    if(!saw_map || !saw_header ||
+       (h.string_ids_size!=0&&!saw_strings) ||
+       (h.type_ids_size!=0&&!saw_types) ||
+       (h.proto_ids_size!=0&&!saw_protos) ||
+       (h.field_ids_size!=0&&!saw_fields) ||
+       (h.method_ids_size!=0&&!saw_methods) ||
+       (h.class_defs_size!=0&&!saw_classes))
+        return MapListError::FixedSectionMismatch;
+    return MapListError::None;
+}
+
 IntegrityError verify_integrity(std::span<const std::uint8_t> bytes) noexcept {
     if(bytes.size()<0x70U) return IntegrityError::TooSmall;
     std::array<std::uint32_t,5> state{0x67452301U,0xefcdab89U,0x98badcfeU,0x10325476U,0xc3d2e1f0U};
