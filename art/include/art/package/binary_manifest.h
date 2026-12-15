@@ -20,6 +20,8 @@ struct AndroidManifestInfo {
     bool has_target_sdk{false};
     explicit operator bool() const noexcept { return error == ManifestError::Ok; }
 };
-struct ApkInspection;\nAndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>) noexcept;\nAndroidManifestInfo parse_apk_manifest(std::span<const std::uint8_t>, const ApkInspection&) noexcept;
+struct ApkInspection;
+AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>) noexcept;
+AndroidManifestInfo parse_apk_manifest(std::span<const std::uint8_t>, const ApkInspection&) noexcept;
 const char* manifest_error_name(ManifestError) noexcept;
 }
