@@ -21,5 +21,16 @@ int main() {
     if (!runtime.is_initialized() || runtime.api_level() != 1) return 7;
     if (runtime.shutdown() != art::Status::Ok) return 8;
 
+    art::dex::Header empty_header{};
+    const std::array<std::uint8_t, 0> empty_bytes{};
+    art::dex::DexFile empty_dex(empty_bytes,empty_header);
+    if (runtime.execute_dex_method(empty_dex,0,0).error !=
+        art::dex::PipelineError::RuntimeNotReady) return 9;
+    options.enable_dex_execution = true;
+    if (runtime.initialize(options) != art::Status::Ok) return 10;
+    if (!runtime.dex_execution_enabled()) return 11;
+    if (runtime.execute_dex_method(empty_dex,0,0).error !=
+        art::dex::PipelineError::InvalidMethod) return 12;
+    if (runtime.shutdown() != art::Status::Ok) return 13;
     return 0;
 }
