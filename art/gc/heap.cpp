@@ -7,19 +7,25 @@ Heap::Heap(std::size_t byte_limit) : byte_limit_(byte_limit) {}
 std::size_t Heap::collect(const std::vector<Object*>& roots) noexcept {
     std::unordered_set<Object*> marked;
     std::vector<Object*> work;
-    for (Object* root : roots) if (root && marked.insert(root).second) work.push_back(root);
+    for (Object* root : roots) {
+        if (root && marked.insert(root).second) work.push_back(root);
+    }
+
+    struct TraceState {
+        std::unordered_set<Object*>* marked;
+        std::vector<Object*>* work;
+    } state{&marked, &work};
 
     while (!work.empty()) {
         Object* current = work.back();
         work.pop_back();
-        current->visit_references(&work, [](void* context, Object* child) noexcept {
-            auto* stack = static_cast<std::vector<Object*>*>(context);
-            if (child) stack->push_back(child);
+        current->visit_references(&state, [](void* opaque, Object* child) noexcept {
+            if (!child) return;
+            auto* trace = static_cast<TraceState*>(opaque);
+            if (trace->marked->insert(child).second) {
+                trace->work->push_back(child);
+            }
         });
-        // Mark on pop as well, so cycles terminate.
-        for (Object* child : work) {
-            if (child) marked.insert(child);
-        }
     }
 
     std::size_t reclaimed = 0;
