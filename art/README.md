@@ -1,0 +1,70 @@
+# ART Minimal — Gravity-native Android Runtime Foundation
+
+ART Minimal is the Android application-runtime compatibility layer planned for OpenXzuff UI on RV64. It is **not yet a complete Android ART implementation** and does not claim full Android app compatibility.
+
+## Design goals
+
+- Run a deliberately small, documented subset of DEX bytecode.
+- Provide a managed runtime foundation: VM lifecycle, threads, class loading and exceptions.
+- Add a real managed heap and garbage collector before executing untrusted DEX.
+- Provide a curated Java Core Library subset (libcore).
+- Provide JNI boundaries for native libraries.
+- Provide an ELF dynamic linker for RV64 shared objects.
+- Provide Android-compatible system properties and API-level queries.
+- Route OS services through GLCA and Gravity Kernel, never Linux syscalls.
+
+## Architecture
+
+```text
+Android / Java application
+        |
+   DEX + Java APIs
+        |
+  ART Minimal runtime
+   |    |    |    |
+  DEX  GC  libcore JNI
+        |
+  ELF linker + Bionic native libraries
+        |
+  GLCA (Linux-compatible + Android-compatible interfaces)
+        |
+  Gravity Kernel (native RV64 services)
+```
+
+## Module map
+
+| Module | Responsibility | Initial status |
+|---|---|---|
+| `dex/` | DEX parsing, verification, interpreter and execution | Planned; not implemented |
+| `runtime/` | VM lifecycle, threads, class loader, exceptions | Foundation scaffold |
+| `gc/` | Managed heap, allocation, tracing and collection | Planned; not implemented |
+| `libcore/` | Curated `java.lang`, `java.util`, `java.io`, `java.net` subset | Planned; not implemented |
+| `jni/` | JNI types, tables, native method registration | Planned; not implemented |
+| `linker/` | ELF64/RV64 loader, relocations and symbol resolution | Planned; not implemented |
+| `system_properties/` | Android-compatible property read interface | Foundation scaffold |
+| `api_level/` | Runtime API-level query | Foundation scaffold |
+| `android/` | Android runtime interfaces and lifecycle integration | Planned; not implemented |
+
+## Build
+
+This foundation uses C++20 and CMake:
+
+```sh
+cmake -S art -B build/art -DCMAKE_BUILD_TYPE=Release
+cmake --build build/art
+ctest --test-dir build/art --output-on-failure
+```
+
+## Important boundaries
+
+- A DEX parser is not a DEX virtual machine. Parsing, verification, execution, exception handling and class loading must be implemented and tested separately.
+- A GC interface is not a collector. DEX object allocation must not be enabled until object layout, roots, write barriers and collection safety are implemented.
+- Java Core Libraries are a substantial runtime dependency. Start with a small documented subset; do not claim full Java SE or Android framework coverage.
+- JNI requires a stable ABI and native-library loader. It depends on the linker and Bionic compatibility layer.
+- The dynamic linker must validate ELF64/RISC-V objects, map segments, apply relocations and enforce permissions. It must use GLCA memory/process interfaces.
+- Android API level is a compatibility contract, not simply the device's marketing version. The value must be explicitly configured by the platform.
+- Android framework services (Activity Manager, Package Manager, Binder, graphics, audio, etc.) are separate from ART and are not included merely by implementing the VM.
+
+## Current implementation status
+
+The initial commit provides buildable C++20 interfaces and small platform metadata services only. It does **not** yet execute DEX, collect managed objects, load ELF shared libraries, or run Java applications.
