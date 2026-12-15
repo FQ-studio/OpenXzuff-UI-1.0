@@ -7,6 +7,7 @@
 
 namespace art::dex {
 enum class IntegrityError { None, TooSmall, SignatureMismatch, ChecksumMismatch };
+enum class MapListError { None, MissingMap, Truncated, InvalidEntry, DuplicateType, InvalidOrder, FixedSectionMismatch };
 enum class ParseError {
     None, TooSmall, BadMagic, UnsupportedVersion, BadHeaderSize,
     BadEndianTag, FileSizeMismatch, SectionOutOfBounds
@@ -49,4 +50,6 @@ private:
 ParseError validate(std::span<const std::uint8_t> bytes, Header& out) noexcept;
 // Checks the DEX SHA-1 signature (bytes 12..31) and Adler-32 checksum (bytes 8..11).
 IntegrityError verify_integrity(std::span<const std::uint8_t> bytes) noexcept;
+// Validates map_list entries, uniqueness/order, and fixed-table cross references.
+MapListError validate_map_list(std::span<const std::uint8_t> bytes, const Header& header) noexcept;
 } // namespace art::dex
