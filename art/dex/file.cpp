@@ -45,8 +45,10 @@ ParseError validate(std::span<const std::uint8_t> b, Header& h) noexcept {
         (h.data_size!=0 && (h.data_off < h.header_size ||
          static_cast<std::uint64_t>(h.data_off)+h.data_size > h.file_size)))
         return ParseError::SectionOutOfBounds;
-    if (h.map_off!=0 && (h.map_off < h.data_off ||
-        static_cast<std::uint64_t>(h.map_off)+4 > h.file_size))
+    if (h.map_off!=0 && (h.data_size==0 || (h.map_off&3U)!=0 ||
+        h.map_off < h.data_off ||
+        static_cast<std::uint64_t>(h.map_off)+4U >
+            static_cast<std::uint64_t>(h.data_off)+h.data_size))
         return ParseError::SectionOutOfBounds;
     return ParseError::None;
 }
