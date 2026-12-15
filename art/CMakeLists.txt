@@ -9,6 +9,7 @@ add_library(art_minimal STATIC
     api_level/api_level.cpp
     dex/interpreter.cpp
     dex/verifier.cpp
+    dex/execution.cpp
     dex/file.cpp
     gc/heap.cpp
     libcore/string.cpp
