@@ -49,6 +49,65 @@ ParseError validate(std::span<const std::uint8_t> b, Header& h) noexcept {
         return ParseError::SectionOutOfBounds;
     return ParseError::None;
 }
+
+IntegrityError verify_integrity(std::span<const std::uint8_t> bytes) noexcept {
+    if(bytes.size()<0x70U) return IntegrityError::TooSmall;
+    std::array<std::uint32_t,5> state{0x67452301U,0xefcdab89U,0x98badcfeU,0x10325476U,0xc3d2e1f0U};
+    const auto data=bytes.subspan(32U);
+    const std::uint64_t bit_length=static_cast<std::uint64_t>(data.size())*8U;
+    const std::size_t blocks=(data.size()+9U+63U)/64U;
+    for(std::size_t block=0;block<blocks;++block) {
+        std::array<std::uint8_t,64> chunk{};
+        const std::size_t base=block*64U;
+        for(std::size_t i=0;i<64U;++i) {
+            const std::size_t pos=base+i;
+            if(pos<data.size()) chunk[i]=data[pos];
+            else if(pos==data.size()) chunk[i]=0x80U;
+        }
+        if(block==blocks-1U) {
+            for(unsigned i=0;i<8U;++i)
+                chunk[56U+i]=static_cast<std::uint8_t>(bit_length>>((7U-i)*8U));
+        }
+        std::array<std::uint32_t,80> w{};
+        for(unsigned i=0;i<16U;++i) {
+            const std::size_t p=i*4U;
+            w[i]=(static_cast<std::uint32_t>(chunk[p])<<24U)|
+                 (static_cast<std::uint32_t>(chunk[p+1])<<16U)|
+                 (static_cast<std::uint32_t>(chunk[p+2])<<8U)|chunk[p+3];
+        }
+        for(unsigned i=16U;i<80U;++i) {
+            const std::uint32_t v=w[i-3U]^w[i-8U]^w[i-14U]^w[i-16U];
+            w[i]=(v<<1U)|(v>>31U);
+        }
+        std::uint32_t a=state[0],b=state[1],d=state[3],e=state[4],cc=state[2];
+        for(unsigned i=0;i<80U;++i) {
+            std::uint32_t f=0,k=0;
+            if(i<20U) { f=(b&cc)|((~b)&d); k=0x5a827999U; }
+            else if(i<40U) { f=b^cc^d; k=0x6ed9eba1U; }
+            else if(i<60U) { f=(b&cc)|(b&d)|(cc&d); k=0x8f1bbcdcU; }
+            else { f=b^cc^d; k=0xca62c1d6U; }
+            const std::uint32_t rot=(a<<5U)|(a>>27U);
+            const std::uint32_t temp=rot+f+e+k+w[i];
+            e=d; d=cc; cc=(b<<30U)|(b>>2U); b=a; a=temp;
+        }
+        state[0]+=a; state[1]+=b; state[2]+=cc; state[3]+=d; state[4]+=e;
+    }
+    std::array<std::uint8_t,20> signature{};
+    for(unsigned i=0;i<5U;++i)
+        for(unsigned j=0;j<4U;++j)
+            signature[i*4U+j]=static_cast<std::uint8_t>(state[i]>>((3U-j)*8U));
+    for(std::size_t i=0;i<signature.size();++i)
+        if(bytes[12U+i]!=signature[i]) return IntegrityError::SignatureMismatch;
+    std::uint32_t a=1U,b=0U;
+    for(std::size_t i=12U;i<bytes.size();++i) {
+        a=(a+bytes[i])%65521U;
+        b=(b+a)%65521U;
+    }
+    const std::uint32_t checksum=(b<<16U)|a;
+    if(u32(bytes,8U)!=checksum) return IntegrityError::ChecksumMismatch;
+    return IntegrityError::None;
+}
+
 namespace {
 bool read_uleb(std::span<const std::uint8_t> b, std::size_t& p, std::uint32_t& value) noexcept {
     value=0;
