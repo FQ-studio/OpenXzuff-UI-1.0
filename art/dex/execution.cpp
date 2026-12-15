@@ -9,6 +9,10 @@ MethodExecution execute_method(const DexFile& dex,
                                std::span<const std::int32_t> arguments,
                                std::size_t step_limit) noexcept {
     MethodExecution out{};
+    if(verify_integrity(dex.bytes())!=IntegrityError::None) {
+        out.error=PipelineError::IntegrityFailure;
+        return out;
+    }
     CodeItemView item{};
     if(!dex.method_code(class_def_index,method_index,item)) {
         out.error=PipelineError::InvalidMethod;
