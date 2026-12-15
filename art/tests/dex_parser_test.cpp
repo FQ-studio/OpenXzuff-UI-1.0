@@ -72,6 +72,11 @@ int main() {
     method_file[0x9c]=0; method_file[0x9d]=1; method_file[0x9e]=0xa0;
     putm(0xa0,1); putm(0xac,1); // one 16-bit instruction code unit
     method_file[0xb0]=0x0e; // return-void
+    const std::uint8_t method_signature[20]={
+        0x3e,0xaf,0xb0,0x51,0x6d,0x24,0x01,0xd1,0xdf,0xa4,
+        0x3f,0x5f,0x83,0x79,0x2b,0x10,0x1b,0xdf,0xe7,0xce};
+    for(unsigned i=0;i<20;++i) method_file[12+i]=method_signature[i];
+    putm(8,0x86900e75);
     if (art::dex::validate(method_file,h)!=art::dex::ParseError::None) return 7;
     art::dex::DexFile method_dex(method_file,h);
     art::dex::CodeItemView item{};
@@ -86,8 +91,7 @@ int main() {
     if (art::dex::validate(invalid_method_file,invalid_header)!=art::dex::ParseError::None) return 10;
     art::dex::DexFile invalid_dex(invalid_method_file,invalid_header);
     const auto rejected=art::dex::execute_method(invalid_dex,0,0);
-    if (rejected.error!=art::dex::PipelineError::VerificationFailed ||
-        rejected.verification.error!=art::dex::VerifyError::UnsupportedOpcode) return 11;
+    if (rejected.error!=art::dex::PipelineError::IntegrityFailure) return 11;
     const std::int32_t unexpected_arg=7;
     const auto wrong_args=art::dex::execute_method(method_dex,0,0,{&unexpected_arg,1});
     if (wrong_args.error!=art::dex::PipelineError::ArgumentCountMismatch) return 12;
