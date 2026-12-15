@@ -1,4 +1,5 @@
 #include "art/dex/file.h"
+#include "art/dex/execution.h"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -52,5 +53,10 @@ int main() {
     if (!method_dex.method_code(0,0,item) || item.registers_size!=1 ||
         item.insns_size!=1 || item.instruction_bytes.size()!=2 ||
         item.instruction_bytes[0]!=0x0e) return 8;
+    const auto run=art::dex::execute_method(method_dex,0,0);
+    if (!run || run.execution.steps!=1 || run.execution.value!=0) return 9;
+    const std::int32_t unexpected_arg=7;
+    const auto wrong_args=art::dex::execute_method(method_dex,0,0,{&unexpected_arg,1});
+    if (wrong_args.error!=art::dex::PipelineError::ArgumentCountMismatch) return 10;
     return 0;
 }
