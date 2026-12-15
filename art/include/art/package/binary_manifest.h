@@ -6,7 +6,7 @@ namespace art::package {
 enum class ManifestError : std::uint8_t {
     Ok, TooSmall, InvalidHeader, InvalidChunk, MissingStringPool,
     InvalidStringPool, InvalidString, InvalidElement, MissingPackage,
-    DuplicateAttribute, UnsupportedValue
+    DuplicateAttribute, UnsupportedValue, SignatureNotVerified, ArchiveEntryFailure
 };
 struct AndroidManifestInfo {
     ManifestError error{ManifestError::Ok};
@@ -20,6 +20,6 @@ struct AndroidManifestInfo {
     bool has_target_sdk{false};
     explicit operator bool() const noexcept { return error == ManifestError::Ok; }
 };
-AndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>) noexcept;
+struct ApkInspection;\nAndroidManifestInfo parse_binary_android_manifest(std::span<const std::uint8_t>) noexcept;\nAndroidManifestInfo parse_apk_manifest(std::span<const std::uint8_t>, const ApkInspection&) noexcept;
 const char* manifest_error_name(ManifestError) noexcept;
 }
