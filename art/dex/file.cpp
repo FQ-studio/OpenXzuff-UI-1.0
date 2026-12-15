@@ -49,6 +49,68 @@ ParseError validate(std::span<const std::uint8_t> b, Header& h) noexcept {
         return ParseError::SectionOutOfBounds;
     return ParseError::None;
 }
+namespace {
+bool read_uleb(std::span<const std::uint8_t> b, std::size_t& p, std::uint32_t& value) noexcept {
+    value=0;
+    for(unsigned n=0;n<5;++n) {
+        if(p>=b.size()) return false;
+        const std::uint8_t byte=b[p++];
+        if(n==4 && (byte&0xf0U)!=0) return false;
+        value |= static_cast<std::uint32_t>(byte&0x7fU) << (n*7U);
+        if((byte&0x80U)==0) return true;
+    }
+    return false;
+}
+bool skip_fields(std::span<const std::uint8_t> b, std::size_t& p, std::uint32_t count) noexcept {
+    std::uint32_t ignored{};
+    for(std::uint32_t i=0;i<count;++i)
+        if(!read_uleb(b,p,ignored)||!read_uleb(b,p,ignored)) return false;
+    return true;
+}
+}
+bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_index,
+                          CodeItemView& out) const noexcept {
+    out={};
+    if(class_def_index>=header_.class_defs_size) return false;
+    const std::size_t cp=header_.class_defs_off+static_cast<std::size_t>(class_def_index)*32U;
+    const std::uint32_t data_off=u32(bytes_,cp+24U);
+    if(data_off==0 || data_off>=bytes_.size()) return false;
+    std::size_t p=data_off;
+    std::uint32_t sf{}, inf{}, dm{}, vm{};
+    if(!read_uleb(bytes_,p,sf)||!read_uleb(bytes_,p,inf)||
+       !read_uleb(bytes_,p,dm)||!read_uleb(bytes_,p,vm)||
+       !skip_fields(bytes_,p,sf)||!skip_fields(bytes_,p,inf)) return false;
+    if(static_cast<std::uint64_t>(dm)+vm>header_.method_ids_size) return false;
+    for(unsigned list=0;list<2;++list) {
+        const std::uint32_t count=list==0?dm:vm;
+        std::uint32_t index=0;
+        for(std::uint32_t i=0;i<count;++i) {
+            std::uint32_t diff{}, access{}, code_off{};
+            if(!read_uleb(bytes_,p,diff)||!read_uleb(bytes_,p,access)||
+               !read_uleb(bytes_,p,code_off)||
+               diff>std::numeric_limits<std::uint32_t>::max()-index) return false;
+            index+=diff;
+            if(index!=method_index) continue;
+            (void)access;
+            if(code_off==0 || (code_off&3U)!=0 || code_off>bytes_.size() ||
+               bytes_.size()-code_off<16U) return false;
+            const auto u16=[&](std::size_t q) {
+                return static_cast<std::uint16_t>(bytes_[q] |
+                    (static_cast<std::uint16_t>(bytes_[q+1])<<8U));
+            };
+            const std::uint16_t regs=u16(code_off), ins=u16(code_off+2U);
+            const std::uint16_t outs=u16(code_off+4U), tries=u16(code_off+6U);
+            const std::uint32_t debug=u32(bytes_,code_off+8U);
+            const std::uint32_t insns=u32(bytes_,code_off+12U);
+            const std::uint64_t nbytes=static_cast<std::uint64_t>(insns)*2U;
+            if(ins>regs || nbytes>bytes_.size()-(code_off+16U)) return false;
+            out={regs,ins,outs,tries,debug,insns,
+                 bytes_.subspan(code_off+16U,static_cast<std::size_t>(nbytes))};
+            return true;
+        }
+    }
+    return false;
+}
 bool DexFile::string_data(std::uint32_t index, std::string_view& out) const noexcept {
     out={};
     if (index >= header_.string_ids_size) return false;
