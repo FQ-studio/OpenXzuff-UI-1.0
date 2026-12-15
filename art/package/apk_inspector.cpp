@@ -147,11 +147,19 @@ ApkError extract_apk_entry(std::span<const std::uint8_t> apk, const ApkEntry& en
         const auto offset = static_cast<std::size_t>(entry.local_header_offset);
         if (!range_ok(offset, 30, apk.size()) || u32(apk, offset) != kLocal)
             return ApkError::InvalidEntry;
+        const auto local_flags = u16(apk, offset + 6);
+        const auto local_method = u16(apk, offset + 8);
         const auto name_len = u16(apk, offset + 26);
         const auto extra_len = u16(apk, offset + 28);
         const auto data_offset = offset + 30u + name_len + extra_len;
-        if (!range_ok(data_offset, entry.compressed_size, apk.size()) ||
+        if (local_method != entry.compression_method ||
+            !range_ok(data_offset, entry.compressed_size, apk.size()) ||
             entry.compressed_size != entry.uncompressed_size)
+            return ApkError::InvalidEntry;
+        if ((local_flags & 0x0008u) == 0 &&
+            (u32(apk, offset + 14) != entry.crc32 ||
+             u32(apk, offset + 18) != entry.compressed_size ||
+             u32(apk, offset + 22) != entry.uncompressed_size))
             return ApkError::InvalidEntry;
         if (name_len != entry.name.size() ||
             !std::equal(entry.name.begin(), entry.name.end(),
