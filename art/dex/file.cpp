@@ -236,9 +236,8 @@ bool validate_debug_info(std::span<const std::uint8_t> b,std::uint32_t off,
     if(off<h.data_off || off>=static_cast<std::uint64_t>(h.data_off)+h.data_size) return false;
     std::size_t p=off;
     std::uint32_t line_start{},parameters{};
-    if(!read_uleb(b,p,line_start)||!read_uleb(b,p,parameters)) return false;
-    (void)line_start;
-    if(parameters>h.string_ids_size) return false;
+    if(!read_uleb(b,p,line_start)||line_start>static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())||
+       !read_uleb(b,p,parameters)||parameters>b.size()-p) return false;
     for(std::uint32_t i=0;i<parameters;++i) {
         std::uint32_t name{};
         if(!read_uleb(b,p,name)||!valid_string_p1(name,h)) return false;
