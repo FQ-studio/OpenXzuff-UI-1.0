@@ -76,6 +76,7 @@ ApkInspection inspect_apk(std::span<const std::uint8_t> bytes,
     out.central_directory_size = cd_size;
     out.entries.reserve(count);
     std::size_t cursor = cd_offset;
+    std::vector<std::pair<std::size_t, std::size_t>> local_ranges;
     for (std::uint32_t i = 0; i < count; ++i) {
         if (!range_ok(cursor, 46, eocd) || u32(bytes, cursor) != kCentral) {
             out.error = ApkError::InvalidEntry; return out;
