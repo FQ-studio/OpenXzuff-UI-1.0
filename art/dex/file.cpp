@@ -146,4 +146,57 @@ bool DexFile::string_data(std::uint32_t index, std::string_view& out) const noex
     }
     return false;
 }
+
+bool DexFile::string_data_utf16(std::uint32_t index, std::vector<std::uint16_t>& out) const noexcept {
+    out.clear();
+    if(index>=header_.string_ids_size) return false;
+    const std::size_t id_pos=header_.string_ids_off+static_cast<std::size_t>(index)*4U;
+    std::size_t p=u32(bytes_,id_pos);
+    const std::uint64_t data_end=static_cast<std::uint64_t>(header_.data_off)+header_.data_size;
+    if(header_.data_size==0 || p<header_.data_off || p>=data_end) return false;
+    std::uint32_t expected=0;
+    bool terminated=false;
+    for(unsigned n=0;n<5;++n) {
+        if(p>=data_end) return false;
+        const std::uint8_t b=bytes_[p++];
+        if(n==4 && (b&0xf0U)!=0) return false;
+        expected|=static_cast<std::uint32_t>(b&0x7fU)<<(n*7U);
+        if((b&0x80U)==0) { terminated=true; break; }
+    }
+    if(!terminated) return false;
+    try {
+        out.reserve(expected);
+        std::uint32_t units=0;
+        while(p<data_end && bytes_[p]!=0) {
+            const std::uint8_t a=bytes_[p++];
+            std::uint16_t value=0;
+            if(a>=0x01U && a<=0x7fU) {
+                value=a;
+            } else if(a>=0xc0U && a<=0xdfU) {
+                if(p>=data_end) { out.clear(); return false; }
+                const std::uint8_t b=bytes_[p++];
+                if((b&0xc0U)!=0x80U) { out.clear(); return false; }
+                value=static_cast<std::uint16_t>(((a&0x1fU)<<6U)|(b&0x3fU));
+                if(value==0) {
+                    if(a!=0xc0U || b!=0x80U) { out.clear(); return false; }
+                } else if(value<0x80U) { out.clear(); return false; }
+            } else if(a>=0xe0U && a<=0xefU) {
+                if(data_end-p<2U) { out.clear(); return false; }
+                const std::uint8_t b=bytes_[p++], d=bytes_[p++];
+                if((b&0xc0U)!=0x80U || (d&0xc0U)!=0x80U) { out.clear(); return false; }
+                value=static_cast<std::uint16_t>(((a&0x0fU)<<12U)|((b&0x3fU)<<6U)|(d&0x3fU));
+                if(value<0x800U) { out.clear(); return false; }
+            } else {
+                out.clear(); return false;
+            }
+            out.push_back(value);
+            ++units;
+        }
+        if(p>=data_end || bytes_[p]!=0 || units!=expected) { out.clear(); return false; }
+        return true;
+    } catch(...) {
+        out.clear();
+        return false;
+    }
+}
 } // namespace art::dex
