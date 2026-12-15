@@ -205,6 +205,90 @@ bool skip_fields(std::span<const std::uint8_t> b, std::size_t& p, std::uint32_t 
         if(!read_uleb(b,p,ignored)||!read_uleb(b,p,ignored)) return false;
     return true;
 }
+bool read_sleb(std::span<const std::uint8_t> b, std::size_t& p, std::int32_t& value) noexcept {
+    std::int64_t result=0;
+    unsigned shift=0;
+    std::uint8_t byte=0;
+    for(unsigned n=0;n<5U;++n) {
+        if(p>=b.size()) return false;
+        byte=b[p++];
+        result|=static_cast<std::int64_t>(byte&0x7fU)<<shift;
+        shift+=7U;
+        if((byte&0x80U)==0) {
+            if((byte&0x40U)!=0U && shift<64U) result|=-(std::int64_t{1}<<shift);
+            if(result<std::numeric_limits<std::int32_t>::min() ||
+               result>std::numeric_limits<std::int32_t>::max()) return false;
+            value=static_cast<std::int32_t>(result);
+            return true;
+        }
+    }
+    return false;
+}
+bool valid_string_p1(std::uint32_t index_p1,const Header& h) noexcept {
+    return index_p1==0 || index_p1-1U<h.string_ids_size;
+}
+bool valid_type_p1(std::uint32_t index_p1,const Header& h) noexcept {
+    return index_p1==0 || index_p1-1U<h.type_ids_size;
+}
+bool validate_debug_info(std::span<const std::uint8_t> b,std::uint32_t off,
+                         const Header& h,std::uint16_t registers,
+                         std::uint32_t insns_size) noexcept {
+    if(off<h.data_off || off>=static_cast<std::uint64_t>(h.data_off)+h.data_size) return false;
+    std::size_t p=off;
+    std::uint32_t line_start{},parameters{};
+    if(!read_uleb(b,p,line_start)||!read_uleb(b,p,parameters)) return false;
+    (void)line_start;
+    if(parameters>h.string_ids_size) return false;
+    for(std::uint32_t i=0;i<parameters;++i) {
+        std::uint32_t name{};
+        if(!read_uleb(b,p,name)||!valid_string_p1(name,h)) return false;
+    }
+    std::uint64_t address=0;
+    std::int64_t line=line_start;
+    while(p<b.size()) {
+        const std::uint8_t opcode=b[p++];
+        std::uint32_t a{},d{};
+        std::int32_t signed_value{};
+        switch(opcode) {
+        case 0x00: return true; // DBG_END_SEQUENCE
+        case 0x01: // DBG_ADVANCE_PC
+            if(!read_uleb(b,p,a) || address+a>insns_size) return false;
+            address+=a; break;
+        case 0x02: // DBG_ADVANCE_LINE
+            if(!read_sleb(b,p,signed_value)) return false;
+            line+=signed_value;
+            if(line<std::numeric_limits<std::int32_t>::min() ||
+               line>std::numeric_limits<std::int32_t>::max()) return false;
+            break;
+        case 0x03: // DBG_START_LOCAL
+        case 0x04: // DBG_START_LOCAL_EXTENDED
+            if(!read_uleb(b,p,a)||a>=registers ||
+               !read_uleb(b,p,d)||!valid_string_p1(d,h)) return false;
+            if(!read_uleb(b,p,d)||!valid_type_p1(d,h)) return false;
+            if(opcode==0x04 && (!read_uleb(b,p,d)||!valid_string_p1(d,h))) return false;
+            break;
+        case 0x05: // DBG_END_LOCAL
+        case 0x06: // DBG_RESTART_LOCAL
+            if(!read_uleb(b,p,a)||a>=registers) return false;
+            break;
+        case 0x07: // DBG_SET_PROLOGUE_END
+        case 0x08: // DBG_SET_EPILOGUE_BEGIN
+            break;
+        case 0x09: // DBG_SET_FILE
+            if(!read_uleb(b,p,a)||!valid_string_p1(a,h)) return false;
+            break;
+        default: { // special opcode: advance address and line
+            const std::uint32_t adjusted=static_cast<std::uint32_t>(opcode)-0x0aU;
+            address+=adjusted/15U;
+            line+=-4+static_cast<std::int32_t>(adjusted%15U);
+            if(address>insns_size || line<std::numeric_limits<std::int32_t>::min() ||
+               line>std::numeric_limits<std::int32_t>::max()) return false;
+            break;
+        }
+        }
+    }
+    return false; // sequence must terminate with DBG_END_SEQUENCE
+}
 }
 bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_index,
                           CodeItemView& out) const noexcept {
@@ -252,7 +336,7 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
             const std::uint64_t nbytes=static_cast<std::uint64_t>(insns)*2U;
             if(ins>regs || nbytes>bytes_.size()-(code_off+16U) ||
                static_cast<std::uint64_t>(code_off)+16U+nbytes>data_end) return false;
-            if(debug!=0 && (debug<header_.data_off || debug>=data_end)) return false;
+            if(debug!=0 && !validate_debug_info(data_bytes,debug,header_,regs,insns)) return false;
 
             // Validate the complete try table and encoded catch-handler list before
             // exposing this code item to the interpreter.
