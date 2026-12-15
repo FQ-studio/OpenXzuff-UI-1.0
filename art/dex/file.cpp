@@ -141,19 +141,20 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
     const std::uint64_t data_end=static_cast<std::uint64_t>(header_.data_off)+header_.data_size;
     const std::uint32_t data_off=u32(bytes_,cp+24U);
     if(header_.data_size==0 || data_off==0 || data_off<header_.data_off || data_off>=data_end) return false;
+    const auto data_bytes=bytes_.first(static_cast<std::size_t>(data_end));
     std::size_t p=data_off;
     std::uint32_t sf{}, inf{}, dm{}, vm{};
-    if(!read_uleb(bytes_,p,sf)||!read_uleb(bytes_,p,inf)||
-       !read_uleb(bytes_,p,dm)||!read_uleb(bytes_,p,vm)||
-       !skip_fields(bytes_,p,sf)||!skip_fields(bytes_,p,inf)) return false;
+    if(!read_uleb(data_bytes,p,sf)||!read_uleb(data_bytes,p,inf)||
+       !read_uleb(data_bytes,p,dm)||!read_uleb(data_bytes,p,vm)||
+       !skip_fields(data_bytes,p,sf)||!skip_fields(data_bytes,p,inf)) return false;
     if(static_cast<std::uint64_t>(dm)+vm>header_.method_ids_size) return false;
     for(unsigned list=0;list<2;++list) {
         const std::uint32_t count=list==0?dm:vm;
         std::uint32_t index=0;
         for(std::uint32_t i=0;i<count;++i) {
             std::uint32_t diff{}, access{}, code_off{};
-            if(!read_uleb(bytes_,p,diff)||!read_uleb(bytes_,p,access)||
-               !read_uleb(bytes_,p,code_off)||
+            if(!read_uleb(data_bytes,p,diff)||!read_uleb(data_bytes,p,access)||
+               !read_uleb(data_bytes,p,code_off)||
                diff>std::numeric_limits<std::uint32_t>::max()-index) return false;
             index+=diff;
             if(index>=header_.method_ids_size) return false;
@@ -223,7 +224,7 @@ bool DexFile::string_data_utf16(std::uint32_t index, std::vector<std::uint16_t>&
         expected|=static_cast<std::uint32_t>(b&0x7fU)<<(n*7U);
         if((b&0x80U)==0) { terminated=true; break; }
     }
-    if(!terminated) return false;
+    if(!terminated || expected>data_end-p) return false;
     try {
         out.reserve(expected);
         std::uint32_t units=0;
