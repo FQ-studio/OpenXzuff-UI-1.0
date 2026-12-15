@@ -23,7 +23,7 @@ int main() {
     corrupt_integrity=bytes; corrupt_integrity[8]^=1;
     if(art::dex::verify_integrity(corrupt_integrity)!=art::dex::IntegrityError::ChecksumMismatch) return 20;
     std::vector<std::uint8_t> map_file(0x80,0);
-    map_file[0]='d'; map_file[1]='e'; map_file[2]='x'; map_file[3]='\\n';
+    map_file[0]='d'; map_file[1]='e'; map_file[2]='x'; map_file[3]='\n';
     map_file[4]='0'; map_file[5]='3'; map_file[6]='5';
     auto putmap=[&](std::size_t p,std::uint32_t v) {
         for(unsigned i=0;i<4;++i) map_file[p+i]=static_cast<std::uint8_t>(v>>(i*8U));
@@ -38,7 +38,7 @@ int main() {
     if(art::dex::validate(map_file,map_header)!=art::dex::ParseError::None) return 21;
     if(art::dex::validate_map_list(map_file,map_header)!=art::dex::MapListError::None) return 22;
     std::vector<std::uint8_t> duplicate_map(0x8c,0);
-    duplicate_map[0]='d'; duplicate_map[1]='e'; duplicate_map[2]='x'; duplicate_map[3]='\\n';
+    duplicate_map[0]='d'; duplicate_map[1]='e'; duplicate_map[2]='x'; duplicate_map[3]='\n';
     duplicate_map[4]='0'; duplicate_map[5]='3'; duplicate_map[6]='5';
     auto putdup=[&](std::size_t p,std::uint32_t v) {
         for(unsigned i=0;i<4;++i) duplicate_map[p+i]=static_cast<std::uint8_t>(v>>(i*8U));
