@@ -78,8 +78,9 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
     const std::size_t mp=header_.method_ids_off+static_cast<std::size_t>(method_index)*8U;
     const std::uint16_t method_owner=static_cast<std::uint16_t>(bytes_[mp] | (static_cast<std::uint16_t>(bytes_[mp+1])<<8U));
     if(owner_class!=method_owner) return false;
+    const std::uint64_t data_end=static_cast<std::uint64_t>(header_.data_off)+header_.data_size;
     const std::uint32_t data_off=u32(bytes_,cp+24U);
-    if(data_off==0 || data_off<header_.data_off || data_off>=bytes_.size()) return false;
+    if(header_.data_size==0 || data_off==0 || data_off<header_.data_off || data_off>=data_end) return false;
     std::size_t p=data_off;
     std::uint32_t sf{}, inf{}, dm{}, vm{};
     if(!read_uleb(bytes_,p,sf)||!read_uleb(bytes_,p,inf)||
@@ -95,10 +96,12 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
                !read_uleb(bytes_,p,code_off)||
                diff>std::numeric_limits<std::uint32_t>::max()-index) return false;
             index+=diff;
+            if(index>=header_.method_ids_size) return false;
             if(index!=method_index) continue;
             (void)access;
-            if(code_off==0 || code_off<header_.data_off || (code_off&3U)!=0 || code_off>bytes_.size() ||
-               bytes_.size()-code_off<16U) return false;
+            if(code_off==0 || code_off<header_.data_off || code_off>=data_end ||
+               (code_off&3U)!=0 || code_off>bytes_.size() ||
+               bytes_.size()-code_off<16U || static_cast<std::uint64_t>(code_off)+16U>data_end) return false;
             const auto u16=[&](std::size_t q) {
                 return static_cast<std::uint16_t>(bytes_[q] |
                     (static_cast<std::uint16_t>(bytes_[q+1])<<8U));
@@ -108,7 +111,8 @@ bool DexFile::method_code(std::uint32_t class_def_index, std::uint32_t method_in
             const std::uint32_t debug=u32(bytes_,code_off+8U);
             const std::uint32_t insns=u32(bytes_,code_off+12U);
             const std::uint64_t nbytes=static_cast<std::uint64_t>(insns)*2U;
-            if(ins>regs || nbytes>bytes_.size()-(code_off+16U)) return false;
+            if(ins>regs || nbytes>bytes_.size()-(code_off+16U) ||
+               static_cast<std::uint64_t>(code_off)+16U+nbytes>data_end) return false;
             out={regs,ins,outs,tries,debug,insns,
                  bytes_.subspan(code_off+16U,static_cast<std::size_t>(nbytes))};
             return true;
@@ -121,18 +125,19 @@ bool DexFile::string_data(std::uint32_t index, std::string_view& out) const noex
     if (index >= header_.string_ids_size) return false;
     const std::size_t id_pos=header_.string_ids_off+static_cast<std::size_t>(index)*4;
     std::size_t p=u32(bytes_,id_pos);
-    if (p < header_.data_off || p >= bytes_.size()) return false;
+    const std::uint64_t data_end=static_cast<std::uint64_t>(header_.data_off)+header_.data_size;
+    if (header_.data_size==0 || p < header_.data_off || p >= data_end) return false;
     // Skip utf16_size ULEB128, rejecting overlong/overflowing encodings.
     unsigned shift=0; std::uint32_t utf16_size=0;
     for (unsigned n=0;n<5;++n) {
-        if (p>=bytes_.size()) return false;
+        if (p>=data_end) return false;
         const std::uint8_t byte=bytes_[p++];
         if (shift==28 && (byte&0x70U)!=0) return false;
         utf16_size |= static_cast<std::uint32_t>(byte&0x7fU)<<shift;
         if ((byte&0x80U)==0) {
             const std::size_t start=p;
-            while (p<bytes_.size() && bytes_[p]!=0) ++p;
-            if (p==bytes_.size()) return false;
+            while (p<data_end && bytes_[p]!=0) ++p;
+            if (p==data_end) return false;
             out=std::string_view(reinterpret_cast<const char*>(bytes_.data()+start),p-start);
             (void)utf16_size; // MUTF-8 decoding/UTF-16 length verification is a verifier-stage check.
             return true;
