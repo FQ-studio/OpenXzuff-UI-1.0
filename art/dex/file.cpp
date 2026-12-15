@@ -1,4 +1,5 @@
 #include "art/dex/file.h"
+#include <array>
 #include <limits>
 
 namespace art::dex {
