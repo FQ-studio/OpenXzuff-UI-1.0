@@ -148,34 +148,44 @@ mod tests {
     }
 
     #[test]
-    fn invalid_late_ram_range_does_not_leave_partial_allocator_state() {
-        let mut map = MemoryMap::new();
-        map.add(0x1000, 0x5000).unwrap();
-        map.add(usize::MAX - 0x100, usize::MAX).unwrap();
-
+    fn invalid_reinitialization_preserves_the_existing_allocator_pool() {
+        let mut valid = MemoryMap::new();
+        valid.add(0x1000, 0x5000).unwrap();
         let mut pages = PageAllocator::new();
-        assert_eq!(pages.init(&map), Err(AllocError::InvalidAddress));
-        assert_eq!(pages.managed_pages(), 0);
-        assert_eq!(pages.available_pages(), 0);
-        assert_eq!(pages.alloc(), None);
+        assert_eq!(pages.init(&valid), Ok(4));
+        let held = pages.alloc().unwrap();
+        let available_before = pages.available_pages();
+        assert!(pages.is_allocated(held));
+
+        let mut invalid = MemoryMap::new();
+        invalid.add(0x1000, 0x5000).unwrap();
+        invalid.add(usize::MAX - 0x100, usize::MAX).unwrap();
+        assert_eq!(pages.init(&invalid), Err(AllocError::InvalidAddress));
+
+        assert_eq!(pages.managed_pages(), 4);
+        assert_eq!(pages.available_pages(), available_before);
+        assert!(pages.is_allocated(held));
+        let next = pages.alloc().unwrap();
+        assert_ne!(next, held);
     }
 
     #[test]
-    fn page_inventory_capacity_exhaustion_fails_without_a_truncated_pool() {
-        let mut oversized = MemoryMap::new();
-        oversized.add(0x1000, 0x1000 + 16_385 * PAGE_SIZE).unwrap();
-
-        let mut pages = PageAllocator::new();
-        assert_eq!(pages.init(&oversized), Err(AllocError::Capacity));
-        assert_eq!(pages.managed_pages(), 0);
-        assert_eq!(pages.available_pages(), 0);
-        assert_eq!(pages.alloc(), None);
-
+    fn page_inventory_capacity_failure_preserves_the_existing_pool() {
         let mut bounded = MemoryMap::new();
         bounded.add(0x8000_0000, 0x8000_2000).unwrap();
+        let mut pages = PageAllocator::new();
         assert_eq!(pages.init(&bounded), Ok(2));
+        let held = pages.alloc().unwrap();
+        let available_before = pages.available_pages();
+
+        let mut oversized = MemoryMap::new();
+        oversized.add(0x1000, 0x1000 + 16_385 * PAGE_SIZE).unwrap();
+        assert_eq!(pages.init(&oversized), Err(AllocError::Capacity));
+
         assert_eq!(pages.managed_pages(), 2);
-        assert_eq!(pages.available_pages(), 2);
+        assert_eq!(pages.available_pages(), available_before);
+        assert!(pages.is_allocated(held));
+        assert_ne!(pages.alloc().unwrap(), held);
     }
 }
 
