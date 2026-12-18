@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -138,6 +139,13 @@ int main(int argc, char** argv) {
                 "2-byte-aligned RV64IMAC entry accepted");
     ok &= check(view.entry_offset == GRAVITY_XEXE_HEADER_SIZE + 2,
                 "aligned interior entry offset preserved");
+    auto truncatedEntry = file;
+    truncatedEntry.resize(GRAVITY_XEXE_HEADER_SIZE + 3);
+    put(truncatedEntry, GRAVITY_XEXE_OFFSET_CODE_SIZE, 3, 4);
+    put(truncatedEntry, GRAVITY_XEXE_OFFSET_ENTRY, GRAVITY_XEXE_HEADER_SIZE + 2, 8);
+    ok &= check(validate_xexe(truncatedEntry, view) ==
+                    XexeValidationError::TruncatedEntryInstruction,
+                "aligned entry with only one payload byte rejected");
     auto badSize = file;
     put(badSize, GRAVITY_XEXE_OFFSET_CODE_SIZE, 8, 4);
     ok &= check(validate_xexe(badSize, view) == XexeValidationError::SizeMismatch,
