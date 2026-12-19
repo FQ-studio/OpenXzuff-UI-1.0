@@ -1,0 +1,3 @@
+{"id":"id-ID-dia-001","locale":"id-ID","title":"Membeli makanan","turns":[{"speaker":"A","text":"Selamat pagi. Ada nasi goreng?"},{"speaker":"B","text":"Ada. Mau dibungkus atau makan di sini?"},{"speaker":"A","text":"Dibungkus satu, ya."}],"review_status":"needs_human_review"}
+{"id":"id-ID-dia-002","locale":"id-ID","title":"Menanyakan arah","turns":[{"speaker":"A","text":"Permisi, di mana halte bus?"},{"speaker":"B","text":"Lurus saja, lalu belok kiri."},{"speaker":"A","text":"Terima kasih!"}],"review_status":"needs_human_review"}
+{"id":"id-ID-dia-003","locale":"id-ID","title":"Percakapan singkat","turns":[{"speaker":"A","text":"Kamu sudah makan?"},{"speaker":"B","text":"Sudah. Kamu sendiri?"},{"speaker":"A","text":"Belum."}],"review_status":"needs_human_review"}
