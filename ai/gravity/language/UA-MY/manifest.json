@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "dataset": "Gravity Language Seed",
+  "locale": "ms-MY",
+  "variety": "Malaysian Malay",
+  "batch": "001",
+  "lexicon_records": 12,
+  "grammar_records": 5,
+  "phrase_records": 5,
+  "dialogue_records": 3,
+  "provenance": "AI-generated draft; human review required",
+  "review_status": "needs_human_review",
+  "checksum_status": "pending GMSE build"
+}
