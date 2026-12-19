@@ -1,0 +1,5 @@
+{"id":"id-ID-gram-001","locale":"id-ID","topic":"Pola kalimat dasar","rule":"Kalimat pernyataan umumnya memiliki subjek yang diikuti predikat.","example":"Adik membaca buku.","review_status":"needs_human_review"}
+{"id":"id-ID-gram-002","locale":"id-ID","topic":"Kata negasi bukan","rule":"Bukan umumnya digunakan untuk menyangkal nomina atau identitas.","example":"Itu bukan tas saya.","review_status":"needs_human_review"}
+{"id":"id-ID-gram-003","locale":"id-ID","topic":"Kata negasi tidak","rule":"Tidak umumnya digunakan untuk menyangkal verba atau adjektiva.","example":"Dia tidak datang hari ini.","review_status":"needs_human_review"}
+{"id":"id-ID-gram-004","locale":"id-ID","topic":"Kata bilangan dan penggolong","rule":"Kata penggolong dapat digunakan bersama angka dan nomina tertentu.","example":"Dua ekor kucing.","review_status":"needs_human_review"}
+{"id":"id-ID-gram-005","locale":"id-ID","topic":"Imbuhan meN-","rule":"Awalan meN- membentuk banyak verba aktif dan mengalami penyesuaian bentuk.","example":"Mereka membaca buku.","review_status":"needs_human_review"}

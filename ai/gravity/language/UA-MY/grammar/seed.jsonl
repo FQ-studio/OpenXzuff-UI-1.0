@@ -1,0 +1,5 @@
+{"id":"ms-MY-gram-001","locale":"ms-MY","topic":"Susunan ayat asas","rule":"Susunan ayat penyata lazimnya subjek diikuti predikat.","example":"Adik membaca buku.","review_status":"needs_human_review"}
+{"id":"ms-MY-gram-002","locale":"ms-MY","topic":"Kata nafi bukan","rule":"Bukan lazimnya menafikan frasa nama atau frasa sendi nama.","example":"Itu bukan beg saya.","review_status":"needs_human_review"}
+{"id":"ms-MY-gram-003","locale":"ms-MY","topic":"Kata nafi tidak","rule":"Tidak lazimnya menafikan kata kerja atau kata adjektif.","example":"Dia tidak hadir hari ini.","review_status":"needs_human_review"}
+{"id":"ms-MY-gram-004","locale":"ms-MY","topic":"Penjodoh bilangan","rule":"Penjodoh bilangan digunakan sebelum kata nama apabila menyatakan bilangan.","example":"Tiga buah rumah.","review_status":"needs_human_review"}
+{"id":"ms-MY-gram-005","locale":"ms-MY","topic":"Kata ganda","rule":"Penggandaan boleh membawa maksud jamak atau pelbagai makna mengikut konteks.","example":"Kanak-kanak bermain di taman.","review_status":"needs_human_review"}
