@@ -1,0 +1,3 @@
+{"id":"en-NZ-pattern-001","locale":"en-NZ","pattern_name":"greeting","example":"Kia ora, how's it going?","function":"Greeting combining a Māori expression with an English check-in.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
+{"id":"en-NZ-pattern-002","locale":"en-NZ","pattern_name":"casual_agreement","example":"Sweet as, see you there.","function":"Informal acceptance or confirmation.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
+{"id":"en-NZ-pattern-003","locale":"en-NZ","pattern_name":"polite_offer","example":"Would you like me to give you a hand?","function":"Offer of assistance.","provenance":{"type":"ai_generated","review_status":"needs_human_review"}}
