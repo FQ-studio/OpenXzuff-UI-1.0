@@ -1,0 +1,3 @@
+{"id":"ms-MY-dia-001","locale":"ms-MY","title":"Membeli makanan","turns":[{"speaker":"A","text":"Selamat pagi. Ada nasi lemak?"},{"speaker":"B","text":"Ada. Nak bungkus atau makan di sini?"},{"speaker":"A","text":"Bungkus satu, ya."}],"review_status":"needs_human_review"}
+{"id":"ms-MY-dia-002","locale":"ms-MY","title":"Bertanya arah","turns":[{"speaker":"A","text":"Maaf, di manakah stesen bas?"},{"speaker":"B","text":"Terus sahaja, kemudian belok kiri."},{"speaker":"A","text":"Terima kasih!"}],"review_status":"needs_human_review"}
+{"id":"ms-MY-dia-003","locale":"ms-MY","title":"Perbualan ringkas","turns":[{"speaker":"A","text":"Awak sudah makan?"},{"speaker":"B","text":"Sudah. Awak pula?"},{"speaker":"A","text":"Belum lagi."}],"review_status":"needs_human_review"}
