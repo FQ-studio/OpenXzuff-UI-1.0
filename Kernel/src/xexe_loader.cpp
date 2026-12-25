@@ -62,6 +62,13 @@ XexeValidationError validate_xexe(std::span<const std::uint8_t> file, XexeView& 
     // but never 1-byte, instruction alignment.
     if ((entry & 1U) != 0U) return XexeValidationError::MisalignedEntry;
 
+    // The shortest RV64IMAC instruction is a 16-bit compressed instruction.
+    // An aligned entry at the final byte of an odd-sized code payload is truncated.
+    const std::uint64_t entryOffsetInCode = entry - xexe_header_size;
+    if (codeSize - entryOffsetInCode < 2U) {
+        return XexeValidationError::TruncatedEntryInstruction;
+    }
+
     view.code = file.subspan(xexe_header_size, static_cast<std::size_t>(codeSize));
     view.entry_offset = entry;
     return XexeValidationError::None;
@@ -81,6 +88,8 @@ const char* xexe_validation_error_name(XexeValidationError error) noexcept {
     case XexeValidationError::SizeMismatch: return "code size does not match file size";
     case XexeValidationError::EntryOutsideCode: return "entry offset outside code segment";
     case XexeValidationError::MisalignedEntry: return "entry offset is not 2-byte aligned for RV64IMAC";
+    case XexeValidationError::TruncatedEntryInstruction:
+        return "entry has fewer than 2 bytes remaining for an RV64IMAC instruction";
     }
     return "unknown validation error";
 }
