@@ -4,6 +4,7 @@ use crate::memory::{MemoryMap, Range};
 
 pub const PAGE_SIZE: usize = 4096;
 const MAX_PAGES: usize = 16384;
+pub const MAX_MANAGED_BYTES: usize = PAGE_SIZE * MAX_PAGES;
 const MAX_RANGES: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,8 +26,8 @@ impl PageAllocator {
     /// Build the free-page pool, excluding every reserved-range overlap.
     /// The fixed pool intentionally caps managed RAM at 64 MiB.
     pub fn init(&mut self, map: &MemoryMap) -> Result<usize, AllocError> {
-        self.free_len = 0;
-        self.ledger_len = 0;
+        // Collect and validate the complete inventory before touching live state.
+        // A failed reinitialization must preserve the allocator's previous pool.
         let mut ram: [Option<Range>; MAX_RANGES] = [None; MAX_RANGES];
         let mut reserved: [Option<Range>; MAX_RANGES] = [None; MAX_RANGES];
         let mut nr = 0usize;
@@ -45,6 +46,35 @@ impl PageAllocator {
             r.start.checked_add(PAGE_SIZE - 1)
                 .ok_or(AllocError::InvalidAddress)?;
         }
+
+        // Preflight the exact unique eligible-page count. This catches capacity
+        // exhaustion before resetting the current allocator or writing entries.
+        let mut required = 0usize;
+        for index in 0..nr {
+            let r = ram[index].ok_or(AllocError::InvalidAddress)?;
+            let start = (r.start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            let end = r.end & !(PAGE_SIZE - 1);
+            let mut addr = start;
+            while addr < end {
+                let next = addr + PAGE_SIZE; // aligned end bounds this addition
+                let blocked = reserved[..ns].iter().flatten()
+                    .any(|x| addr < x.end && x.start < next);
+                let seen_in_prior_range = ram[..index].iter().flatten().any(|prior| {
+                    let prior_start = (prior.start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+                    let prior_end = prior.end & !(PAGE_SIZE - 1);
+                    addr >= prior_start && addr < prior_end
+                });
+                if !blocked && !seen_in_prior_range {
+                    required = required.checked_add(1).ok_or(AllocError::Capacity)?;
+                    if required > MAX_PAGES { return Err(AllocError::Capacity); }
+                }
+                addr = next;
+            }
+        }
+
+        // All validation and capacity checks have succeeded; commit the new pool.
+        self.free_len = 0;
+        self.ledger_len = 0;
         for r in ram[..nr].iter().flatten() {
             let start = (r.start + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
             let end = r.end & !(PAGE_SIZE - 1);
@@ -56,7 +86,13 @@ impl PageAllocator {
                 if !blocked {
                     // Avoid duplicate entries if firmware describes overlapping RAM.
                     if !self.ledger[..self.ledger_len].contains(&addr) {
-                        if self.ledger_len == MAX_PAGES { return Ok(self.free_len); }
+                        if self.ledger_len == MAX_PAGES {
+                            // Never report success for a silently truncated RAM map.
+                            // Reset the staged inventory so callers cannot use a partial pool.
+                            self.free_len = 0;
+                            self.ledger_len = 0;
+                            return Err(AllocError::Capacity);
+                        }
                         self.ledger[self.ledger_len] = addr;
                         self.ledger_len += 1;
                         self.free_stack[self.free_len] = addr;
