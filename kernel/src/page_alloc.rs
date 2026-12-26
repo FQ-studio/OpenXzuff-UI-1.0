@@ -89,7 +89,6 @@ impl PageAllocator {
     pub fn alloc_pages(&mut self, out: &mut [usize]) -> Result<(), AllocError> {
         if out.is_empty() { return Err(AllocError::Capacity); }
         if out.len() > self.free_len { return Err(AllocError::Capacity); }
-        let count = out.len();
         for slot in out.iter_mut() {
             self.free_len -= 1;
             *slot = self.free_stack[self.free_len];
