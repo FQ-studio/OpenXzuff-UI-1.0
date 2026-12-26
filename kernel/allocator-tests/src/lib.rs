@@ -401,3 +401,55 @@ mod ipc_tests {
         assert_eq!(mailboxes.pending(invalid), Err(IpcError::InvalidTask));
     }
 }
+
+
+#[cfg(test)]
+mod dynamic_page_tests {
+    use super::{memory::MemoryMap, page_alloc::{AllocError, PageAllocator, PAGE_SIZE}};
+
+    #[test]
+    fn batch_allocation_and_free_restore_all_frames() {
+        let mut map = MemoryMap::new();
+        map.add(0x8000_0000, 0x8001_0000).unwrap();
+        let mut pages = PageAllocator::new();
+        let total = pages.init(&map).unwrap();
+        let before = pages.available_pages();
+        let mut batch = [0usize; 7];
+        pages.alloc_pages(&mut batch).unwrap();
+        assert_eq!(pages.available_pages(), before - batch.len());
+        for (i, address) in batch.iter().enumerate() {
+            assert_eq!(address % PAGE_SIZE, 0);
+            assert!(!batch[..i].contains(address));
+        }
+        pages.free_pages(&batch).unwrap();
+        assert_eq!(pages.available_pages(), total);
+    }
+
+    #[test]
+    fn batch_free_validates_every_frame_before_mutating() {
+        let mut map = MemoryMap::new();
+        map.add(0x1000, 0x5000).unwrap();
+        let mut pages = PageAllocator::new();
+        pages.init(&map).unwrap();
+        let mut batch = [0usize; 2];
+        pages.alloc_pages(&mut batch).unwrap();
+        let before = pages.available_pages();
+        let invalid = [batch[0], batch[0]];
+        assert_eq!(pages.free_pages(&invalid), Err(AllocError::InvalidAddress));
+        assert_eq!(pages.available_pages(), before);
+        pages.free_pages(&batch).unwrap();
+        assert_eq!(pages.free_pages(&batch), Err(AllocError::InvalidAddress));
+    }
+
+    #[test]
+    fn batch_allocation_failure_does_not_consume_partial_frames() {
+        let mut map = MemoryMap::new();
+        map.add(0x1000, 0x3000).unwrap();
+        let mut pages = PageAllocator::new();
+        pages.init(&map).unwrap();
+        let before = pages.available_pages();
+        let mut too_many = [0usize; 3];
+        assert_eq!(pages.alloc_pages(&mut too_many), Err(AllocError::Capacity));
+        assert_eq!(pages.available_pages(), before);
+    }
+}

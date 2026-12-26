@@ -204,6 +204,17 @@ pub extern "C" fn rust_main(hart_id: usize, fdt_addr: usize) -> ! {
                                 halt();
                             }
                         }
+                        let mut frames = [0usize; 4];
+                        let batch_allocated = unsafe { (*allocator).alloc_pages(&mut frames) }.is_ok();
+                        let batch_freed = batch_allocated
+                            && unsafe { (*allocator).free_pages(&frames) }.is_ok();
+                        let batch_restored = unsafe { (*allocator).available_pages() } == count;
+                        if batch_freed && batch_restored {
+                            console_write("Dynamic physical frame allocator: PASS; batch=4\n");
+                        } else {
+                            console_write("Dynamic physical frame allocator: FAIL\n");
+                            halt();
+                        }
                         // Use a dedicated static arena: do not cast physical page addresses to pointers.
                         let heap = core::ptr::addr_of_mut!(HEAP_ALLOCATOR);
                         let arena = unsafe { core::ptr::addr_of_mut!(HEAP_ARENA.0).cast::<u8>() };
