@@ -83,6 +83,41 @@ impl PageAllocator {
         Ok(())
     }
 
+    /// Allocate an arbitrary number of physical frames into caller-owned storage.
+    /// Frames are not guaranteed to be physically contiguous. On failure, the
+    /// allocator restores every frame removed during this call.
+    pub fn alloc_pages(&mut self, out: &mut [usize]) -> Result<(), AllocError> {
+        if out.is_empty() { return Err(AllocError::Capacity); }
+        if out.len() > self.free_len { return Err(AllocError::Capacity); }
+        let count = out.len();
+        for slot in out.iter_mut() {
+            self.free_len -= 1;
+            *slot = self.free_stack[self.free_len];
+        }
+        Ok(())
+    }
+
+    /// Return a batch of frames atomically after validating the complete batch.
+    /// Duplicate, unmanaged, unaligned, or already-free frames are rejected.
+    pub fn free_pages(&mut self, pages: &[usize]) -> Result<(), AllocError> {
+        if pages.is_empty() || pages.len() > MAX_PAGES - self.free_len {
+            return Err(AllocError::Capacity);
+        }
+        for (i, &addr) in pages.iter().enumerate() {
+            if addr & (PAGE_SIZE - 1) != 0
+                || !self.ledger[..self.ledger_len].contains(&addr)
+                || self.free_stack[..self.free_len].contains(&addr)
+                || pages[..i].contains(&addr) {
+                return Err(AllocError::InvalidAddress);
+            }
+        }
+        for &addr in pages {
+            self.free_stack[self.free_len] = addr;
+            self.free_len += 1;
+        }
+        Ok(())
+    }
+
     pub fn available_pages(&self) -> usize { self.free_len }
     pub fn managed_pages(&self) -> usize { self.ledger_len }
 }
