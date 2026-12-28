@@ -4,6 +4,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -105,32 +106,60 @@ private:
     std::size_t column_ = 1;
 };
 
+enum class VoltType { I32 };
+enum class AstExprKind { Integer, Negate, Add, Subtract, Multiply, Divide };
+
+struct AstExpression {
+    AstExprKind kind = AstExprKind::Integer;
+    std::int64_t integer = 0;
+    std::unique_ptr<AstExpression> left;
+    std::unique_ptr<AstExpression> right;
+};
+
+std::unique_ptr<AstExpression> astInteger(std::int64_t value) {
+    auto node = std::make_unique<AstExpression>();
+    node->kind = AstExprKind::Integer;
+    node->integer = value;
+    return node;
+}
+
+std::unique_ptr<AstExpression> astUnary(AstExprKind kind, std::unique_ptr<AstExpression> operand) {
+    auto node = std::make_unique<AstExpression>();
+    node->kind = kind;
+    node->left = std::move(operand);
+    return node;
+}
+
+std::unique_ptr<AstExpression> astBinary(AstExprKind kind, std::unique_ptr<AstExpression> left,
+                                         std::unique_ptr<AstExpression> right) {
+    auto node = std::make_unique<AstExpression>();
+    node->kind = kind;
+    node->left = std::move(left);
+    node->right = std::move(right);
+    return node;
+}
+
 class Parser {
 public:
     explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
 
-    std::int32_t parseMainReturn() {
+    std::unique_ptr<AstExpression> parseMainReturn() {
         if (current().text == "@" && lookahead(1).text == "address_alias") parseAddressAliases();
         expect("@");
         expect("main");
-
-        // @main is a complete entry point: its implicit result type is i32
-        // and its default exit status is 0.
-        if (current().text == "<end>") return 0;
-
+        if (current().text == "<end>") return astInteger(0);
         expect("{");
         if (current().text == "}") {
             expect("}");
             if (current().text != "<end>") fail("only one @main entry point is supported");
-            return 0;
+            return astInteger(0);
         }
-
         expect("return");
-        const std::int64_t parsed = parseAdditive();
+        auto parsed = parseAdditive();
         expect(";");
         expect("}");
         if (current().text != "<end>") fail("only one @main entry point is supported");
-        return static_cast<std::int32_t>(parsed);
+        return parsed;
     }
 
 private:
@@ -188,52 +217,45 @@ private:
         };
         for (const auto& item : declarations) (void)resolve(item.first);
     }
-    static constexpr std::int64_t I32_MIN = -2147483648LL;
+
     static constexpr std::int64_t I32_MAX = 2147483647LL;
 
-    std::int64_t checkedI32(std::int64_t value) const {
-        if (value < I32_MIN || value > I32_MAX) fail("integer expression overflows signed i32");
-        return value;
-    }
-
-    std::int64_t parseAdditive() {
-        std::int64_t value = parseMultiplicative();
+    std::unique_ptr<AstExpression> parseAdditive() {
+        auto value = parseMultiplicative();
         while (current().text == "+" || current().text == "-") {
-            const std::string op = current().text;
+            const bool add = current().text == "+";
             ++index_;
-            const std::int64_t rhs = parseMultiplicative();
-            value = checkedI32(op == "+" ? value + rhs : value - rhs);
+            auto rhs = parseMultiplicative();
+            value = astBinary(add ? AstExprKind::Add : AstExprKind::Subtract, std::move(value), std::move(rhs));
         }
         return value;
     }
 
-    std::int64_t parseMultiplicative() {
-        std::int64_t value = parseUnary();
+    std::unique_ptr<AstExpression> parseMultiplicative() {
+        auto value = parseUnary();
         while (current().text == "*" || current().text == "/") {
-            const std::string op = current().text;
+            const bool multiply = current().text == "*";
             ++index_;
-            const std::int64_t rhs = parseUnary();
-            if (op == "/" && rhs == 0) fail("division by zero in constant expression");
-            if (op == "/" && value == I32_MIN && rhs == -1) fail("integer expression overflows signed i32");
-            value = checkedI32(op == "*" ? value * rhs : value / rhs);
+            auto rhs = parseUnary();
+            value = astBinary(multiply ? AstExprKind::Multiply : AstExprKind::Divide, std::move(value), std::move(rhs));
         }
         return value;
     }
 
-    std::int64_t parseUnary() {
+    std::unique_ptr<AstExpression> parseUnary() {
         if (current().text == "+" || current().text == "-") {
             const bool negative = current().text == "-";
             ++index_;
-            const std::int64_t value = parseUnary();
-            return checkedI32(negative ? -value : value);
+            auto operand = parseUnary();
+            return negative ? astUnary(AstExprKind::Negate, std::move(operand)) : std::move(operand);
         }
         return parsePrimary();
     }
 
-    std::int64_t parsePrimary() {
+    std::unique_ptr<AstExpression> parsePrimary() {
         if (current().text == "(") {
             expect("(");
-            const std::int64_t value = parseAdditive();
+            auto value = parseAdditive();
             expect(")");
             return value;
         }
@@ -247,7 +269,8 @@ private:
             fail("expected an integer expression");
         }
         ++index_;
-        return checkedI32(value);
+        if (value < 0 || value > I32_MAX) fail("integer literal is outside the signed i32 range");
+        return astInteger(value);
     }
 
     const Token& current() const { return tokens_.at(index_); }
