@@ -56,9 +56,11 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 
 The current compiler milestone is deliberately limited:
 - Lexer and parser for the implemented `@main` entry-point subset.
-- A first AST, `i32` entry-point type check, typed IR lowering and IR verification stage for constant returns.
+- Expression-tree AST, `i32` entry-point/type checks, typed operation IR and IR verification for compile-time integer expressions.
+- RV64IM instruction selection for integer constants, unary negation, addition, subtraction, multiplication and division; arithmetic is emitted as machine instructions rather than replaced by a folded constant.
+- Initial linear register mapping supports up to 27 IR values; register spilling and liveness-based allocation are not implemented.
 - Implicit `i32` return type and default exit value `0`.
-- Constant signed `i32` return values.
+- Compile-time signed `i32` return expressions.
 - Validation of the implemented `@address_alias` declarations.
 - RV64 Gravity Kernel ABI v1 code generation and `.exl` executable emission.
 - `--check`, `--target`, `--emit=exl`, `-o`, `--help`, `--version` and target listing.
