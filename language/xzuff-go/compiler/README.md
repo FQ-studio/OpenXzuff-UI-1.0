@@ -4,6 +4,20 @@ This is a real but deliberately limited C++20 compiler implementation. It is not
 
 ## Supported source subset
 
+The compiler and shared `volt-check` lexer/parser also accept a leading Volt Address Alias (VAA) declaration:
+
+```volt
+@address_alias {
+    KERNEL_RAM = 0x80001000;
+    SYSTEM_MEMORY = KERNEL_RAM;
+    `Gemini Error` = 0xA0000000;
+}
+@main
+```
+
+VAA currently performs compile-time alias resolution and validation. It supports unsigned 64-bit hexadecimal addresses, forward alias references, multiple distinct names for one address, and backtick-quoted names containing spaces. Duplicate names, unknown references, circular references, malformed hex values and values outside the RV64 unsigned range are rejected. This milestone registers and validates aliases; it does not yet generate memory-load/store instructions or prove that an address is mapped or safe to access at runtime.
+
+
 ```volt
 @main
 ```
@@ -64,7 +78,7 @@ A separate `volt-check` executable is built from the same lexer and parser sourc
 ./build/volt-check --json language/xzuff-go/tests/return_42.xl
 ```
 
-The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar is still only `@main`, `@main {}`, or `@main { return INTEGER; }`; it is not yet a full Volt Lang linter or type checker.
+The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar includes an optional leading `@address_alias { ... }` block followed by `@main`, `@main {}`, or `@main { return INTEGER; }`; it is not yet a full Volt Lang linter or type checker.
 
 ## User-facing `volt` CLI
 
