@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <fstream>
@@ -667,7 +668,7 @@ std::vector<std::uint8_t> makeGravityXexe(const std::vector<std::uint8_t>& code)
 
 int selfTest() {
     const auto emitReturn = [](std::int32_t value) {
-        return generateRv64(lowerToTypedIr(buildAstForSupportedMain(value)));
+        return generateRv64(lowerToTypedIr(buildAstForSupportedMain(astInteger(value))));
     };
     auto precedenceAst = astBinary(
         AstExprKind::Add,
