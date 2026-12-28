@@ -34,7 +34,8 @@ add_test(NAME volt-compiler-target-list COMMAND volt-compiler --print-targets)
 add_executable(volt language/xzuff-go/cli/xgo.cpp)
 target_compile_options(volt PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 
-# VCook is the nickname of Volt Compiler; it is not a separate executable.\nadd_test(NAME volt-cli-help COMMAND volt --help)
+# VCook is the nickname of Volt Compiler; it is not a separate executable.
+add_test(NAME volt-cli-help COMMAND volt --help)
 add_test(NAME volt-cli-command-smoke
     COMMAND ${CMAKE_COMMAND}
         -DVOLT=$<TARGET_FILE:volt>
