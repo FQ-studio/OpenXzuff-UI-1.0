@@ -1,0 +1,14 @@
+game PixelQuest {
+    title: "Pixel Quest";
+    mode: GameMode.TwoD;
+    startScene: "Main";
+}
+scene Main {
+    node Camera: Camera2D {
+        projection: Projection2D.Orthographic;
+    }
+    node Hero: Sprite2D {
+        texture: asset("assets/hero.png");
+        position: vector2(120.0, 80.0);
+    }
+}
