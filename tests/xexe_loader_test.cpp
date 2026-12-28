@@ -33,11 +33,11 @@ int main(int argc, char** argv) {
     bool ok = true;
     auto file = validFile();
     std::int32_t expectedReturn = 42;
-    if (argc == 3) {
+    if (argc >= 3) {
         try { expectedReturn = static_cast<std::int32_t>(std::stoi(argv[2])); }
         catch (...) { std::cerr << "FAIL: expected return value must be an integer" << std::endl; return 2; }
     }
-    if (argc == 2 || argc == 3) {
+    if (argc == 2 || argc == 3 || argc == 4) {
         std::ifstream input(argv[1], std::ios::binary);
         if (!input) {
             std::cerr << "FAIL: cannot open .xexe input file\n";
@@ -45,15 +45,39 @@ int main(int argc, char** argv) {
         }
         file.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     } else if (argc != 1) {
-        std::cerr << "Usage: xexe-loader-test [program.xexe]\n";
+        std::cerr << "Usage: xexe-loader-test [program.xexe [expected-return [expression]]]\n";
         return 2;
     }
     XexeView view{};
     ok &= check(validate_xexe(file, view) == XexeValidationError::None, "valid image accepted");
     ok &= check(!view.code.empty() && view.entry_offset == 32, "code view and entry offset");
-    if (argc == 2 || argc == 3) {
+    if (argc == 2 || argc == 3 || argc == 4) {
         std::vector<std::uint8_t> expectedCode;
-        if (expectedReturn == 0) {
+        const bool expressionCode = argc == 4 && std::string(argv[3]) == "expression";
+        if (argc == 4 && !expressionCode) {
+            std::cerr << "FAIL: fourth argument must be 'expression'\n";
+            return 2;
+        }
+        if (expressionCode && expectedReturn == -42) {
+            expectedCode = {
+                0x93, 0x02, 0xA0, 0x02, // addi t0, zero, 42
+                0x33, 0x03, 0x50, 0x40, // sub t1, zero, t0
+                0x13, 0x05, 0x03, 0x00, // addi a0, t1, 0
+                0x93, 0x08, 0x00, 0x00, // addi a7, zero, 0
+                0x73, 0x00, 0x00, 0x00  // ecall
+            };
+        } else if (expressionCode && expectedReturn == 42) {
+            expectedCode = {
+                0x93, 0x02, 0x20, 0x00, // addi t0, zero, 2
+                0x13, 0x03, 0x50, 0x00, // addi t1, zero, 5
+                0x93, 0x03, 0x80, 0x00, // addi t2, zero, 8
+                0x33, 0x04, 0x73, 0x02, // mul s0, t1, t2
+                0xB3, 0x84, 0x82, 0x00, // add s1, t0, s0
+                0x13, 0x85, 0x02, 0x00, // addi a0, s1, 0
+                0x93, 0x08, 0x00, 0x00, // addi a7, zero, 0
+                0x73, 0x00, 0x00, 0x00  // ecall
+            };
+        } else if (expectedReturn == 0) {
             expectedCode = {0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
         } else if (expectedReturn == 42) {
             expectedCode = {0x13, 0x05, 0xA0, 0x02, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
