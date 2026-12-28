@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
     std::int32_t expectedReturn = 42;
     if (argc == 3) {
         try { expectedReturn = static_cast<std::int32_t>(std::stoi(argv[2])); }
-        catch (...) { std::cerr << "FAIL: expected return value must be an integer" << '\\n'; return 2; }
+        catch (...) { std::cerr << "FAIL: expected return value must be an integer" << std::endl; return 2; }
     }
     if (argc == 2 || argc == 3) {
         std::ifstream input(argv[1], std::ios::binary);
@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
         } else if (expectedReturn == 42) {
             expectedCode = {0x13, 0x05, 0xA0, 0x02, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
         } else {
-            std::cerr << "FAIL: no machine-code fixture for expected return " << expectedReturn << '\\n';
+            std::cerr << "FAIL: no machine-code fixture for expected return " << expectedReturn << std::endl;
             return 2;
         }
         ok &= check(view.code.size() == expectedCode.size(), "expected RV64 machine-code size");
