@@ -506,6 +506,26 @@ int selfTest() {
     const auto emitReturn = [](std::int32_t value) {
         return generateRv64(lowerToTypedIr(buildAstForSupportedMain(value)));
     };
+    auto precedenceAst = astBinary(
+        AstExprKind::Add,
+        astInteger(2),
+        astBinary(AstExprKind::Multiply, astInteger(5), astInteger(8)));
+    const auto precedenceIr = lowerToTypedIr(buildAstForSupportedMain(std::move(precedenceAst)));
+    verifyIr(precedenceIr);
+    if (precedenceIr.instructions.size() != 5 || precedenceIr.foldedReturn != 42 ||
+        precedenceIr.instructions[3].opcode != IrOpcode::MultiplyI32 ||
+        precedenceIr.instructions[4].opcode != IrOpcode::AddI32) {
+        std::cerr << "FAIL: typed IR preserves expression operations and precedence\n";
+        return 1;
+    }
+    auto unaryAst = astUnary(AstExprKind::Negate, astInteger(42));
+    const auto unaryIr = lowerToTypedIr(buildAstForSupportedMain(std::move(unaryAst)));
+    verifyIr(unaryIr);
+    if (unaryIr.instructions.size() != 2 || unaryIr.foldedReturn != -42 ||
+        unaryIr.instructions[1].opcode != IrOpcode::NegateI32) {
+        std::cerr << "FAIL: typed IR preserves unary negation\n";
+        return 1;
+    }
     const auto zero = emitReturn(0);
     const std::vector<std::uint8_t> expectedZero{0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (zero != expectedZero) {
