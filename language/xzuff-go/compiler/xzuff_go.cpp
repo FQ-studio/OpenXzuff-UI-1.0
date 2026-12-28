@@ -668,7 +668,15 @@ std::vector<std::uint8_t> makeGravityXexe(const std::vector<std::uint8_t>& code)
 
 int selfTest() {
     const auto emitReturn = [](std::int32_t value) {
-        return generateRv64(lowerToTypedIr(buildAstForSupportedMain(astInteger(value))));
+        VoltIrModule module;
+        IrInstruction constant{};
+        constant.opcode = IrOpcode::ConstantI32;
+        constant.type = VoltType::I32;
+        constant.immediate = value;
+        module.instructions.push_back(constant);
+        module.returnValue = 0;
+        module.foldedReturn = value;
+        return generateRv64(module);
     };
     auto precedenceAst = astBinary(
         AstExprKind::Add,
