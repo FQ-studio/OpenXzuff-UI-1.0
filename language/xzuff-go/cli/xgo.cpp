@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
         }
         {
             std::ofstream source(target / "src" / "main.xl");
-            source << "@main returns i32 {\n    return 0;\n}\n";
+            source << "@main\n";
             if (!source) {
                 std::cerr << "volt create: failed writing starter source\n";
                 return 1;
@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
         {
             std::ofstream test(target / "tests" / "smoke_test.xl");
             test << "// Source smoke test; this milestone checks syntax only.\n"
-                 << "@main returns i32 {\n    return 0;\n}\n";
+                 << "@main\n";
             if (!test) {
                 std::cerr << "volt create: failed writing smoke test\n";
                 return 1;
