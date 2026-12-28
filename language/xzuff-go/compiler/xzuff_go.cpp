@@ -82,9 +82,18 @@ public:
     std::int32_t parseMainReturn() {
         expect("@");
         expect("main");
-        expect("returns");
-        expect("i32");
+
+        // @main is a complete entry point: its implicit result type is i32
+        // and its default exit status is 0.
+        if (current().text == "<end>") return 0;
+
         expect("{");
+        if (current().text == "}") {
+            expect("}");
+            if (current().text != "<end>") fail("only one @main entry point is supported");
+            return 0;
+        }
+
         expect("return");
         const Token value = current();
         std::int64_t parsed = 0;
@@ -99,7 +108,7 @@ public:
         ++index_;
         expect(";");
         expect("}");
-        if (current().text != "<end>") fail("only one @main entry block is supported by this compiler milestone");
+        if (current().text != "<end>") fail("only one @main entry point is supported");
         return static_cast<std::int32_t>(parsed);
     }
 
