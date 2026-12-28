@@ -72,7 +72,7 @@ public:
                 tokens.push_back({value, startLine, startColumn});
                 continue;
             }
-            if (isDigit(c) || (c == '-' && isDigit(peek(1)))) {
+            if (isDigit(c)) {
                 std::string value;
                 if (c == '-') { value.push_back(c); advance(); }
                 while (position_ < source_.size() && isDigit(source_[position_])) {
@@ -82,7 +82,7 @@ public:
                 tokens.push_back({value, startLine, startColumn});
                 continue;
             }
-            if (std::string_view("@(){}:;=").find(c) != std::string_view::npos) {
+            if (std::string_view("@(){}:;=+-*/").find(c) != std::string_view::npos) {
                 tokens.push_back({std::string(1, c), startLine, startColumn});
                 advance();
                 continue;
@@ -126,17 +126,7 @@ public:
         }
 
         expect("return");
-        const Token value = current();
-        std::int64_t parsed = 0;
-        try {
-            std::size_t consumed = 0;
-            parsed = std::stoll(value.text, &consumed, 10);
-            if (consumed != value.text.size()) fail("expected an integer return value");
-        } catch (const std::exception&) {
-            fail("expected an integer return value");
-        }
-        if (parsed < -2147483648LL || parsed > 2147483647LL) fail("return constant must fit signed i32 (-2147483648..2147483647)");
-        ++index_;
+        const std::int64_t parsed = parseAdditive();
         expect(";");
         expect("}");
         if (current().text != "<end>") fail("only one @main entry point is supported");
@@ -198,6 +188,68 @@ private:
         };
         for (const auto& item : declarations) (void)resolve(item.first);
     }
+    static constexpr std::int64_t I32_MIN = -2147483648LL;
+    static constexpr std::int64_t I32_MAX = 2147483647LL;
+
+    std::int64_t checkedI32(std::int64_t value) const {
+        if (value < I32_MIN || value > I32_MAX) fail("integer expression overflows signed i32");
+        return value;
+    }
+
+    std::int64_t parseAdditive() {
+        std::int64_t value = parseMultiplicative();
+        while (current().text == "+" || current().text == "-") {
+            const std::string op = current().text;
+            ++index_;
+            const std::int64_t rhs = parseMultiplicative();
+            value = checkedI32(op == "+" ? value + rhs : value - rhs);
+        }
+        return value;
+    }
+
+    std::int64_t parseMultiplicative() {
+        std::int64_t value = parseUnary();
+        while (current().text == "*" || current().text == "/") {
+            const std::string op = current().text;
+            ++index_;
+            const std::int64_t rhs = parseUnary();
+            if (op == "/" && rhs == 0) fail("division by zero in constant expression");
+            if (op == "/" && value == I32_MIN && rhs == -1) fail("integer expression overflows signed i32");
+            value = checkedI32(op == "*" ? value * rhs : value / rhs);
+        }
+        return value;
+    }
+
+    std::int64_t parseUnary() {
+        if (current().text == "+" || current().text == "-") {
+            const bool negative = current().text == "-";
+            ++index_;
+            const std::int64_t value = parseUnary();
+            return checkedI32(negative ? -value : value);
+        }
+        return parsePrimary();
+    }
+
+    std::int64_t parsePrimary() {
+        if (current().text == "(") {
+            expect("(");
+            const std::int64_t value = parseAdditive();
+            expect(")");
+            return value;
+        }
+        const Token token = current();
+        std::int64_t value = 0;
+        try {
+            std::size_t consumed = 0;
+            value = std::stoll(token.text, &consumed, 10);
+            if (consumed != token.text.size()) fail("expected an integer expression");
+        } catch (const std::exception&) {
+            fail("expected an integer expression");
+        }
+        ++index_;
+        return checkedI32(value);
+    }
+
     const Token& current() const { return tokens_.at(index_); }
     [[noreturn]] void fail(const std::string& message) const {
         throw std::runtime_error(message + " at line " + std::to_string(current().line) + ", column " + std::to_string(current().column));
