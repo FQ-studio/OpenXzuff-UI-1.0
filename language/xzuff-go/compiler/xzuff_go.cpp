@@ -210,8 +210,54 @@ private:
     std::size_t index_ = 0;
 };
 
+
+// Explicit compiler pipeline for the currently supported language subset.
+// The parser currently accepts only a constant-return @main; keeping AST and
+// typed IR separate makes later grammar/backend growth possible without
+// pretending that unsupported Volt syntax already works.
+enum class VoltType { I32 };
+
+struct AstMainFunction {
+    VoltType returnType = VoltType::I32;
+    std::int32_t constantReturn = 0;
+};
+
+struct VoltAstModule {
+    AstMainFunction main;
+};
+
+struct IrReturnConstant {
+    VoltType type = VoltType::I32;
+    std::int32_t value = 0;
+};
+
+struct VoltIrModule {
+    IrReturnConstant entryReturn;
+};
+
+VoltAstModule buildAstForSupportedMain(std::int32_t returnValue) {
+    return VoltAstModule{AstMainFunction{VoltType::I32, returnValue}};
+}
+
+void typeCheck(const VoltAstModule& module) {
+    if (module.main.returnType != VoltType::I32) {
+        throw std::runtime_error("@main must return i32 in the current compiler ABI");
+    }
+}
+
+VoltIrModule lowerToTypedIr(const VoltAstModule& module) {
+    typeCheck(module);
+    return VoltIrModule{IrReturnConstant{module.main.returnType, module.main.constantReturn}};
+}
+
+void verifyIr(const VoltIrModule& module) {
+    if (module.entryReturn.type != VoltType::I32) {
+        throw std::runtime_error("IR verifier: Gravity ABI v1 entry result must be i32");
+    }
+}
+
 #ifndef XZUFF_CHECKER_MODE
-std::vector<std::uint8_t> generateRv64(std::int32_t returnValue) {
+std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {\n    verifyIr(module);\n    const std::int32_t returnValue = module.entryReturn.value;
     // Gravity Kernel ABI v1: a0 carries the exit status; a7 carries syscall ID 0 for Exit.
     // Build any signed i32 using LUI+ADDIW when the low 12 bits are nonzero.
     // ADDIW sign-extends the resulting 32-bit value, which is essential at
@@ -454,7 +500,7 @@ int main(int argc, char** argv) {
         if (!input) throw std::runtime_error("cannot open input source file");
         const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
         Parser parser(Lexer(source).scan());
-        const auto returnValue = parser.parseMainReturn();
+        const auto parsedReturn = parser.parseMainReturn();\n        const VoltAstModule ast = buildAstForSupportedMain(parsedReturn);\n        const VoltIrModule ir = lowerToTypedIr(ast);\n        verifyIr(ir);\n        const auto returnValue = ir.entryReturn.value;
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
             std::cout << "{\"ok\":true,\"file\":\"" << jsonEscape(inputPath)
@@ -468,7 +514,7 @@ int main(int argc, char** argv) {
             std::cout << "Volt Compiler check: PASS (" << inputPath << ", return " << returnValue << ")\n";
             return 0;
         }
-        const auto code = generateRv64(returnValue);
+        const auto code = generateRv64(ir);
         const auto executable = makeGravityXexe(code);
         std::ofstream output(outputPath, std::ios::binary);
         if (!output) throw std::runtime_error("cannot create output file");
