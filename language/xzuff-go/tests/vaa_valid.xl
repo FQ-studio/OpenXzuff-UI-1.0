@@ -1,0 +1,9 @@
+@address_alias {
+    KERNEL_RAM = 0x80001000;
+    SYSTEM_MEMORY = KERNEL_RAM;
+    MAIN_RAM = SYSTEM_MEMORY;
+    `Gemini Error` = 0xA0000000;
+    `Grok Error` = `Gemini Error`;
+}
+
+@main
