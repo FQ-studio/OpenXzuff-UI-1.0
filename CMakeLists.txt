@@ -40,6 +40,17 @@ add_test(NAME volt-cli-command-smoke
 )
 set_tests_properties(volt-cli-command-smoke PROPERTIES DEPENDS volt-cli-help)
 
+# Volt Lang Game syntax parser and semantic validator.
+add_executable(volt-game-check language/volt-lang/game/game_parser.cpp)
+target_compile_options(volt-game-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-game-check-valid-3d
+    COMMAND volt-game-check ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/game/tests/valid_3d.xl
+)
+add_test(NAME volt-game-check-rejects-2d-node-in-3d
+    COMMAND volt-game-check ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/game/tests/invalid_mode.xl
+)
+set_tests_properties(volt-game-check-rejects-2d-node-in-3d PROPERTIES WILL_FAIL TRUE)
+
 add_executable(volt-check language/xzuff-go/compiler/xzuff_go.cpp)
 target_compile_definitions(volt-check PRIVATE XZUFF_CHECKER_MODE=1)
 target_compile_options(volt-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
