@@ -257,7 +257,9 @@ void verifyIr(const VoltIrModule& module) {
 }
 
 #ifndef XZUFF_CHECKER_MODE
-std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {\n    verifyIr(module);\n    const std::int32_t returnValue = module.entryReturn.value;
+std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
+    verifyIr(module);
+    const std::int32_t returnValue = module.entryReturn.value;
     // Gravity Kernel ABI v1: a0 carries the exit status; a7 carries syscall ID 0 for Exit.
     // Build any signed i32 using LUI+ADDIW when the low 12 bits are nonzero.
     // ADDIW sign-extends the resulting 32-bit value, which is essential at
@@ -503,7 +505,11 @@ int main(int argc, char** argv) {
         if (!input) throw std::runtime_error("cannot open input source file");
         const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
         Parser parser(Lexer(source).scan());
-        const auto parsedReturn = parser.parseMainReturn();\n        const VoltAstModule ast = buildAstForSupportedMain(parsedReturn);\n        const VoltIrModule ir = lowerToTypedIr(ast);\n        verifyIr(ir);\n        const auto returnValue = ir.entryReturn.value;
+        const auto parsedReturn = parser.parseMainReturn();
+        const VoltAstModule ast = buildAstForSupportedMain(parsedReturn);
+        const VoltIrModule ir = lowerToTypedIr(ast);
+        verifyIr(ir);
+        const auto returnValue = ir.entryReturn.value;
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
             std::cout << "{\"ok\":true,\"file\":\"" << jsonEscape(inputPath)
