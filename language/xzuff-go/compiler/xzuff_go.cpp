@@ -1,12 +1,14 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -33,12 +35,40 @@ public:
             }
             const std::size_t startLine = line_;
             const std::size_t startColumn = column_;
+            if (c == '`') {
+                advance();
+                std::string value;
+                while (position_ < source_.size() && source_[position_] != '`' && source_[position_] != '\n') {
+                    value.push_back(source_[position_]);
+                    advance();
+                }
+                if (position_ >= source_.size() || source_[position_] != '`' || value.empty()) {
+                    throw std::runtime_error("unterminated or empty backtick alias at line " + std::to_string(startLine) + ", column " + std::to_string(startColumn));
+                }
+                advance();
+                tokens.push_back({"<quoted>" + value, startLine, startColumn});
+                continue;
+            }
             if (isAlpha(c) || c == '_') {
                 std::string value;
                 while (position_ < source_.size() && (isAlpha(source_[position_]) || isDigit(source_[position_]) || source_[position_] == '_')) {
                     value.push_back(source_[position_]);
                     advance();
                 }
+                tokens.push_back({value, startLine, startColumn});
+                continue;
+            }
+            if ((c == '0' && (peek(1) == 'x' || peek(1) == 'X'))) {
+                std::string value;
+                value.push_back(c); advance();
+                value.push_back(source_[position_]); advance();
+                const std::size_t digitsStart = position_;
+                while (position_ < source_.size() && ((source_[position_] >= '0' && source_[position_] <= '9') ||
+                       (source_[position_] >= 'a' && source_[position_] <= 'f') ||
+                       (source_[position_] >= 'A' && source_[position_] <= 'F'))) {
+                    value.push_back(source_[position_]); advance();
+                }
+                if (position_ == digitsStart) throw std::runtime_error("hex address requires digits at line " + std::to_string(startLine));
                 tokens.push_back({value, startLine, startColumn});
                 continue;
             }
@@ -52,7 +82,7 @@ public:
                 tokens.push_back({value, startLine, startColumn});
                 continue;
             }
-            if (std::string_view("@(){}:;").find(c) != std::string_view::npos) {
+            if (std::string_view("@(){}:;=").find(c) != std::string_view::npos) {
                 tokens.push_back({std::string(1, c), startLine, startColumn});
                 advance();
                 continue;
@@ -80,6 +110,7 @@ public:
     explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
 
     std::int32_t parseMainReturn() {
+        if (current().text == "@" && lookahead(1).text == "address_alias") parseAddressAliases();
         expect("@");
         expect("main");
 
@@ -113,6 +144,59 @@ public:
     }
 
 private:
+    const Token& lookahead(std::size_t offset) const {
+        const std::size_t target = index_ + offset;
+        return tokens_.at(target < tokens_.size() ? target : tokens_.size() - 1);
+    }
+
+    void parseAddressAliases() {
+        expect("@");
+        expect("address_alias");
+        expect("{");
+        std::unordered_map<std::string, std::string> declarations;
+        while (current().text != "}") {
+            if (current().text == "<end>") fail("unterminated @address_alias block");
+            std::string name = current().text;
+            if (name == "<quoted>") fail("invalid alias name");
+            ++index_;
+            if (name.rfind("<quoted>", 0) == 0) name.erase(0, 8);
+            if (name.empty() || name.front() == '<') fail("expected alias name");
+            expect("=");
+            const std::string target = current().text;
+            if (target == "<end>" || target == "{" || target == "}") fail("expected address literal or alias name");
+            ++index_;
+            expect(";");
+            if (!declarations.emplace(name, target).second) fail("duplicate alias name '" + name + "'");
+        }
+        expect("}");
+
+        std::unordered_map<std::string, std::uint64_t> resolved;
+        std::unordered_map<std::string, int> state;
+        std::function<std::uint64_t(const std::string&)> resolve = [&](const std::string& name) -> std::uint64_t {
+            if (const auto found = resolved.find(name); found != resolved.end()) return found->second;
+            if (state[name] == 1) fail("circular alias involving '" + name + "'");
+            const auto entry = declarations.find(name);
+            if (entry == declarations.end()) fail("unknown alias '" + name + "'");
+            state[name] = 1;
+            const std::string& value = entry->second;
+            std::uint64_t address = 0;
+            if (value.size() > 2 && value[0] == '0' && (value[1] == 'x' || value[1] == 'X')) {
+                try {
+                    std::size_t consumed = 0;
+                    address = std::stoull(value, &consumed, 16);
+                    if (consumed != value.size()) fail("invalid hexadecimal address '" + value + "'");
+                } catch (const std::exception&) {
+                    fail("hexadecimal address is outside the RV64 unsigned range");
+                }
+            } else {
+                address = resolve(value);
+            }
+            state[name] = 2;
+            resolved.emplace(name, address);
+            return address;
+        };
+        for (const auto& item : declarations) (void)resolve(item.first);
+    }
     const Token& current() const { return tokens_.at(index_); }
     [[noreturn]] void fail(const std::string& message) const {
         throw std::runtime_error(message + " at line " + std::to_string(current().line) + ", column " + std::to_string(current().column));
