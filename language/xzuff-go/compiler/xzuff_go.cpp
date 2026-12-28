@@ -476,7 +476,7 @@ std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
     std::vector<int> valueRegister(count, -1);
     std::vector<int> valueSlot(count, -1);
     std::vector<std::uint32_t> active;
-    std::vector<std::uint32_t> freeRegisters(allocatable.begin(), allocatable.end());
+    std::vector<std::uint32_t> freeRegisters(allocatable.rbegin(), allocatable.rend());
     std::vector<InstructionAllocation> plan(count);
     std::uint32_t spillSlotCount = 0;
 
