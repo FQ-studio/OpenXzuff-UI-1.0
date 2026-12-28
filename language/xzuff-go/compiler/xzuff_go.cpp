@@ -443,13 +443,97 @@ void verifyIr(const VoltIrModule& module) {
 std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
     verifyIr(module);
     // Gravity Kernel ABI v1: a0 = exit status, a7 = Exit syscall 0.
-    // Virtual IR values map to t0-t6 and s0-s10 (x5-x31). This initial
-    // allocator deliberately rejects pressure instead of silently clobbering.
-    constexpr std::uint32_t firstValueRegister = 5U;
-    constexpr std::uint32_t valueRegisterCount = 27U;
-    if (module.instructions.size() > valueRegisterCount) {
-        throw std::runtime_error("RV64 backend register limit exceeded (27 live IR values; spilling is not implemented)");
+    // Linear-scan allocation uses caller/callee-saved temporaries because this
+    // entry-point function makes no calls. x30/x31 are reserved spill scratch.
+    constexpr std::array<std::uint32_t, 23> allocatable{
+        5U, 6U, 7U, 8U, 9U, 11U, 12U, 13U, 14U, 15U, 16U,
+        18U, 19U, 20U, 21U, 22U, 23U, 24U, 25U, 26U, 27U, 28U, 29U
+    };
+    struct SpillAction { std::uint32_t value; std::uint32_t reg; std::uint32_t slot; };
+    struct InstructionAllocation {
+        std::vector<SpillAction> spills;
+        std::uint32_t destination = 0;
+        int lhsRegister = -1;
+        int rhsRegister = -1;
+        int lhsSlot = -1;
+        int rhsSlot = -1;
+    };
+
+    const std::size_t count = module.instructions.size();
+    std::vector<std::size_t> lastUse(count);
+    for (std::size_t i = 0; i < count; ++i) lastUse[i] = i;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& instruction = module.instructions[i];
+        if (instruction.opcode != IrOpcode::ConstantI32) lastUse[instruction.lhs] = i;
+        if (instruction.opcode == IrOpcode::AddI32 || instruction.opcode == IrOpcode::SubtractI32 ||
+            instruction.opcode == IrOpcode::MultiplyI32 || instruction.opcode == IrOpcode::DivideI32) {
+            lastUse[instruction.rhs] = i;
+        }
     }
+    // Keep the return value live until it is copied to the ABI return register.
+    lastUse[module.returnValue] = count;
+
+    std::vector<int> valueRegister(count, -1);
+    std::vector<int> valueSlot(count, -1);
+    std::vector<std::uint32_t> active;
+    std::vector<std::uint32_t> freeRegisters(allocatable.begin(), allocatable.end());
+    std::vector<InstructionAllocation> plan(count);
+    std::uint32_t spillSlotCount = 0;
+
+    for (std::size_t i = 0; i < count; ++i) {
+        auto& allocation = plan[i];
+        for (auto it = active.begin(); it != active.end();) {
+            if (lastUse[*it] < i) {
+                freeRegisters.push_back(static_cast<std::uint32_t>(valueRegister[*it]));
+                valueRegister[*it] = -1;
+                it = active.erase(it);
+            } else {
+                ++it;
+            }
+        }
+
+        if (freeRegisters.empty()) {
+            auto victimIt = std::max_element(active.begin(), active.end(),
+                [&](std::uint32_t left, std::uint32_t right) {
+                    return lastUse[left] < lastUse[right];
+                });
+            if (victimIt == active.end()) {
+                throw std::runtime_error("RV64 register allocator: no spill candidate");
+            }
+            const std::uint32_t victim = *victimIt;
+            const auto reg = static_cast<std::uint32_t>(valueRegister[victim]);
+            const auto slot = spillSlotCount++;
+            allocation.spills.push_back(SpillAction{victim, reg, slot});
+            valueRegister[victim] = -1;
+            valueSlot[victim] = static_cast<int>(slot);
+            active.erase(victimIt);
+            freeRegisters.push_back(reg);
+        }
+
+        allocation.destination = freeRegisters.back();
+        freeRegisters.pop_back();
+
+        const auto getSource = [&](std::uint32_t value, int& sourceReg, int& sourceSlot) {
+            if (valueRegister[value] >= 0) sourceReg = valueRegister[value];
+            else if (valueSlot[value] >= 0) sourceSlot = valueSlot[value];
+            else throw std::runtime_error("RV64 register allocator: source value has no location");
+        };
+        const auto& instruction = module.instructions[i];
+        if (instruction.opcode != IrOpcode::ConstantI32) getSource(instruction.lhs, allocation.lhsRegister, allocation.lhsSlot);
+        if (instruction.opcode == IrOpcode::AddI32 || instruction.opcode == IrOpcode::SubtractI32 ||
+            instruction.opcode == IrOpcode::MultiplyI32 || instruction.opcode == IrOpcode::DivideI32) {
+            getSource(instruction.rhs, allocation.rhsRegister, allocation.rhsSlot);
+        }
+        valueRegister[i] = static_cast<int>(allocation.destination);
+        valueSlot[i] = -1;
+        active.push_back(static_cast<std::uint32_t>(i));
+    }
+
+    const std::uint32_t frameBytes = ((spillSlotCount * 4U + 15U) / 16U) * 16U;
+    if (frameBytes > 2032U) {
+        throw std::runtime_error("RV64 register allocator: spill frame exceeds the current 2032-byte stack-offset limit");
+    }
+
     std::vector<std::uint8_t> code;
     const auto emit = [&code](std::uint32_t instruction) {
         code.push_back(static_cast<std::uint8_t>(instruction & 0xFFU));
@@ -465,10 +549,10 @@ std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
             emit((static_cast<std::uint32_t>(lower) & 0xFFFU) << 20U | (rd << 7U) | 0x13U);
         } else {
             const auto upper20 = static_cast<std::uint32_t>(upper) & 0xFFFFFU;
-            emit((upper20 << 12U) | (rd << 7U) | 0x37U); // lui rd, upper20
+            emit((upper20 << 12U) | (rd << 7U) | 0x37U);
             if (lower != 0) {
                 const auto lower12 = static_cast<std::uint32_t>(lower) & 0xFFFU;
-                emit((lower12 << 20U) | (rd << 15U) | (rd << 7U) | 0x1BU); // addiw rd, rd, lower
+                emit((lower12 << 20U) | (rd << 15U) | (rd << 7U) | 0x1BU);
             }
         }
     };
@@ -477,41 +561,73 @@ std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
         emit((funct7 << 25U) | (rs2 << 20U) | (rs1 << 15U) |
              (funct3 << 12U) | (rd << 7U) | 0x33U);
     };
+    const auto emitStackAdjust = [&](std::uint32_t amount, bool subtract) {
+        const std::uint32_t immediate = subtract ? (0U - amount) & 0xFFFU : amount & 0xFFFU;
+        emit((immediate << 20U) | (2U << 15U) | (2U << 7U) | 0x13U); // addi sp, sp, +/-frame
+    };
+    const auto emitStoreWord = [&](std::uint32_t source, std::uint32_t offset) {
+        const std::uint32_t imm = offset & 0xFFFU;
+        emit(((imm >> 5U) << 25U) | (source << 20U) | (2U << 15U) |
+             (2U << 12U) | ((imm & 0x1FU) << 7U) | 0x23U); // sw source, offset(sp)
+    };
+    const auto emitLoadWord = [&](std::uint32_t destination, std::uint32_t offset) {
+        emit(((offset & 0xFFFU) << 20U) | (2U << 15U) | (2U << 12U) |
+             (destination << 7U) | 0x03U); // lw destination, offset(sp)
+    };
 
-    if (module.instructions.size() == 1 &&
-        module.instructions[0].opcode == IrOpcode::ConstantI32) {
-        // Preserve the compact entry-only sequence for a single constant.
-        emitI32(10U, module.foldedReturn);
-    } else {
-        for (std::size_t i = 0; i < module.instructions.size(); ++i) {
-            const auto& instruction = module.instructions[i];
-            const std::uint32_t rd = firstValueRegister + static_cast<std::uint32_t>(i);
-            const std::uint32_t rs1 = firstValueRegister + instruction.lhs;
-            const std::uint32_t rs2 = firstValueRegister + instruction.rhs;
-            switch (instruction.opcode) {
-            case IrOpcode::ConstantI32:
-                emitI32(rd, instruction.immediate);
-                break;
-            case IrOpcode::NegateI32:
-                emitR(rd, 0U, rs1, 0U, 0x20U); // sub rd, zero, rs1
-                break;
-            case IrOpcode::AddI32:
-                emitR(rd, rs1, rs2, 0U, 0U); // add
-                break;
-            case IrOpcode::SubtractI32:
-                emitR(rd, rs1, rs2, 0U, 0x20U); // sub
-                break;
-            case IrOpcode::MultiplyI32:
-                emitR(rd, rs1, rs2, 0U, 0x01U); // mul (RISC-V M extension)
-                break;
-            case IrOpcode::DivideI32:
-                emitR(rd, rs1, rs2, 4U, 0x01U); // div (RISC-V M extension)
-                break;
+    if (frameBytes != 0) emitStackAdjust(frameBytes, true);
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& instruction = module.instructions[i];
+        const auto& allocation = plan[i];
+        for (const auto& spill : allocation.spills) {
+            emitStoreWord(spill.reg, spill.slot * 4U);
+        }
+        std::uint32_t rs1 = static_cast<std::uint32_t>(allocation.lhsRegister);
+        std::uint32_t rs2 = static_cast<std::uint32_t>(allocation.rhsRegister);
+        if (allocation.lhsSlot >= 0) {
+            emitLoadWord(30U, static_cast<std::uint32_t>(allocation.lhsSlot) * 4U);
+            rs1 = 30U;
+        }
+        if (allocation.rhsSlot >= 0) {
+            if (instruction.rhs == instruction.lhs && allocation.lhsSlot >= 0) {
+                rs2 = 30U;
+            } else {
+                emitLoadWord(31U, static_cast<std::uint32_t>(allocation.rhsSlot) * 4U);
+                rs2 = 31U;
             }
         }
-        const std::uint32_t resultRegister = firstValueRegister + module.returnValue;
-        emit((0U << 20U) | (resultRegister << 15U) | (10U << 7U) | 0x13U); // addi a0, result, 0
+        const std::uint32_t rd = allocation.destination;
+        switch (instruction.opcode) {
+        case IrOpcode::ConstantI32:
+            emitI32(rd, instruction.immediate);
+            break;
+        case IrOpcode::NegateI32:
+            emitR(rd, 0U, rs1, 0U, 0x20U);
+            break;
+        case IrOpcode::AddI32:
+            emitR(rd, rs1, rs2, 0U, 0U);
+            break;
+        case IrOpcode::SubtractI32:
+            emitR(rd, rs1, rs2, 0U, 0x20U);
+            break;
+        case IrOpcode::MultiplyI32:
+            emitR(rd, rs1, rs2, 0U, 0x01U);
+            break;
+        case IrOpcode::DivideI32:
+            emitR(rd, rs1, rs2, 4U, 0x01U);
+            break;
+        }
     }
+    const auto returnReg = valueRegister[module.returnValue];
+    if (returnReg >= 0) {
+        emit((static_cast<std::uint32_t>(returnReg) << 15U) | (10U << 7U) | 0x13U); // addi a0, result, 0
+    } else {
+        const auto slot = valueSlot[module.returnValue];
+        if (slot < 0) throw std::runtime_error("RV64 register allocator: return value has no location");
+        emitLoadWord(30U, static_cast<std::uint32_t>(slot) * 4U);
+        emit((30U << 15U) | (10U << 7U) | 0x13U);
+    }
+    if (frameBytes != 0) emitStackAdjust(frameBytes, false);
     emit((17U << 7U) | 0x13U); // addi a7, zero, Exit syscall 0
     emit(0x00000073U); // ecall
     return code;
