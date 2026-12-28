@@ -25,6 +25,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
 - IR structural verifier checks instruction types, definition-before-use ordering and the return-value reference.
 - Constant IR evaluator performs signed `i32` overflow and division-by-zero checks; current source expressions remain compile-time constants.
+- Verified typed-IR optimizer with common subexpression elimination (including commutative add/multiply matching), dead code elimination from the return-value dependency graph, and signed `i32` constant folding. The optimizer verifies IR before and after each complete pass pipeline.
 - RV64 code generation lowers each verified IR instruction to RV64IM machine instructions; arithmetic operations are emitted as actual instructions instead of being replaced by the folded constant.
 - Linear-scan register allocation uses IR live intervals and reuses registers after last use.
 - When register pressure exceeds the 23-register pool, the allocator spills values to an aligned stack frame and reloads them for later operations; x30/x31 are reserved as reload scratch registers.
@@ -48,7 +49,7 @@ The current frontend is not a complete implementation of Volt Lang. Arithmetic e
 - Full Volt Game syntax integration, 2D/2.5D/3D runtime, renderer, physics and packaging.
 - General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers only the constant-return entry-point subset.
 - General RV64 instruction selection, register coalescing, rematerialization, full calling conventions, object files, relocations and linking.
-- Optimization passes, debug information, formatter, linter, debugger and language server.
+- Advanced optimization passes such as loop transformations, inlining, vectorization and target-aware instruction scheduling; debug information, formatter, linter, debugger and language server.
 - Self-hosting Volt Compiler implementation in Volt itself.
 
 ## Roadmap toward a production-grade compiler
@@ -57,7 +58,7 @@ The current frontend is not a complete implementation of Volt Lang. Arithmetic e
 2. **Semantic analysis:** name resolution, scopes, type checking, diagnostics and compile-time validation.
 3. **Intermediate representation:** typed, target-independent IR with verifier and deterministic serialization.
 4. **RV64 backend:** instruction selection, register allocation, ABI/calling-convention implementation, relocatable object emission and linker integration.
-5. **Optimization:** correctness-tested optimization passes and documented optimization levels.
+5. **Optimization:** extend the initial CSE/DCE/constant-folding pipeline with target-aware passes, optimization levels and performance regression tests.
 6. **Volt Basic:** implement the full core language and standard library.
 7. **Volt AI:** integrate the accepted AI syntax and local model/data execution interfaces.
 8. **Volt Hardware:** implement the accepted Hardware syntax, safe MMIO/DMA/interrupt abstractions and SystemVerilog output where specified.
