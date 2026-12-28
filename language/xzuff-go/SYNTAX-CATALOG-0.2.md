@@ -14,7 +14,7 @@ module Demo.Greeting;
 import System.Console;
 import System.Time;
 
-@main returns i32 {
+@main {
     Console.write("Hai daripada Volt Lang!");
     return 0;
 }
@@ -164,7 +164,7 @@ function showWelcome(name: string) returns void {
     Console.write(name);
 }
 
-@main returns i32 {
+@main {
     constant answer: i32 = add(20, 22);
     Console.writeNumber(answer);
     return 0;
@@ -188,7 +188,7 @@ record WindowInfo {
     visible: bool;
 }
 
-@main returns i32 {
+@main {
     variable origin: Point = Point { x: 0, y: 0 };
     Console.writeNumber(origin.x);
     return 0;
@@ -248,7 +248,7 @@ function findUser(id: u32) returns optional<string> {
 ```volt
 result<Config, ConfigError> loadConfig(string path);
 
-@main returns i32 {
+@main {
     variable loaded = loadConfig("system.cfg");
 
     on success config = loaded {
@@ -301,7 +301,7 @@ Nama API berikut ialah contoh API yang dicadangkan, bukan bukti bahawa pemacu at
 import Xzuff.Display;
 import Xzuff.Input;
 
-@main returns i32 {
+@main {
     Display.clear(0x101820);
     Display.writeText(24, 24, "OpenXzuff Desktop");
 
@@ -320,7 +320,7 @@ task function refreshDesktop() returns void {
     Desktop.refreshIcons();
 }
 
-@main returns i32 {
+@main {
     Scheduler.start(refreshDesktop);
     return 0;
 }
