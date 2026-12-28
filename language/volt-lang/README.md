@@ -49,3 +49,22 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 6. Extend the initial Volt Lang Game parser/validator into complete AST and semantic analysis.
 7. Implement the Game runtime in stages: 2D, 2.5D, then 3D.
 8. Run the full existing CI suite plus Volt-specific conformance and end-to-end game tests.
+
+## Build toolchain
+
+Volt Compiler and VCook have separate responsibilities. Volt Compiler translates Volt source; VCook creates and configures projects, validates source, invokes the compiler, runs source checks and cleans build output.
+
+See [TOOLCHAIN-STATUS.md](TOOLCHAIN-STATUS.md) for the implemented VCook command set, compiler limitations and production-toolchain roadmap.
+
+VCook 0.1.0-dev commands:
+
+```sh
+vcook init MyProject
+cd MyProject
+vcook configure
+vcook build
+vcook test
+vcook clean
+```
+
+VCook is currently a foundation milestone. It does not mean the Volt Compiler already has Clang/GCC-level language coverage or optimization capabilities.
