@@ -575,6 +575,12 @@ std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
              (destination << 7U) | 0x03U); // lw destination, offset(sp)
     };
 
+    if (count == 1 && module.instructions[0].opcode == IrOpcode::ConstantI32) {
+        emitI32(10U, module.foldedReturn);
+        emit((17U << 7U) | 0x13U);
+        emit(0x00000073U);
+        return code;
+    }
     if (frameBytes != 0) emitStackAdjust(frameBytes, true);
     for (std::size_t i = 0; i < count; ++i) {
         const auto& instruction = module.instructions[i];
