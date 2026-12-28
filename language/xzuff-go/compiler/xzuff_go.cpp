@@ -313,32 +313,32 @@ std::vector<std::uint8_t> makeGravityXexe(const std::vector<std::uint8_t>& code)
     return executable;
 }
 
-int selfTest() {
-    const auto zero = generateRv64(0);
+int selfTest() {\n    const auto emitReturn = [](std::int32_t value) {\n        return generateRv64(lowerToTypedIr(buildAstForSupportedMain(value)));\n    };
+    const auto zero = emitReturn(0);
     const std::vector<std::uint8_t> expectedZero{0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (zero != expectedZero) {
         std::cerr << "FAIL: RV64 instruction encoding for return 0\n";
         return 1;
     }
-    const auto fortyTwo = generateRv64(42);
+    const auto fortyTwo = emitReturn(42);
     const std::vector<std::uint8_t> expectedFortyTwo{0x13, 0x05, 0xA0, 0x02, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (fortyTwo != expectedFortyTwo) {
         std::cerr << "FAIL: RV64 instruction encoding for return 42\n";
         return 1;
     }
-    const auto large = generateRv64(65536);
+    const auto large = emitReturn(65536);
     const std::vector<std::uint8_t> expectedLarge{0x37, 0x05, 0x01, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (large != expectedLarge) {
         std::cerr << "FAIL: RV64 instruction encoding for return 65536\n";
         return 1;
     }
-    const auto negative = generateRv64(-2147483647 - 1);
+    const auto negative = emitReturn(-2147483647 - 1);
     const std::vector<std::uint8_t> expectedNegative{0x37, 0x05, 0x00, 0x80, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (negative != expectedNegative) {
         std::cerr << "FAIL: RV64 instruction encoding for INT32_MIN\n";
         return 1;
     }
-    const auto maximum = generateRv64(2147483647);
+    const auto maximum = emitReturn(2147483647);
     const std::vector<std::uint8_t> expectedMaximum{
         0x37, 0x05, 0x00, 0x80, // lui a0, 0x80000
         0x1B, 0x05, 0xF5, 0xFF, // addiw a0, a0, -1 (sign-extends to INT32_MAX)
