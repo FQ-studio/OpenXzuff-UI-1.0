@@ -1,0 +1,4 @@
+@address_alias {
+    FIRST = MISSING_ALIAS;
+}
+@main
