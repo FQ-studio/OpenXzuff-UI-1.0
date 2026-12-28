@@ -64,6 +64,9 @@ target_compile_options(volt-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-
 add_test(NAME volt-check-valid-source
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
 )
+add_test(NAME volt-check-implicit-main-default
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/main_default.xl
+)
 add_test(NAME volt-check-json-output
     COMMAND volt-check --json ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
 )
