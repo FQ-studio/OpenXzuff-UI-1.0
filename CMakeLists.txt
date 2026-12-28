@@ -123,6 +123,18 @@ target_link_libraries(xexe-loader-test PRIVATE xzuff_os_base)
 target_compile_options(xexe-loader-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME gravity-xexe-validation COMMAND xexe-loader-test)
 
+# End-to-end unary-negative expression compilation must produce exit status -42.
+add_test(NAME volt-compile-unary-negative
+    COMMAND volt-compiler
+        --target rv64-unknown-gravity --emit=exl
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_unary_negative.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/return_unary_negative.exl
+)
+add_test(NAME volt-unary-negative-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_unary_negative.exl -42
+)
+set_tests_properties(volt-unary-negative-executable-validation PROPERTIES DEPENDS volt-compile-unary-negative)
+
 # End-to-end arithmetic expression compilation must produce exit status 42.
 add_test(NAME volt-compile-arithmetic-expression
     COMMAND volt-compiler
