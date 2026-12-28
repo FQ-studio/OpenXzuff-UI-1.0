@@ -1,6 +1,6 @@
-# Xzuff Go Language Specification — Draft 0.1
+# Volt Lang Language Specification — Draft 0.1
 
-Xzuff Go is a proposed native systems and application language for OpenXzuff UI. It is a new language; it is not Google's Go, Rust, C++, Lua, or Luau.
+Volt Lang is a proposed native systems and application language for OpenXzuff UI. It is a new language; it is not Google's Go, Rust, C++, Lua, or Luau.
 
 This document defines the initial syntax direction only. It does not claim that a compiler or RV64 code generator has been implemented.
 
@@ -10,12 +10,12 @@ This document defines the initial syntax direction only. It does not claim that 
 - Braces delimit blocks; each declaration or statement ends with a semicolon.
 - Static types are explicit in declarations and function results.
 - The first compiler target is RV64 machine code.
-- The compiler implementation may use C++; selected low-level components may use Rust, but Xzuff Go source syntax is independent of either implementation language.
+- The compiler implementation may use C++; selected low-level components may use Rust, but Volt Lang source syntax is independent of either implementation language.
 - The initial executable format is tentatively `.xexe`; it must be specified alongside the loader and ABI before programs can run on Gravity Kernel.
 
 ## Example program
 
-```xgo
+```volt
 module Hello;
 
 import System.Console;
@@ -24,7 +24,7 @@ function main() returns i32 {
     constant version: i32 = 1;
     constant title: string = "OpenXzuff UI";
 
-    Console.write("Hello from Xzuff Go!");
+    Console.write("Hello from Volt Lang!");
     Console.write(title);
     Console.writeNumber(version);
 
@@ -36,7 +36,7 @@ The example describes the proposed language syntax. `System.Console` and its fun
 
 ## Declarations
 
-```xgo
+```volt
 constant maxItems: u32 = 64;
 variable currentItem: u32 = 0;
 
@@ -53,7 +53,7 @@ function add(left: i32, right: i32) returns i32 {
 
 ## Conditions and loops
 
-```xgo
+```volt
 if currentItem < maxItems {
     currentItem = currentItem + 1;
 } else {
@@ -69,7 +69,7 @@ The grammar and type checker must define boolean conditions, operator precedence
 
 ## Modules and imports
 
-```xgo
+```volt
 module Desktop;
 
 import Xzuff.GUI;
@@ -80,7 +80,7 @@ Use dotted module names rather than Rust-style path separators. Module resolutio
 
 ## Native compilation pipeline
 
-`source (.xgo) -> lexer -> parser -> type checker -> intermediate representation -> optimizer -> RV64 machine-code generator -> linker -> executable`
+`source (.xl) -> lexer -> parser -> type checker -> intermediate representation -> optimizer -> RV64 machine-code generator -> linker -> executable`
 
 The compiler must emit real RV64 instructions and test them with a disassembler or emulator. Producing assembly text alone, or merely writing an example source file, is not proof of a working native compiler.
 
