@@ -40,7 +40,7 @@ if(NOT game_result EQUAL 0)
   message(FATAL_ERROR "volt game check failed (${game_result})\\n${game_out}\\n${game_err}")
 endif()
 
-file(WRITE "${WORK_DIR}/src/main.xl" "function main() returns i32 {\n    return 2147483648;\n}\n")
+file(WRITE "${WORK_DIR}/src/main.xl" "@main returns i32 {\n    return 2147483648;\n}\n")
 execute_process(COMMAND "${VOLT}" check WORKING_DIRECTORY "${WORK_DIR}"
   RESULT_VARIABLE bad_check_result OUTPUT_VARIABLE bad_check_out ERROR_VARIABLE bad_check_err)
 if(bad_check_result EQUAL 0)
@@ -56,7 +56,7 @@ set(LEGACY_DIR "${PROJECT_PARENT}/LegacySourceReject")
 file(REMOVE_RECURSE "${LEGACY_DIR}")
 file(MAKE_DIRECTORY "${LEGACY_DIR}/src")
 file(WRITE "${LEGACY_DIR}/volt.project" "name = \"LegacySourceReject\"\nsource = \"src/main.xgo\"\n")
-file(WRITE "${LEGACY_DIR}/src/main.xgo" "function main() returns i32 {\n    return 0;\n}\n")
+file(WRITE "${LEGACY_DIR}/src/main.xgo" "@main returns i32 {\n    return 0;\n}\n")
 execute_process(COMMAND "${VOLT}" check WORKING_DIRECTORY "${LEGACY_DIR}"
   RESULT_VARIABLE legacy_result OUTPUT_VARIABLE legacy_out ERROR_VARIABLE legacy_err)
 if(legacy_result EQUAL 0)
