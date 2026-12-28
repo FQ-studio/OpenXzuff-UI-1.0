@@ -32,7 +32,7 @@ With CMake 3.20+ and a C++20 compiler:
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
-./build/volt-compiler language/volt-compiler/tests/return_42.xl build/return_42.exl
+./build/volt-compiler language/xzuff-go/tests/return_42.xl build/return_42.exl
 ```
 
 The built-in self-test compares RV64 instruction encodings for return values 0, 42, 65536, INT32_MIN and INT32_MAX. CI checks that output is larger than the 32-byte header and begins with the `.exl` magic. These tests validate the compiler's current narrow subset, not a physical boot or execution on Gravity Kernel.
@@ -54,8 +54,8 @@ Do not advertise this compiler as 100% complete until the language spec, code ge
 A separate `volt-check` executable is built from the same lexer and parser source as the compiler, so syntax validation uses the same grammar instead of a separately maintained parser.
 
 ```sh
-./build/volt-check language/volt-compiler/tests/return_42.volt
-./build/volt-check --json language/volt-compiler/tests/return_42.volt
+./build/volt-check language/xzuff-go/tests/return_42.xl
+./build/volt-check --json language/xzuff-go/tests/return_42.xl
 ```
 
 The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar is still only the current `main() returns i32 { return INTEGER; }` subset; it is not yet a full Volt Lang linter or type checker.
@@ -72,9 +72,9 @@ cd HelloWorld
 ../build/volt build
 ```
 
-- `volt create <name>` creates `volt.project`, `src/main.volt`, and `tests/smoke_test.volt`.
-- `volt check` runs Coder Checker against `src/main.volt`.
-- `volt run` is the project test command. It checks each `.volt` file under `tests/`; it does **not** invoke the compiler or create a build artifact. At this milestone, these are source smoke tests because test assertions and runtime execution are not implemented yet.
+- `volt create <name>` creates `volt.project`, `src/main.xl`, and `tests/smoke_test.xl`.
+- `volt check` runs Coder Checker against `src/main.xl`.
+- `volt run` is the project test command. It checks each `.xl` file under `tests/`; it does **not** invoke the compiler or create a build artifact. At this milestone, these are source smoke tests because test assertions and runtime execution are not implemented yet.
 - `volt build` runs Coder Checker first, then invokes the compiler to write `build/<project-name>.exl`.
 - `volt delete <name>` only targets a project directly under the current directory and requires typing `DELETE` before recursive removal.
 
