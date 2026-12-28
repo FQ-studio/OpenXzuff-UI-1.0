@@ -34,7 +34,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 - RV64IM instruction emission for constant loads, integer negate, add, subtract, multiply and divide, followed by the Gravity exit syscall sequence.
 - Gravity Kernel ABI v1 `.exl` header and payload emission.
 - CLI options: `--help`, `--version`, `--print-targets`, `--target`, `--emit=exl`, `--check` and `-o`.
-- Host-side unit and end-to-end tests for the currently supported subset, including AST-to-IR operation-order checks, operator precedence, parenthesized arithmetic, unary-negative returns and RV64 machine-code validation for `-42`.
+- Host-side unit and end-to-end tests for the currently supported subset, including AST-to-IR operation-order checks, operator precedence, parenthesized arithmetic, unary-negative returns and RV64 machine-code validation for `-42`, multiplication and division.
 
 ## Not implemented yet
 
