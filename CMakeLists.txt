@@ -23,23 +23,26 @@ target_link_libraries(openxzuff-os-smoke PRIVATE xzuff_os_base)
 target_compile_options(openxzuff-os-smoke PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME openxzuff-os-smoke COMMAND openxzuff-os-smoke)
 
-# First Xzuff Go compiler milestone: a deliberately small, testable RV64 subset.
-add_executable(xzuff-go language/xzuff-go/compiler/xzuff_go.cpp)
-target_compile_options(xzuff-go PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
-add_test(NAME xzuff-go-codegen-self-test COMMAND xzuff-go --self-test)
+# Volt Lang compiler: continuation of the original Xzuff Go compiler and RV64 backend.
+add_executable(volt-compiler language/xzuff-go/compiler/xzuff_go.cpp)
+target_compile_options(volt-compiler PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-compiler-codegen-self-test COMMAND volt-compiler --self-test)
 
-# User-facing Xzuff Go CLI. It dispatches check/run/build/create/delete commands.
+# Volt is the current CLI name. xgo remains as a compatibility executable.
+add_executable(volt language/xzuff-go/cli/xgo.cpp)
+target_compile_options(volt PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_executable(xgo language/xzuff-go/cli/xgo.cpp)
 target_compile_options(xgo PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-cli-help COMMAND volt --help)
 add_test(NAME xgo-cli-help COMMAND xgo --help)
-add_test(NAME xgo-cli-command-smoke
+add_test(NAME volt-cli-command-smoke
     COMMAND ${CMAKE_COMMAND}
-        -DXGO=$<TARGET_FILE:xgo>
-        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/CliSmoke
+        -DXGO=$<TARGET_FILE:volt>
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/VoltCliSmoke
         -DPROJECT_PARENT=${CMAKE_CURRENT_BINARY_DIR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/xgo_cli_smoke.cmake
 )
-set_tests_properties(xgo-cli-command-smoke PROPERTIES DEPENDS xgo-cli-help)
+set_tests_properties(volt-cli-command-smoke PROPERTIES DEPENDS volt-cli-help)
 
 # Coder Checker is built from the same lexer/parser as the compiler to prevent grammar drift.
 add_executable(xzuff-check language/xzuff-go/compiler/xzuff_go.cpp)
