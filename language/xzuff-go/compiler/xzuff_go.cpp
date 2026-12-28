@@ -360,7 +360,7 @@ int main(int argc, char** argv) {
 #else
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") return selfTest();
     if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
-        std::cout << "Volt Compiler 0.2.0-dev\n"
+        std::cout << "Volt Compiler 0.2.0-dev (VCook nickname)\n"
                   << "Usage: volt-compiler [options] <input.xl> [-o <output.exl>]\n"
                   << "Options:\n"
                   << "  --version                 Print compiler version\n"
@@ -374,7 +374,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
-        std::cout << "Volt Compiler 0.2.0-dev (RV64 Gravity backend)\n";
+        std::cout << "Volt Compiler 0.2.0-dev (VCook nickname) (RV64 Gravity backend)\n";
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--print-targets") {
