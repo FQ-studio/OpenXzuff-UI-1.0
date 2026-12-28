@@ -385,9 +385,9 @@ These commands are part of the intended interface; they must not be advertised a
 
 ## 14. Implementation boundary
 
-This document specifies syntax and required behavior; it does not claim that the current compiler can parse or execute these declarations.
+This document specifies syntax and required behavior. An initial standalone Game parser/validator and the `volt game check` CLI command now exist. They recognize the top-level Game/scene/node structure and named Game declaration blocks, and validate the project mode, startup scene, duplicate scene/sibling names and basic 2D-versus-3D node compatibility. This is an early structural parser, not yet the complete shared Volt AST or a game execution engine.
 
-Implementation must preserve the existing Volt compiler, lexer/parser, supported Basic subset, tests and RV64 backend. Additive work is required:
+Implementation must preserve the existing Volt compiler, lexer/parser, supported Basic subset, tests and RV64 backend. Additive work remains:
 
 1. Lexer/parser support and AST nodes for Game declarations.
 2. Parser/conformance tests for project, scene, node, script, input, physics, animation, audio and material syntax.
