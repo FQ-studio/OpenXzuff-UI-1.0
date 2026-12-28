@@ -1,0 +1,37 @@
+module Games.ParserSmoke;
+import Volt.Game;
+
+game ParserSmoke {
+    title: "Volt Game Parser Smoke";
+    mode: GameMode.ThreeD;
+    window: GameWindow {
+        width: 1280;
+        height: 720;
+        resizable: true;
+        fullscreen: false;
+    }
+    startScene: "Main";
+}
+
+scene Main {
+    node World: Node3D {
+        node Camera: Camera3D {
+            projection: Projection3D.Perspective;
+            fieldOfView: 70.0;
+        }
+        node Player: Character3D {
+            position: vector3(0.0, 1.0, 0.0);
+            collision: CapsuleShape3D {
+                radius: 0.45;
+                height: 1.8;
+            }
+        }
+    }
+}
+
+script PlayerController {
+    variable speed: f32 = 5.0;
+    on update(delta: f32) {
+        Console.write("parser test");
+    }
+}
