@@ -368,9 +368,14 @@ test "boot starts in starting state" {
 ## 22. Titik masuk program
 
 ```volt
-@main returns i32 {
-    Console.write("Volt Lang berjalan");
-    return 0;
+@main
+```
+
+`@main` ialah titik masuk khas. Ia secara automatik mempunyai jenis pulangan `i32` dan nilai keluar lalai `0`. Jika program perlu menetapkan nilai keluar sendiri, gunakan blok pilihan:
+
+```volt
+@main {
+    return 1;
 }
 ```
 
