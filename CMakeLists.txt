@@ -131,7 +131,7 @@ add_test(NAME volt-compile-unary-negative
         -o ${CMAKE_CURRENT_BINARY_DIR}/return_unary_negative.exl
 )
 add_test(NAME volt-unary-negative-executable-validation
-    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_unary_negative.exl -42
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_unary_negative.exl -42 expression
 )
 set_tests_properties(volt-unary-negative-executable-validation PROPERTIES DEPENDS volt-compile-unary-negative)
 
@@ -143,7 +143,7 @@ add_test(NAME volt-compile-arithmetic-expression
         -o ${CMAKE_CURRENT_BINARY_DIR}/return_expression.exl
 )
 add_test(NAME volt-arithmetic-expression-executable-validation
-    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_expression.exl 42
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_expression.exl 42 expression
 )
 set_tests_properties(volt-arithmetic-expression-executable-validation PROPERTIES DEPENDS volt-compile-arithmetic-expression)
 
