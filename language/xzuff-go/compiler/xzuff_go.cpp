@@ -150,14 +150,14 @@ std::vector<std::uint8_t> generateRv64(std::int32_t returnValue) {
 }
 
 void writeLe(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint64_t value, std::size_t width) {
-    if (offset + width > bytes.size()) throw std::runtime_error("internal .xexe layout overflow");
+    if (offset + width > bytes.size()) throw std::runtime_error("internal .exl layout overflow");
     for (std::size_t i = 0; i < width; ++i) {
         bytes[offset + i] = static_cast<std::uint8_t>((value >> (8U * i)) & 0xFFU);
     }
 }
 
 std::vector<std::uint8_t> makeGravityXexe(const std::vector<std::uint8_t>& code) {
-    // OpenXzuff .xexe v1 header: magic[8], version:u16, header_size:u16,
+    // OpenXzuff .exl v1 header: magic[8], version:u16, header_size:u16,
     // architecture:u16 (1 = RV64), ABI version:u16, entry_offset:u64,
     // code_size:u32, flags:u32. All integer fields are little-endian.
     constexpr std::size_t headerSize = 32;
@@ -211,7 +211,7 @@ int selfTest() {
         std::cerr << "FAIL: RV64 instruction encoding for INT32_MAX\\n";
         return 1;
     }
-    std::cout << "Xzuff Go compiler unit self-test: PASS\n";
+    std::cout << "Volt Lang compiler unit self-test: PASS\n";
     return 0;
 }
 
@@ -249,7 +249,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef XZUFF_CHECKER_MODE
     if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "Usage: xzuff-check [--json] <input.xgo>\n";
+        std::cout << "Usage: volt-check [--json] <input.xl>\n";
         return 0;
     }
     int sourceArg = 1;
@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
         sourceArg = 2;
     }
     if (argc != sourceArg + 1) {
-        std::cerr << "Usage: xzuff-check [--json] <input.xgo>\n";
+        std::cerr << "Usage: volt-check [--json] <input.xl>\n";
         return 2;
     }
     const std::string inputPath = argv[sourceArg];
@@ -272,16 +272,16 @@ int main(int argc, char** argv) {
             const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
             Parser parser(Lexer(source).scan());
             (void)parser.parseMainReturn();
-            std::cout << "Xzuff Go check: PASS (" << inputPath << ")\n";
+            std::cout << "Volt Lang check: PASS (" << inputPath << ")\n";
             return 0;
         } catch (const std::exception& error) {
-            std::cerr << "Xzuff Go check: FAIL (" << inputPath << "): " << error.what() << '\n';
+            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\n';
             return 1;
         }
     }
     if (argc != 3) {
-        std::cerr << "Usage: xzuff-go <input.xgo> <output.xexe>\n"
-                  << "       xzuff-go --check <input.xgo>\n"
+        std::cerr << "Usage: volt-compiler <input.xl> <output.exl>\n"
+                  << "       volt-compiler --check <input.xl>\n"
                   << "Supported subset: function main() returns i32 { return INTEGER; }\n";
         return 2;
     }
@@ -298,7 +298,7 @@ int main(int argc, char** argv) {
             std::cout << "{\"ok\":true,\"file\":\"" << jsonEscape(inputPath)
                       << "\",\"return_value\":" << returnValue << ",\"diagnostics\":[]}\n";
         } else {
-            std::cout << "Xzuff Go check: PASS (" << inputPath << ", return " << returnValue << ")\n";
+            std::cout << "Volt Lang check: PASS (" << inputPath << ", return " << returnValue << ")\n";
         }
         return 0;
 #else
@@ -308,7 +308,7 @@ int main(int argc, char** argv) {
         if (!output) throw std::runtime_error("cannot create output file");
         output.write(reinterpret_cast<const char*>(executable.data()), static_cast<std::streamsize>(executable.size()));
         if (!output) throw std::runtime_error("failed while writing output file");
-        std::cout << "Generated Gravity Kernel .xexe executable (" << executable.size() << " bytes) with RV64 machine code. Entry function exits with status " << returnValue << ".\n";
+        std::cout << "Generated Gravity Kernel .exl executable (" << executable.size() << " bytes) with RV64 machine code. Entry function exits with status " << returnValue << ".\n";
         std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
         return 0;
 #endif
@@ -318,10 +318,10 @@ int main(int argc, char** argv) {
             std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
                       << "\",\"diagnostics\":[{\"message\":\"" << jsonEscape(error.what()) << "\"}]}\n";
         } else {
-            std::cerr << "Xzuff Go check: FAIL (" << inputPath << "): " << error.what() << '\n';
+            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\n';
         }
 #else
-        std::cerr << "Xzuff Go compiler error: " << error.what() << '\n';
+        std::cerr << "Volt Lang compiler error: " << error.what() << '\n';
 #endif
         return 1;
     }
