@@ -105,13 +105,13 @@ int main(int argc, char** argv) {
         fs::create_directories(target / "src", ec);
         if (!ec) fs::create_directories(target / "tests", ec);
         if (ec) {
-            std::cerr << "xgo create: cannot create project: " << ec.message() << '\n';
+            std::cerr << "volt create: cannot create project: " << ec.message() << '\n';
             return 1;
         }
         {
             std::ofstream manifest(target / "volt.project");
             manifest << "name = \"" << argv[2] << "\"\n"
-                     << "source = \"src/main.xgo\"\n"
+                     << "source = \"src/main.xl\"\n"
                      << "tests = \"tests\"\n";
             if (!manifest) {
                 std::cerr << "xgo create: failed writing project manifest\n";
@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
             }
         }
         {
-            std::ofstream test(target / "tests" / "smoke_test.xgo");
+            std::ofstream test(target / "tests" / "smoke_test.xl");
             test << "// Source smoke test; this milestone checks syntax only.\n"
                  << "function main() returns i32 {\n    return 0;\n}\n";
             if (!test) {
@@ -146,10 +146,10 @@ int main(int argc, char** argv) {
             std::cerr << "volt check: Coder Checker executable not found: " << checker << '\n';
             return 1;
         }
-        std::cout << "Coder Checker: checking src/main.xgo\n";
+        std::cout << "Coder Checker: checking src/main.xl (or legacy main.xgo)\n";
         const int result = invoke(checker, {root / "src" / "main.xgo"});
         if (result != 0) {
-            std::cerr << "xgo check: FAIL (checker exit " << result << ")\n";
+            std::cerr << "volt check: FAIL (checker exit " << result << ")\n";
             return result == 2 ? 1 : result;
         }
         std::cout << "xgo check: PASS\n";
@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
             std::cerr << "volt build: compiler or Coder Checker executable is missing from " << tools << '\n';
             return 1;
         }
-        std::cout << "xgo build: running Coder Checker first\n";
+        std::cout << "volt build: running Coder Checker first\n";
         if (invoke(checker, {root / "src" / "main.xgo"}) != 0) {
             std::cerr << "xgo build: stopped because Coder Checker failed\n";
             return 1;
@@ -192,7 +192,7 @@ int main(int argc, char** argv) {
         }
         const fs::path tests = root / "tests";
         if (!fs::is_directory(tests)) {
-            std::cerr << "xgo run: tests directory not found\n";
+            std::cerr << "volt run: tests directory not found\n";
             return 1;
         }
         std::size_t count = 0;
@@ -228,7 +228,7 @@ int main(int argc, char** argv) {
                   << target << "? Type DELETE to confirm: " << std::flush;
         std::string answer;
         if (!std::getline(std::cin, answer) || answer != "DELETE") {
-            std::cout << "xgo delete: cancelled\n";
+            std::cout << "volt delete: cancelled\n";
             return 1;
         }
         std::error_code ec;
