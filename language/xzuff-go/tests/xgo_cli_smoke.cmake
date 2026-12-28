@@ -41,5 +41,19 @@ if(bad_check_result EQUAL 2)
   message(FATAL_ERROR "volt check returned usage exit 2 instead of a source diagnostic\n${bad_check_out}\n${bad_check_err}")
 endif()
 
-message(STATUS "volt CLI smoke test: PASS (create/check/run/build and checker rejection)")
+
+# A project using the retired .xgo source extension must be rejected.
+set(LEGACY_DIR "${PROJECT_PARENT}/LegacySourceReject")
+file(REMOVE_RECURSE "${LEGACY_DIR}")
+file(MAKE_DIRECTORY "${LEGACY_DIR}/src")
+file(WRITE "${LEGACY_DIR}/volt.project" "name = \"LegacySourceReject\"\nsource = \"src/main.xgo\"\n")
+file(WRITE "${LEGACY_DIR}/src/main.xgo" "function main() returns i32 {\n    return 0;\n}\n")
+execute_process(COMMAND "${VOLT}" check WORKING_DIRECTORY "${LEGACY_DIR}"
+  RESULT_VARIABLE legacy_result OUTPUT_VARIABLE legacy_out ERROR_VARIABLE legacy_err)
+if(legacy_result EQUAL 0)
+  message(FATAL_ERROR "Volt CLI accepted a retired .xgo source file")
+endif()
+file(REMOVE_RECURSE "${LEGACY_DIR}")
+
+message(STATUS "volt CLI smoke test: PASS (.xl create/check/run/build; .xgo rejected)")
 file(REMOVE_RECURSE "${WORK_DIR}")
