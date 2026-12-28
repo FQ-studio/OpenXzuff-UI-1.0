@@ -286,55 +286,167 @@ private:
 };
 
 
-// Explicit compiler pipeline for the currently supported language subset.
-// The parser currently accepts only a constant-return @main; keeping AST and
-// typed IR separate makes later grammar/backend growth possible without
-// pretending that unsupported Volt syntax already works.
-enum class VoltType { I32 };
-
+// Typed, ordered IR for the supported constant-expression subset.
+// Each instruction's result is its index in the vector (SSA-like values).
 struct AstMainFunction {
     VoltType returnType = VoltType::I32;
-    std::int32_t constantReturn = 0;
+    std::unique_ptr<AstExpression> returnExpression;
 };
 
 struct VoltAstModule {
     AstMainFunction main;
 };
 
-struct IrReturnConstant {
+enum class IrOpcode { ConstantI32, NegateI32, AddI32, SubtractI32, MultiplyI32, DivideI32 };
+
+struct IrInstruction {
+    IrOpcode opcode = IrOpcode::ConstantI32;
     VoltType type = VoltType::I32;
-    std::int32_t value = 0;
+    std::uint32_t lhs = 0;
+    std::uint32_t rhs = 0;
+    std::int32_t immediate = 0;
 };
 
 struct VoltIrModule {
-    IrReturnConstant entryReturn;
+    std::vector<IrInstruction> instructions;
+    std::uint32_t returnValue = 0;
+    std::int32_t foldedReturn = 0;
 };
 
+VoltAstModule buildAstForSupportedMain(std::unique_ptr<AstExpression> expression) {
+    return VoltAstModule{AstMainFunction{VoltType::I32, std::move(expression)}};
+}
+
 VoltAstModule buildAstForSupportedMain(std::int32_t returnValue) {
-    return VoltAstModule{AstMainFunction{VoltType::I32, returnValue}};
+    return buildAstForSupportedMain(astInteger(returnValue));
+}
+
+void typeCheckExpression(const AstExpression& expression) {
+    if (expression.kind == AstExprKind::Integer) {
+        if (expression.integer < 0 || expression.integer > 2147483647LL) {
+            throw std::runtime_error("integer literal is outside the signed i32 range");
+        }
+        return;
+    }
+    if (!expression.left) throw std::runtime_error("type checker: expression is missing an operand");
+    typeCheckExpression(*expression.left);
+    if (expression.kind == AstExprKind::Add || expression.kind == AstExprKind::Subtract ||
+        expression.kind == AstExprKind::Multiply || expression.kind == AstExprKind::Divide) {
+        if (!expression.right) throw std::runtime_error("type checker: binary expression is missing its right operand");
+        typeCheckExpression(*expression.right);
+    }
 }
 
 void typeCheck(const VoltAstModule& module) {
     if (module.main.returnType != VoltType::I32) {
         throw std::runtime_error("@main must return i32 in the current compiler ABI");
     }
+    if (!module.main.returnExpression) throw std::runtime_error("type checker: @main has no return expression");
+    typeCheckExpression(*module.main.returnExpression);
+}
+
+std::uint32_t lowerExpressionToIr(const AstExpression& expression, VoltIrModule& module) {
+    IrInstruction instruction{};
+    switch (expression.kind) {
+    case AstExprKind::Integer:
+        instruction.opcode = IrOpcode::ConstantI32;
+        instruction.immediate = static_cast<std::int32_t>(expression.integer);
+        break;
+    case AstExprKind::Negate:
+        instruction.opcode = IrOpcode::NegateI32;
+        instruction.lhs = lowerExpressionToIr(*expression.left, module);
+        break;
+    case AstExprKind::Add:
+    case AstExprKind::Subtract:
+    case AstExprKind::Multiply:
+    case AstExprKind::Divide:
+        instruction.opcode = expression.kind == AstExprKind::Add ? IrOpcode::AddI32 :
+            expression.kind == AstExprKind::Subtract ? IrOpcode::SubtractI32 :
+            expression.kind == AstExprKind::Multiply ? IrOpcode::MultiplyI32 : IrOpcode::DivideI32;
+        instruction.lhs = lowerExpressionToIr(*expression.left, module);
+        instruction.rhs = lowerExpressionToIr(*expression.right, module);
+        break;
+    }
+    const auto result = static_cast<std::uint32_t>(module.instructions.size());
+    module.instructions.push_back(instruction);
+    return result;
+}
+
+std::int32_t evaluateIr(const VoltIrModule& module) {
+    std::vector<std::int64_t> values;
+    values.reserve(module.instructions.size());
+    constexpr std::int64_t minI32 = -2147483648LL;
+    constexpr std::int64_t maxI32 = 2147483647LL;
+    const auto checked = [&](std::int64_t value) -> std::int64_t {
+        if (value < minI32 || value > maxI32) throw std::runtime_error("integer expression overflows signed i32");
+        return value;
+    };
+    for (std::size_t i = 0; i < module.instructions.size(); ++i) {
+        const auto& instruction = module.instructions[i];
+        std::int64_t value = 0;
+        switch (instruction.opcode) {
+        case IrOpcode::ConstantI32:
+            value = instruction.immediate;
+            break;
+        case IrOpcode::NegateI32:
+            value = checked(-values.at(instruction.lhs));
+            break;
+        case IrOpcode::AddI32:
+            value = checked(values.at(instruction.lhs) + values.at(instruction.rhs));
+            break;
+        case IrOpcode::SubtractI32:
+            value = checked(values.at(instruction.lhs) - values.at(instruction.rhs));
+            break;
+        case IrOpcode::MultiplyI32:
+            value = checked(values.at(instruction.lhs) * values.at(instruction.rhs));
+            break;
+        case IrOpcode::DivideI32: {
+            const auto divisor = values.at(instruction.rhs);
+            const auto dividend = values.at(instruction.lhs);
+            if (divisor == 0) throw std::runtime_error("division by zero in constant expression");
+            if (dividend == minI32 && divisor == -1) throw std::runtime_error("integer expression overflows signed i32");
+            value = dividend / divisor;
+            break;
+        }
+        }
+        values.push_back(value);
+    }
+    if (module.returnValue >= values.size()) throw std::runtime_error("IR verifier: return value is not defined");
+    return static_cast<std::int32_t>(values[module.returnValue]);
 }
 
 VoltIrModule lowerToTypedIr(const VoltAstModule& module) {
     typeCheck(module);
-    return VoltIrModule{IrReturnConstant{module.main.returnType, module.main.constantReturn}};
+    VoltIrModule ir;
+    ir.returnValue = lowerExpressionToIr(*module.main.returnExpression, ir);
+    ir.foldedReturn = evaluateIr(ir);
+    return ir;
 }
 
 void verifyIr(const VoltIrModule& module) {
-    if (module.entryReturn.type != VoltType::I32) {
-        throw std::runtime_error("IR verifier: Gravity ABI v1 entry result must be i32");
+    if (module.instructions.empty() || module.returnValue >= module.instructions.size()) {
+        throw std::runtime_error("IR verifier: invalid entry return value");
+    }
+    for (std::size_t i = 0; i < module.instructions.size(); ++i) {
+        const auto& instruction = module.instructions[i];
+        if (instruction.type != VoltType::I32) throw std::runtime_error("IR verifier: unsupported value type");
+        if (instruction.opcode != IrOpcode::ConstantI32 && instruction.lhs >= i) {
+            throw std::runtime_error("IR verifier: operand must be defined before use");
+        }
+        if ((instruction.opcode == IrOpcode::AddI32 || instruction.opcode == IrOpcode::SubtractI32 ||
+             instruction.opcode == IrOpcode::MultiplyI32 || instruction.opcode == IrOpcode::DivideI32) &&
+            instruction.rhs >= i) {
+            throw std::runtime_error("IR verifier: right operand must be defined before use");
+        }
+    }
+    if (evaluateIr(module) != module.foldedReturn) {
+        throw std::runtime_error("IR verifier: folded return value does not match instructions");
     }
 }
-
 #ifndef XZUFF_CHECKER_MODE
 std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
     verifyIr(module);
-    const std::int32_t returnValue = module.entryReturn.value;
+    const std::int32_t returnValue = module.foldedReturn;
     // Gravity Kernel ABI v1: a0 carries the exit status; a7 carries syscall ID 0 for Exit.
     // Build any signed i32 using LUI+ADDIW when the low 12 bits are nonzero.
     // ADDIW sign-extends the resulting 32-bit value, which is essential at
@@ -580,11 +692,11 @@ int main(int argc, char** argv) {
         if (!input) throw std::runtime_error("cannot open input source file");
         const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
         Parser parser(Lexer(source).scan());
-        const auto parsedReturn = parser.parseMainReturn();
-        const VoltAstModule ast = buildAstForSupportedMain(parsedReturn);
+        auto parsedExpression = parser.parseMainReturn();
+        const VoltAstModule ast = buildAstForSupportedMain(std::move(parsedExpression));
         const VoltIrModule ir = lowerToTypedIr(ast);
         verifyIr(ir);
-        const auto returnValue = ir.entryReturn.value;
+        const auto returnValue = ir.foldedReturn;
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
             std::cout << "{\"ok\":true,\"file\":\"" << jsonEscape(inputPath)
