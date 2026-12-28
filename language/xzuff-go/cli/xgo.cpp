@@ -210,11 +210,12 @@ int main(int argc, char** argv) {
     if (command == "check") {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
-        if (!fs::is_regular_file(checker)) {
-            std::cerr << "volt check: Coder Checker executable not found: " << checker << '\n';
+        const fs::path source = projectSource(root);
+        if (!fs::is_regular_file(checker) &&
+            !(isGameSource(source) && fs::is_regular_file(gameChecker))) {
+            std::cerr << "volt check: no suitable source checker executable found in " << tools << '\n';
             return 1;
         }
-        const fs::path source = projectSource(root);
         const bool gameSource = isGameSource(source);
         std::cout << (gameSource ? "Volt Lang Game Checker: checking src/main.xl\n"
                                  : "Coder Checker: checking src/main.xl\n");
