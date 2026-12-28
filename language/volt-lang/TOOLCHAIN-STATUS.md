@@ -1,66 +1,58 @@
-# Volt Compiler and VCook — Toolchain Status
+# Volt Compiler (VCook nickname) — Toolchain Status
 
-**Release track:** 0.1.0-dev  
-**Status:** VCook foundation implemented; Volt Compiler remains an early RV64 code-generation milestone.
+**Release track:** 0.2.0-dev  
+**Identity:** Volt Compiler is the single compiler; VCook is its nickname.  
+**Status:** Early RV64 native-code foundation.
 
-## Tool roles
+## One compiler, one executable
 
-| Tool | Responsibility |
-|---|---|
-| Volt Compiler | Volt source frontend, semantic analysis, intermediate representation, target code generation and executable emission |
-| VCook | Volt project creation, configuration, build orchestration, tests and clean |
-| Volt Checker | Source validation and diagnostics |
-| Volt Game Checker | Initial structural validation for Volt Lang Game declarations |
+- Official tool name: **Volt Compiler**
+- Nickname: **VCook**
+- Built executable: `volt-compiler`
+- Source extension: `.xl`
+- Gravity Kernel executable extension: `.exl`
 
-VCook is the project/build orchestrator. It is not itself the language compiler. This is the same separation of responsibilities used by build systems and compilers in established toolchains.
+VCook is not a separate build system, compiler driver, project manager or second executable. Do not add a standalone `vcook` target.
 
-## VCook 0.1.0-dev commands
+## Implemented compiler functionality
 
-```sh
-vcook init MyProject
-cd MyProject
-vcook configure
-vcook build
-vcook test
-vcook clean
-```
+- C++20 compiler executable built through the repository's CMake project.
+- Lexer with source line/column tracking and comments.
+- Parser for the implemented `@main` subset.
+- Implicit `i32` return type; an empty `@main` returns 0.
+- Constant signed `i32` return values, with range validation.
+- `@address_alias` declaration validation, including duplicate, unknown and circular alias checks.
+- RV64 instruction emission for the supported constant-return entry point.
+- Gravity Kernel ABI v1 `.exl` header and payload emission.
+- CLI options: `--help`, `--version`, `--print-targets`, `--target`, `--emit=exl`, `--check` and `-o`.
+- Host-side unit and end-to-end tests for the currently supported subset.
 
-The project manifest is `volt.project`:
+## Not implemented yet
 
-```ini
-name = "MyProject"
-source = "src/main.xl"
-tests = "tests"
-```
+The current frontend is not a complete implementation of Volt Lang. In particular, do not claim the following are finished:
 
-The current build target is `rv64-gravity`, emitting the existing Gravity Kernel `.exl` executable format. VCook validates the source before invoking Volt Compiler. Source paths must be relative to the project and use `.xl`; `.xgo` is not supported.
+- Full Volt Basic grammar, modules, functions, variables, expressions, generics and standard library.
+- Full Volt AI syntax, model/data APIs, training and inference runtime.
+- Full Volt Hardware syntax, register/MMIO semantics, driver ABI and SystemVerilog generation.
+- Full Volt Game syntax integration, 2D/2.5D/3D runtime, renderer, physics and packaging.
+- Typed intermediate representation (IR), full type checker and module/name resolution.
+- General RV64 instruction selection, register allocation, calling conventions, object files, relocations and linking.
+- Optimization passes, debug information, formatter, linter, debugger and language server.
+- Self-hosting Volt Compiler implementation in Volt itself.
 
-## Implemented in this milestone
+## Roadmap toward a production-grade compiler
 
-- Native VCook executable built by the repository CMake build.
-- `init`, `configure`, `build`, `test`, `clean`, `doctor`, `--help` and `--version`.
-- Manifest validation, duplicate-key detection, source-extension validation and project-relative source checks.
-- Compiler/checker discovery beside the VCook executable.
-- Validation-before-code-generation build flow.
-- End-to-end CTest smoke test for project creation, configuration, compilation, tests and cleanup.
+1. **Language frontend:** unify the lexer/parser and build a complete AST for the author's existing Basic, AI, Hardware and Game syntax without inventing replacement grammar.
+2. **Semantic analysis:** name resolution, scopes, type checking, diagnostics and compile-time validation.
+3. **Intermediate representation:** typed, target-independent IR with verifier and deterministic serialization.
+4. **RV64 backend:** instruction selection, register allocation, ABI/calling-convention implementation, relocatable object emission and linker integration.
+5. **Optimization:** correctness-tested optimization passes and documented optimization levels.
+6. **Volt Basic:** implement the full core language and standard library.
+7. **Volt AI:** integrate the accepted AI syntax and local model/data execution interfaces.
+8. **Volt Hardware:** implement the accepted Hardware syntax, safe MMIO/DMA/interrupt abstractions and SystemVerilog output where specified.
+9. **Volt Game:** implement the accepted Game syntax and 2D, 2.5D and 3D runtime/build pipeline.
+10. **Developer experience:** diagnostics, formatter, linter, debugger metadata, package/dependency handling and language-server support.
+11. **Self-hosting:** progressively rewrite compiler components in Volt and validate bootstrap builds.
+12. **Conformance:** comprehensive positive/negative tests, reproducible builds, cross-compilation and real RV64 hardware validation.
 
-## Compiler implementation boundary
-
-The current Volt Compiler is not yet feature-equivalent to Clang or GCC. Its native-code milestone currently accepts the documented `@main` subset (including a constant i32 exit value), validates `@address_alias`, and emits a small RV64 Gravity Kernel `.exl` executable. The broader Volt Basic, AI, Hardware and Game language specifications are not all implemented by the compiler.
-
-Do not advertise unimplemented syntax, optimization levels, debug information, linker behavior, standard-library coverage, AI training, hardware RTL generation or game code generation as working features.
-
-## Roadmap to a production-grade toolchain
-
-1. **Frontend:** unified lexer, parser, AST, name resolution, type checking, modules and actionable diagnostics for the author-defined Volt syntax.
-2. **Intermediate representation:** typed, target-independent IR with verification and stable serialization.
-3. **Backend:** RV64 instruction selection, register allocation, calling convention, relocations, object files and executable linking.
-4. **Optimization:** verified optimization passes, optimization levels and reproducible builds.
-5. **Developer tools:** formatter, linter, debugger metadata, dependency graph, package management and language-server protocol.
-6. **Volt AI:** implement the accepted AI syntax and model/data pipeline without changing its authored grammar.
-7. **Volt Hardware:** parse the preserved Hardware syntax and emit synthesizable SystemVerilog `.sv` only when hardware semantics are specified.
-8. **Volt Game:** integrate the Game AST and semantic analysis, then implement 2D, 2.5D and 3D runtime/build backends.
-9. **Cross-target toolchain:** explicit target triples, sysroots, ABI definitions, host/target separation and cross-compilation tests.
-10. **Conformance:** language test suite, negative tests, backend tests, reproducible artifacts and real hardware validation.
-
-"Comparable toolchain quality" is a long-term engineering target measured by conformance, supported language features, generated-code correctness, diagnostics, performance and platform coverage—not by executable names or command count.
+Clang/GCC comparability is a long-term quality target measured by language coverage, correctness, generated-code quality, diagnostics, optimization, portability and ecosystem support—not by naming or command count.
