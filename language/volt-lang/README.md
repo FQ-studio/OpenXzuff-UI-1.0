@@ -32,7 +32,7 @@ The preserved Hardware declarations are recorded in [HARDWARE-SYNTAX-REFERENCE.m
 The existing compiler is a deliberately narrow native-code milestone. It currently accepts only:
 
 ```volt
-function main() returns i32 {
+@main returns i32 {
     return 42;
 }
 ```
