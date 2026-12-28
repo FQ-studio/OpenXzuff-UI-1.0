@@ -27,6 +27,10 @@ add_test(NAME openxzuff-os-smoke COMMAND openxzuff-os-smoke)
 add_executable(volt-compiler language/xzuff-go/compiler/xzuff_go.cpp)
 target_compile_options(volt-compiler PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-compiler-codegen-self-test COMMAND volt-compiler --self-test)
+# Legacy executable name remains available to old scripts and the current CLI.
+add_executable(xzuff-go language/xzuff-go/compiler/xzuff_go.cpp)
+target_compile_options(xzuff-go PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME xzuff-go-compatibility-self-test COMMAND xzuff-go --self-test)
 
 # Volt is the current CLI name. xgo remains as a compatibility executable.
 add_executable(volt language/xzuff-go/cli/xgo.cpp)
