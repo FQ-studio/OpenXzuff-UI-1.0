@@ -20,7 +20,7 @@ module Hello;
 
 import System.Console;
 
-@main returns i32 {
+@main {
     constant version: i32 = 1;
     constant title: string = "OpenXzuff UI";
 
@@ -48,7 +48,7 @@ function add(left: i32, right: i32) returns i32 {
 - `constant` declares a binding that cannot be reassigned.
 - `variable` declares a mutable binding.
 - Function parameters use `name: type`.
-- `returns type` specifies the return type.
+- `returns type` specifies the return type for ordinary functions. The special `@main` entry point has an implicit `i32` return type and defaults to exit value `0` when written without a body.
 - The first draft supports `void`, `bool`, `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `f32`, `f64`, and `string`.
 
 ## Conditions and loops
