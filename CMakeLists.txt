@@ -70,6 +70,14 @@ add_test(NAME volt-check-valid-source
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
 )
 
+# Constant-expression regression coverage: precedence and unary operators.
+add_test(NAME volt-check-operator-precedence
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_precedence.xl
+)
+add_test(NAME volt-check-unary-negative
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_unary_negative.xl
+)
+
 # Constant i32 expression parser: precedence, parentheses and diagnostics.
 add_test(NAME volt-check-valid-arithmetic-expression
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_expression.xl
