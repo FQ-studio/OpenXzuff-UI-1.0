@@ -39,16 +39,16 @@ jobs:
       - uses: lukka/get-cmake@latest
       - name: Configure OS contract smoke tests
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build OS contract smoke tests and Xzuff Go compiler
+      - name: Build OS contract smoke tests and Volt Lang compiler
         run: cmake --build build --parallel 2
-      - name: Run OS contracts, Xzuff Go compiler and Coder Checker tests
+      - name: Run OS contracts, Volt Lang compiler and Coder Checker tests
         run: ctest --test-dir build --output-on-failure
-      - name: Compile Xzuff Go Gravity Kernel .xexe fixture
+      - name: Compile Volt Lang Gravity Kernel .exl fixture
         run: |
-          ./build/xzuff-go language/xzuff-go/tests/return_42.xgo build/return_42.xexe
-          ./build/xexe-loader-test build/return_42.xexe
-          test "$(wc -c < build/return_42.xexe)" -gt 32
-          test "$(od -An -tx1 -N8 build/return_42.xexe | awk '{ $1=$1; gsub(/ /, ""); print }')" = "585a584558453100"
+          ./build/volt-compiler language/volt-compiler/tests/return_42.volt build/return_42.exl
+          ./build/xexe-loader-test build/return_42.exl
+          test "$(wc -c < build/return_42.exl)" -gt 32
+          test "$(od -An -tx1 -N8 build/return_42.exl | awk '{ $1=$1; gsub(/ /, ""); print }')" = "585a584558453100"
       - name: Install RV64 bare-metal C toolchain
         run: |
           sudo apt-get update
@@ -74,7 +74,7 @@ jobs:
           accept-android-sdk-licenses: true
           packages: |
             ndk;27.2.12479018
-      - name: Cross-compile Xzuff Go / xgo for Android ARM64
+      - name: Cross-compile Volt Lang for Android ARM64
         run: |
           set -eu
           NDK="$ANDROID_HOME/ndk/27.2.12479018"
@@ -84,51 +84,51 @@ jobs:
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-24 \
             -DANDROID_STL=c++_static
-          cmake --build build-android-arm64 --parallel 2 --target xgo xzuff-go xzuff-check
-      - name: Package Android ARM64 Xzuff Go toolchain
+          cmake --build build-android-arm64 --parallel 2 --target volt volt-compiler volt-check
+      - name: Package Android ARM64 Volt Lang toolchain
         run: |
           set -eu
-          DIST="dist/xzuff-go-toolchain-android-arm64"
+          DIST="dist/volt-lang-toolchain-android-arm64"
           mkdir -p "$DIST/bin" "$DIST/examples"
-          install -m 0755 build-android-arm64/xgo "$DIST/bin/xgo"
-          install -m 0755 build-android-arm64/xzuff-go "$DIST/bin/xzuff-go"
-          install -m 0755 build-android-arm64/xzuff-check "$DIST/bin/xzuff-check"
-          install -m 0644 language/xzuff-go/tests/return_42.xgo "$DIST/examples/return_42.xgo"
-          install -m 0644 build/return_42.xexe "$DIST/examples/return_42.xexe"
+          install -m 0755 build-android-arm64/volt "$DIST/bin/volt"
+          install -m 0755 build-android-arm64/volt-compiler "$DIST/bin/volt-compiler"
+          install -m 0755 build-android-arm64/volt-check "$DIST/bin/volt-check"
+          install -m 0644 language/volt-compiler/tests/return_42.volt "$DIST/examples/return_42.volt"
+          install -m 0644 build/return_42.exl "$DIST/examples/return_42.exl"
           cat > "$DIST/README.txt" <<'EOF'
-          OpenXzuff UI 1.0 - Xzuff Go / xgo Android ARM64 toolchain for Termux
+          OpenXzuff UI 1.0 - Volt Lang Android ARM64 toolchain for Termux
 
           Target: Android ARM64 (arm64-v8a), Android API 24+.
           This is a native Android command-line toolchain, not an APK and not x86_64.
-          xgo is the project CLI; xzuff-go is the compiler; xzuff-check is the source checker.
-          Keep all three executables together in bin/ because xgo invokes its sibling tools.
+          volt is the project CLI; volt-compiler is the compiler; volt-check is the source checker.
+          Keep all three executables together in bin/ because volt invokes its sibling tools.
 
           Termux usage:
             pkg update
             pkg install unzip
-            unzip xzuff-go-toolchain-android-arm64.zip
-            cd xzuff-go-toolchain-android-arm64
-            chmod +x bin/xgo bin/xzuff-go bin/xzuff-check
-            ./bin/xgo --help
+            unzip volt-lang-toolchain-android-arm64.zip
+            cd volt-compiler-toolchain-android-arm64
+            chmod +x bin/volt bin/volt-compiler bin/volt-check
+            ./bin/volt --help
 
           To create and build a project:
             mkdir -p ~/xzuff-projects
             cd ~/xzuff-projects
-            /path/to/xzuff-go-toolchain-android-arm64/bin/xgo create Hello
+            /path/to/volt-compiler-toolchain-android-arm64/bin/volt create Hello
             cd Hello
-            /path/to/xzuff-go-toolchain-android-arm64/bin/xgo check
-            /path/to/xzuff-go-toolchain-android-arm64/bin/xgo run
-            /path/to/xzuff-go-toolchain-android-arm64/bin/xgo build
+            /path/to/volt-compiler-toolchain-android-arm64/bin/volt check
+            /path/to/volt-compiler-toolchain-android-arm64/bin/volt run
+            /path/to/volt-compiler-toolchain-android-arm64/bin/volt build
 
-          Keep the toolchain bin/ directory intact. Use ./bin/xgo when running from
-          the extracted folder so xgo can find its sibling tools.
-          Example source: examples/return_42.xgo
-          Example .xexe: examples/return_42.xexe
-          Note: .xexe is a Gravity Kernel RV64 output format, not an Android executable.
+          Keep the toolchain bin/ directory intact. Use ./bin/volt when running from
+          the extracted folder so volt can find its sibling tools.
+          Example source: examples/return_42.volt
+          Example .exl: examples/return_42.exl
+          Note: .exl is a Gravity Kernel RV64 output format, not an Android executable.
           EOF
-          file "$DIST/bin/xgo" "$DIST/bin/xzuff-go" "$DIST/bin/xzuff-check"
+          file "$DIST/bin/volt" "$DIST/bin/volt-compiler" "$DIST/bin/volt-check"
           cd dist
-          zip -qr xzuff-go-toolchain-android-arm64.zip xzuff-go-toolchain-android-arm64
+          zip -qr volt-compiler-toolchain-android-arm64.zip volt-compiler-toolchain-android-arm64
       - name: Package Gravity RV64 SDK and NDK
         run: |
           set -eu
@@ -176,17 +176,17 @@ jobs:
         with:
           name: openxzuff-ui-1.0-smoke-artifacts
           path: |
-            build/xgo
-            dist/xzuff-go-toolchain-android-arm64.zip
-            build/xzuff-go
-            build/xzuff-check
+            build/volt
+            dist/volt-compiler-toolchain-android-arm64.zip
+            build/volt-compiler
+            build/volt-check
             build/openxzuff-os-smoke
             build/xexe-loader-test
-            build/return_42.xexe
+            build/return_42.exl
             build/gravity-sdk/abi_smoke.o
             build/gravity-sdk/abi_smoke.dis
             dist/gravity-rv64-sdk-ndk.zip
-            build/CliSmoke/build/CliSmoke.xexe
+            build/CliSmoke/build/CliSmoke.exl
             runtime/build/xzuff-luau
             runtime/build/hello.lap
             user/app/runtime/lua/build/xzuff-lua
