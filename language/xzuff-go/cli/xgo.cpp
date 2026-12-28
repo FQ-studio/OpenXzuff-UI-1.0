@@ -45,9 +45,17 @@ bool validName(std::string_view name) {
     return true;
 }
 
+fs::path projectSource(const fs::path& root) {
+    const fs::path modern = root / "src" / "main.xl";
+    if (fs::is_regular_file(modern)) return modern;
+    const fs::path legacy = projectSource(root);
+    if (fs::is_regular_file(legacy)) return legacy;
+    return {};
+}
+
 bool hasProject(const fs::path& root) {
     return (fs::is_regular_file(root / "volt.project") || fs::is_regular_file(root / "xgo.project")) &&
-           fs::is_regular_file(root / "src" / "main.xgo");
+           !projectSource(root).empty();
 }
 
 int usage(bool toError = true) {
@@ -65,7 +73,7 @@ int requireProject(const fs::path& root, std::string_view command) {
     if (hasProject(root)) return 0;
     std::cerr << "volt " << command
               << ": current directory is not an Volt Lang project "
-                 "(expected xgo.project and src/main.xgo)\n";
+                 "(expected volt.project and src/main.xl; legacy xgo.project/src/main.xgo is supported)\n";
     return 1;
 }
 }
@@ -89,7 +97,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         if (fs::exists(target)) {
-            std::cerr << "xgo create: project already exists: " << target << '\n';
+            std::cerr << "volt create: project already exists: " << target << '\n';
             return 1;
         }
 
@@ -111,7 +119,7 @@ int main(int argc, char** argv) {
             }
         }
         {
-            std::ofstream source(target / "src" / "main.xgo");
+            std::ofstream source(target / "src" / "main.xl");
             source << "function main() returns i32 {\n    return 0;\n}\n";
             if (!source) {
                 std::cerr << "xgo create: failed writing starter source\n";
@@ -135,7 +143,7 @@ int main(int argc, char** argv) {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
         if (!fs::is_regular_file(checker)) {
-            std::cerr << "xgo check: Coder Checker executable not found: " << checker << '\n';
+            std::cerr << "volt check: Coder Checker executable not found: " << checker << '\n';
             return 1;
         }
         std::cout << "Coder Checker: checking src/main.xgo\n";
@@ -152,7 +160,7 @@ int main(int argc, char** argv) {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
         if (!fs::is_regular_file(checker) || !fs::is_regular_file(compiler)) {
-            std::cerr << "xgo build: compiler or Coder Checker executable is missing from " << tools << '\n';
+            std::cerr << "volt build: compiler or Coder Checker executable is missing from " << tools << '\n';
             return 1;
         }
         std::cout << "xgo build: running Coder Checker first\n";
@@ -160,7 +168,7 @@ int main(int argc, char** argv) {
             std::cerr << "xgo build: stopped because Coder Checker failed\n";
             return 1;
         }
-        const fs::path output = root / "build" / (root.filename().string() + ".xexe");
+        const fs::path output = root / "build" / (root.filename().string() + ".exl");
         std::error_code ec;
         fs::create_directories(output.parent_path(), ec);
         if (ec) {
@@ -179,7 +187,7 @@ int main(int argc, char** argv) {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
         if (!fs::is_regular_file(checker)) {
-            std::cerr << "xgo run: Coder Checker executable not found: " << checker << '\n';
+            std::cerr << "volt run: Coder Checker executable not found: " << checker << '\n';
             return 1;
         }
         const fs::path tests = root / "tests";
@@ -189,7 +197,7 @@ int main(int argc, char** argv) {
         }
         std::size_t count = 0;
         for (const auto& entry : fs::directory_iterator(tests)) {
-            if (!entry.is_regular_file() || entry.path().extension() != ".xgo") continue;
+            if (!entry.is_regular_file() || (entry.path().extension() != ".xl" && entry.path().extension() != ".xgo")) continue;
             ++count;
             std::cout << "[TEST] " << entry.path().filename().string() << '\n';
             const int result = invoke(checker, {entry.path()});
@@ -201,7 +209,7 @@ int main(int argc, char** argv) {
             std::cout << "[PASS] " << entry.path().filename().string() << '\n';
         }
         if (count == 0) {
-            std::cerr << "xgo run: no .xgo test files found in tests/\n";
+            std::cerr << "volt run: no .xl or .xgo test files found in tests/\n";
             return 1;
         }
         std::cout << "xgo run: PASS (" << count
@@ -213,7 +221,7 @@ int main(int argc, char** argv) {
         if (argc != 3 || !validName(argv[2])) return usage();
         const fs::path target = (root / argv[2]).lexically_normal();
         if (target.parent_path() != root || !hasProject(target)) {
-            std::cerr << "xgo delete: target is not a project directly inside the current directory\n";
+            std::cerr << "volt delete: target is not a project directly inside the current directory\n";
             return 1;
         }
         std::cout << "Delete project '" << target.filename().string() << "' at "
