@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::cout << "volt build: running Coder Checker first\n";
-        if (invoke(checker, {root / "src" / "main.xgo"}) != 0) {
+        if (invoke(checker, {projectSource(root)}) != 0) {
             std::cerr << "xgo build: stopped because Coder Checker failed\n";
             return 1;
         }
