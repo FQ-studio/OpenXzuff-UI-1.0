@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
     if (argc != 3) {
         std::cerr << "Usage: volt-compiler <input.xl> <output.exl>\n"
                   << "       volt-compiler --check <input.xl>\n"
-                  << "Supported subset: @main returns i32 { return INTEGER; }\n";
+                  << "Supported subset: @main, or @main { return INTEGER; }\n";
         return 2;
     }
     const std::string inputPath = argv[1];
