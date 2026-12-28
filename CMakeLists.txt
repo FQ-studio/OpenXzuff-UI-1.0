@@ -147,6 +147,18 @@ add_test(NAME volt-arithmetic-expression-executable-validation
 )
 set_tests_properties(volt-arithmetic-expression-executable-validation PROPERTIES DEPENDS volt-compile-arithmetic-expression)
 
+# End-to-end constant division must emit the RV64 DIV instruction and return 42.
+add_test(NAME volt-compile-division-expression
+    COMMAND volt-compiler
+        --target rv64-unknown-gravity --emit=exl
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_division.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/return_division.exl
+)
+add_test(NAME volt-division-expression-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_division.exl 42 division
+)
+set_tests_properties(volt-division-expression-executable-validation PROPERTIES DEPENDS volt-compile-division-expression)
+
 # End-to-end check: compile Volt .xl source to a .exl executable and validate its payload.
 add_test(NAME volt-compile-fixture
     COMMAND volt-compiler
