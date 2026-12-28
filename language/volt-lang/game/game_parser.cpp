@@ -86,7 +86,7 @@ public:
                 out.push_back({value, startLine, startColumn});
                 continue;
             }
-            if (std::string_view("{}():;,.[]").find(c) != std::string_view::npos) {
+            if (std::string_view("{}():;,.[]+-*/=!<>?&|%^@").find(c) != std::string_view::npos) {
                 out.push_back({std::string(1, c), startLine, startColumn});
                 advance();
                 continue;
