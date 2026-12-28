@@ -54,13 +54,9 @@ int main(int argc, char** argv) {
     if (argc == 2 || argc == 3 || argc == 4) {
         std::vector<std::uint8_t> expectedCode;
         const bool expressionCode = argc == 4 && std::string(argv[3]) == "expression";
-        if (argc == 4 && !expressionCode) {
-            std::cerr << "FAIL: fourth argument must be 'expression'\n";
-            return 2;
-        }
         const bool divisionCode = argc == 4 && std::string(argv[3]) == "division";
         if (argc == 4 && !expressionCode && !divisionCode) {
-            std::cerr << "FAIL: fourth argument must be 'expression' or 'division'\\n";
+            std::cerr << "FAIL: fourth argument must be 'expression' or 'division'\n";
             return 2;
         }
         if (divisionCode && expectedReturn == 42) {
