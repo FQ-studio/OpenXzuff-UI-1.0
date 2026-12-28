@@ -62,6 +62,7 @@ int usage(bool toError = true) {
         << "  volt check\n"
         << "  volt run\n"
         << "  volt build\n"
+        << "  volt game check [file.xl]\n"
         << "  volt delete <nama_projek>\n";
     return toError ? 2 : 0;
 }
@@ -84,7 +85,28 @@ int main(int argc, char** argv) {
     const fs::path tools = executableDir(argv[0]);
     const fs::path checker = tools / "volt-check";
     const fs::path compiler = tools / "volt-compiler";
+    const fs::path gameChecker = tools / "volt-game-check";
     const fs::path root = fs::current_path();
+
+    if (command == "game") {
+        if (argc < 3 || argc > 4 || std::string_view(argv[2]) != "check") return usage();
+        if (!fs::is_regular_file(gameChecker)) {
+            std::cerr << "volt game check: Game checker executable not found: " << gameChecker << '\\n';
+            return 1;
+        }
+        fs::path source;
+        if (argc == 4) {
+            source = fs::path(argv[3]);
+        } else {
+            if (requireProject(root, "game check") != 0) return 1;
+            source = projectSource(root);
+        }
+        if (!fs::is_regular_file(source)) {
+            std::cerr << "volt game check: source file not found: " << source << '\\n';
+            return 1;
+        }
+        return invoke(gameChecker, {source});
+    }
 
     if (command == "create") {
         if (argc != 3 || !validName(argv[2])) return usage();
