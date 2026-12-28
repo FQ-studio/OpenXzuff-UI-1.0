@@ -44,6 +44,12 @@ set_tests_properties(volt-cli-command-smoke PROPERTIES DEPENDS volt-cli-help)
 # Volt Lang Game syntax parser and semantic validator.
 add_executable(volt-game-check language/volt-lang/game/game_parser.cpp)
 target_compile_options(volt-game-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-game-check-valid-2d
+    COMMAND volt-game-check ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/game/tests/valid_2d.xl
+)
+add_test(NAME volt-game-check-valid-25d
+    COMMAND volt-game-check ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/game/tests/valid_25d.xl
+)
 add_test(NAME volt-game-check-valid-3d
     COMMAND volt-game-check ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/game/tests/valid_3d.xl
 )
