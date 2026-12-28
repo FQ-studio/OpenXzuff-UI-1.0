@@ -288,6 +288,9 @@ int main(int argc, char** argv) {
     const std::string inputPath = argv[1];
 #endif
     try {
+        if (!std::string_view(inputPath).ends_with(".xl")) {
+            throw std::runtime_error("Volt source files must use the .xl extension");
+        }
         std::ifstream input(inputPath, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open input source file");
         const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
