@@ -1,0 +1,5 @@
+@address_alias {
+    FIRST = SECOND;
+    SECOND = FIRST;
+}
+@main
