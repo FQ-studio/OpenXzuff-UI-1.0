@@ -20,7 +20,7 @@ module Hello;
 
 import System.Console;
 
-function main() returns i32 {
+@main returns i32 {
     constant version: i32 = 1;
     constant title: string = "OpenXzuff UI";
 
