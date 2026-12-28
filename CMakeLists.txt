@@ -64,6 +64,23 @@ target_compile_options(volt-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-
 add_test(NAME volt-check-valid-source
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
 )
+
+# Volt Address Alias (VAA) parser and semantic validation.
+add_test(NAME volt-vaa-valid-aliases
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/vaa_valid.xl
+)
+add_test(NAME volt-vaa-rejects-circular-alias
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/vaa_circular.xl
+)
+set_tests_properties(volt-vaa-rejects-circular-alias PROPERTIES WILL_FAIL TRUE)
+add_test(NAME volt-vaa-rejects-unknown-alias
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/vaa_unknown.xl
+)
+set_tests_properties(volt-vaa-rejects-unknown-alias PROPERTIES WILL_FAIL TRUE)
+add_test(NAME volt-vaa-rejects-duplicate-name
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/vaa_duplicate.xl
+)
+set_tests_properties(volt-vaa-rejects-duplicate-name PROPERTIES WILL_FAIL TRUE)
 add_test(NAME volt-check-implicit-main-default
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/main_default.xl
 )
