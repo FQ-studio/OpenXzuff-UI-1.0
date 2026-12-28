@@ -440,6 +440,102 @@ void verifyIr(const VoltIrModule& module) {
         throw std::runtime_error("IR verifier: folded return value does not match instructions");
     }
 }
+
+struct IrOptimizationStats {
+    std::size_t commonSubexpressions = 0;
+    std::size_t deadInstructions = 0;
+    std::size_t foldedInstructions = 0;
+};
+
+IrOptimizationStats optimizeIr(VoltIrModule& module) {
+    verifyIr(module);
+    IrOptimizationStats stats;
+    const auto isBinary = [](IrOpcode opcode) {
+        return opcode == IrOpcode::AddI32 || opcode == IrOpcode::SubtractI32 ||
+               opcode == IrOpcode::MultiplyI32 || opcode == IrOpcode::DivideI32;
+    };
+
+    // CSE: remap operands first, then reuse identical pure IR operations.
+    std::vector<std::uint32_t> valueMap(module.instructions.size());
+    std::vector<IrInstruction> commoned;
+    commoned.reserve(module.instructions.size());
+    std::unordered_map<std::string, std::uint32_t> expressions;
+    for (std::size_t i = 0; i < module.instructions.size(); ++i) {
+        IrInstruction instruction = module.instructions[i];
+        if (instruction.opcode != IrOpcode::ConstantI32) {
+            instruction.lhs = valueMap.at(instruction.lhs);
+        }
+        if (isBinary(instruction.opcode)) {
+            instruction.rhs = valueMap.at(instruction.rhs);
+            if (instruction.opcode == IrOpcode::AddI32 || instruction.opcode == IrOpcode::MultiplyI32) {
+                if (instruction.rhs < instruction.lhs) std::swap(instruction.lhs, instruction.rhs);
+            }
+        }
+        const std::string key =
+            std::to_string(static_cast<unsigned>(instruction.opcode)) + ":" +
+            std::to_string(static_cast<unsigned>(instruction.type)) + ":" +
+            std::to_string(instruction.lhs) + ":" + std::to_string(instruction.rhs) + ":" +
+            std::to_string(instruction.immediate);
+        const auto found = expressions.find(key);
+        if (found != expressions.end()) {
+            valueMap[i] = found->second;
+            ++stats.commonSubexpressions;
+        } else {
+            const auto newValue = static_cast<std::uint32_t>(commoned.size());
+            expressions.emplace(key, newValue);
+            valueMap[i] = newValue;
+            commoned.push_back(instruction);
+        }
+    }
+    const std::uint32_t commonedReturn = valueMap.at(module.returnValue);
+
+    // DCE: retain only the dependency graph reachable from the return value.
+    std::vector<bool> live(commoned.size(), false);
+    std::vector<std::uint32_t> worklist{commonedReturn};
+    while (!worklist.empty()) {
+        const auto value = worklist.back();
+        worklist.pop_back();
+        if (live.at(value)) continue;
+        live[value] = true;
+        const auto& instruction = commoned[value];
+        if (instruction.opcode != IrOpcode::ConstantI32) worklist.push_back(instruction.lhs);
+        if (isBinary(instruction.opcode)) worklist.push_back(instruction.rhs);
+    }
+    std::vector<std::uint32_t> liveMap(commoned.size(), 0);
+    std::vector<IrInstruction> compacted;
+    compacted.reserve(commoned.size());
+    for (std::size_t i = 0; i < commoned.size(); ++i) {
+        if (!live[i]) {
+            ++stats.deadInstructions;
+            continue;
+        }
+        IrInstruction instruction = commoned[i];
+        if (instruction.opcode != IrOpcode::ConstantI32) instruction.lhs = liveMap[instruction.lhs];
+        if (isBinary(instruction.opcode)) instruction.rhs = liveMap[instruction.rhs];
+        liveMap[i] = static_cast<std::uint32_t>(compacted.size());
+        compacted.push_back(instruction);
+    }
+    module.instructions = std::move(compacted);
+    module.returnValue = liveMap.at(commonedReturn);
+
+    // The current frontend's supported subset is compile-time constant i32.
+    // Fold its verified return dependency graph to a single constant value.
+    const std::int32_t folded = evaluateIr(module);
+    if (module.instructions.size() > 1 ||
+        module.instructions[0].opcode != IrOpcode::ConstantI32) {
+        stats.foldedInstructions = module.instructions.size() - 1;
+        IrInstruction constant{};
+        constant.opcode = IrOpcode::ConstantI32;
+        constant.type = VoltType::I32;
+        constant.immediate = folded;
+        module.instructions.assign(1, constant);
+        module.returnValue = 0;
+    }
+    module.foldedReturn = folded;
+    verifyIr(module);
+    return stats;
+}
+
 #ifndef XZUFF_CHECKER_MODE
 std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
     verifyIr(module);
@@ -723,6 +819,40 @@ int selfTest() {
         std::cerr << "FAIL: linear-scan allocator emits stack spill stores and reloads\n";
         return 1;
     }
+    VoltIrModule optimizerFixture;
+    const auto addConstant = [&](std::int32_t value) {
+        IrInstruction instruction{};
+        instruction.opcode = IrOpcode::ConstantI32;
+        instruction.type = VoltType::I32;
+        instruction.immediate = value;
+        optimizerFixture.instructions.push_back(instruction);
+        return static_cast<std::uint32_t>(optimizerFixture.instructions.size() - 1);
+    };
+    const auto leftConstant = addConstant(3);
+    const auto rightConstant = addConstant(4);
+    IrInstruction firstAdd{};
+    firstAdd.opcode = IrOpcode::AddI32;
+    firstAdd.type = VoltType::I32;
+    firstAdd.lhs = leftConstant;
+    firstAdd.rhs = rightConstant;
+    optimizerFixture.instructions.push_back(firstAdd);
+    optimizerFixture.instructions.push_back(firstAdd); // duplicate expression for CSE
+    IrInstruction deadMultiply{};
+    deadMultiply.opcode = IrOpcode::MultiplyI32;
+    deadMultiply.type = VoltType::I32;
+    deadMultiply.lhs = leftConstant;
+    deadMultiply.rhs = rightConstant;
+    optimizerFixture.instructions.push_back(deadMultiply); // unused result for DCE
+    optimizerFixture.returnValue = 3;
+    optimizerFixture.foldedReturn = evaluateIr(optimizerFixture);
+    const auto optimizerStats = optimizeIr(optimizerFixture);
+    if (optimizerStats.commonSubexpressions != 1 || optimizerStats.deadInstructions != 1 ||
+        optimizerFixture.instructions.size() != 1 ||
+        optimizerFixture.instructions[0].opcode != IrOpcode::ConstantI32 ||
+        optimizerFixture.foldedReturn != 7) {
+        std::cerr << "FAIL: Volt optimizer CSE, DCE and constant folding\\n";
+        return 1;
+    }
     const auto zero = emitReturn(0);
     const std::vector<std::uint8_t> expectedZero{0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (zero != expectedZero) {
@@ -911,7 +1041,10 @@ int main(int argc, char** argv) {
         Parser parser(Lexer(source).scan());
         auto parsedExpression = parser.parseMainReturn();
         const VoltAstModule ast = buildAstForSupportedMain(std::move(parsedExpression));
-        const VoltIrModule ir = lowerToTypedIr(ast);
+        VoltIrModule ir = lowerToTypedIr(ast);
+        verifyIr(ir);
+        const IrOptimizationStats optimization = optimizeIr(ir);
+        (void)optimization;
         verifyIr(ir);
         const auto returnValue = ir.foldedReturn;
 #ifdef XZUFF_CHECKER_MODE
