@@ -446,14 +446,14 @@ void verifyIr(const VoltIrModule& module) {
 #ifndef XZUFF_CHECKER_MODE
 std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
     verifyIr(module);
-    const std::int32_t returnValue = module.foldedReturn;
-    // Gravity Kernel ABI v1: a0 carries the exit status; a7 carries syscall ID 0 for Exit.
-    // Build any signed i32 using LUI+ADDIW when the low 12 bits are nonzero.
-    // ADDIW sign-extends the resulting 32-bit value, which is essential at
-    // INT32_MAX where the rounded LUI immediate has bit 19 set.
-    const std::int64_t value = returnValue;
-    const std::int64_t upper = (value + 0x800) >> 12;
-    const std::int64_t lower = value - (upper * 4096);
+    // Gravity Kernel ABI v1: a0 = exit status, a7 = Exit syscall 0.
+    // Virtual IR values map to t0-t6 and s0-s10 (x5-x31). This initial
+    // allocator deliberately rejects pressure instead of silently clobbering.
+    constexpr std::uint32_t firstValueRegister = 5U;
+    constexpr std::uint32_t valueRegisterCount = 27U;
+    if (module.instructions.size() > valueRegisterCount) {
+        throw std::runtime_error("RV64 backend register limit exceeded (27 live IR values; spilling is not implemented)");
+    }
     std::vector<std::uint8_t> code;
     const auto emit = [&code](std::uint32_t instruction) {
         code.push_back(static_cast<std::uint8_t>(instruction & 0xFFU));
@@ -461,15 +461,60 @@ std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
         code.push_back(static_cast<std::uint8_t>((instruction >> 16U) & 0xFFU));
         code.push_back(static_cast<std::uint8_t>((instruction >> 24U) & 0xFFU));
     };
-    if (upper == 0) {
-        emit((static_cast<std::uint32_t>(lower) & 0xFFFU) << 20U | (10U << 7U) | 0x13U); // addi a0, zero, lower
-    } else {
-        const auto upper20 = static_cast<std::uint32_t>(upper) & 0xFFFFFU;
-        emit((upper20 << 12U) | (10U << 7U) | 0x37U); // lui a0, upper20
-        if (lower != 0) {
-            const auto lower12 = static_cast<std::uint32_t>(lower) & 0xFFFU;
-            emit((lower12 << 20U) | (10U << 15U) | (10U << 7U) | 0x1BU); // addiw a0, a0, lower; sign-extend i32
+    const auto emitI32 = [&](std::uint32_t rd, std::int32_t immediate) {
+        const std::int64_t value = immediate;
+        const std::int64_t upper = (value + 0x800) >> 12;
+        const std::int64_t lower = value - (upper * 4096);
+        if (upper == 0) {
+            emit((static_cast<std::uint32_t>(lower) & 0xFFFU) << 20U | (rd << 7U) | 0x13U);
+        } else {
+            const auto upper20 = static_cast<std::uint32_t>(upper) & 0xFFFFFU;
+            emit((upper20 << 12U) | (rd << 7U) | 0x37U); // lui rd, upper20
+            if (lower != 0) {
+                const auto lower12 = static_cast<std::uint32_t>(lower) & 0xFFFU;
+                emit((lower12 << 20U) | (rd << 15U) | (rd << 7U) | 0x1BU); // addiw rd, rd, lower
+            }
         }
+    };
+    const auto emitR = [&](std::uint32_t rd, std::uint32_t rs1, std::uint32_t rs2,
+                           std::uint32_t funct3, std::uint32_t funct7) {
+        emit((funct7 << 25U) | (rs2 << 20U) | (rs1 << 15U) |
+             (funct3 << 12U) | (rd << 7U) | 0x33U);
+    };
+
+    if (module.instructions.size() == 1 &&
+        module.instructions[0].opcode == IrOpcode::ConstantI32) {
+        // Preserve the compact entry-only sequence for a single constant.
+        emitI32(10U, module.foldedReturn);
+    } else {
+        for (std::size_t i = 0; i < module.instructions.size(); ++i) {
+            const auto& instruction = module.instructions[i];
+            const std::uint32_t rd = firstValueRegister + static_cast<std::uint32_t>(i);
+            const std::uint32_t rs1 = firstValueRegister + instruction.lhs;
+            const std::uint32_t rs2 = firstValueRegister + instruction.rhs;
+            switch (instruction.opcode) {
+            case IrOpcode::ConstantI32:
+                emitI32(rd, instruction.immediate);
+                break;
+            case IrOpcode::NegateI32:
+                emitR(rd, 0U, rs1, 0U, 0x20U); // sub rd, zero, rs1
+                break;
+            case IrOpcode::AddI32:
+                emitR(rd, rs1, rs2, 0U, 0U); // add
+                break;
+            case IrOpcode::SubtractI32:
+                emitR(rd, rs1, rs2, 0U, 0x20U); // sub
+                break;
+            case IrOpcode::MultiplyI32:
+                emitR(rd, rs1, rs2, 0U, 0x01U); // mul (RISC-V M extension)
+                break;
+            case IrOpcode::DivideI32:
+                emitR(rd, rs1, rs2, 4U, 0x01U); // div (RISC-V M extension)
+                break;
+            }
+        }
+        const std::uint32_t resultRegister = firstValueRegister + module.returnValue;
+        emit((0U << 20U) | (resultRegister << 15U) | (10U << 7U) | 0x13U); // addi a0, result, 0
     }
     emit((17U << 7U) | 0x13U); // addi a7, zero, Exit syscall 0
     emit(0x00000073U); // ecall
@@ -628,7 +673,7 @@ int main(int argc, char** argv) {
                   << "  --emit=exl                Emit a Gravity Kernel .exl executable\n"
                   << "  --check <input.xl>        Validate source without code generation\n"
                   << "  -o <output.exl>           Set output file\n"
-                  << "Current frontend subset: @main and constant i32 return values.\n";
+                  << "Current frontend subset: @main with compile-time i32 arithmetic expressions.\n";
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
