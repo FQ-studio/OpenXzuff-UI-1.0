@@ -4,7 +4,7 @@
 
 ## Checks performed
 
-- Required `function main() returns i32 { return INTEGER; }` structure.
+- Required `@main returns i32 { return INTEGER; }` structure.
 - Missing, duplicated, reordered, or trailing tokens.
 - Signed i32 literal range.
 - Invalid characters and malformed integer literals.
