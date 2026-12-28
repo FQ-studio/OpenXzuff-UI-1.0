@@ -31,7 +31,12 @@ int main(int argc, char** argv) {
     using openxzuff::kernel::validate_xexe;
     bool ok = true;
     auto file = validFile();
-    if (argc == 2) {
+    std::int32_t expectedReturn = 42;
+    if (argc == 3) {
+        try { expectedReturn = static_cast<std::int32_t>(std::stoi(argv[2])); }
+        catch (...) { std::cerr << "FAIL: expected return value must be an integer\\n"; return 2; }
+    }
+    if (argc == 2 || argc == 3) {
         std::ifstream input(argv[1], std::ios::binary);
         if (!input) {
             std::cerr << "FAIL: cannot open .xexe input file\n";
