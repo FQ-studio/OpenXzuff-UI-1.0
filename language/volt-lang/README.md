@@ -56,6 +56,7 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 
 The current compiler milestone is deliberately limited:
 - Lexer and parser for the implemented `@main` entry-point subset.
+- A first AST, `i32` entry-point type check, typed IR lowering and IR verification stage for constant returns.
 - Implicit `i32` return type and default exit value `0`.
 - Constant signed `i32` return values.
 - Validation of the implemented `@address_alias` declarations.
