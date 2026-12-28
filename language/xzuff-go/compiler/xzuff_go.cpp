@@ -683,6 +683,31 @@ int selfTest() {
         std::cerr << "FAIL: typed IR preserves unary negation\n";
         return 1;
     }
+    auto pressureAst = astInteger(1);
+    for (int i = 0; i < 40; ++i) {
+        pressureAst = astBinary(AstExprKind::Add, astInteger(1), std::move(pressureAst));
+    }
+    const auto pressureIr = lowerToTypedIr(buildAstForSupportedMain(std::move(pressureAst)));
+    if (pressureIr.foldedReturn != 41) {
+        std::cerr << "FAIL: register-pressure fixture constant result\n";
+        return 1;
+    }
+    const auto pressureCode = generateRv64(pressureIr);
+    bool hasSpillStore = false;
+    bool hasSpillLoad = false;
+    for (std::size_t i = 0; i + 3 < pressureCode.size(); i += 4) {
+        const std::uint32_t instruction =
+            static_cast<std::uint32_t>(pressureCode[i]) |
+            (static_cast<std::uint32_t>(pressureCode[i + 1]) << 8U) |
+            (static_cast<std::uint32_t>(pressureCode[i + 2]) << 16U) |
+            (static_cast<std::uint32_t>(pressureCode[i + 3]) << 24U);
+        hasSpillStore = hasSpillStore || (instruction & 0x7FU) == 0x23U;
+        hasSpillLoad = hasSpillLoad || (instruction & 0x7FU) == 0x03U;
+    }
+    if (!hasSpillStore || !hasSpillLoad) {
+        std::cerr << "FAIL: linear-scan allocator emits stack spill stores and reloads\n";
+        return 1;
+    }
     const auto zero = emitReturn(0);
     const std::vector<std::uint8_t> expectedZero{0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (zero != expectedZero) {
