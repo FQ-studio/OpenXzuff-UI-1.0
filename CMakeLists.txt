@@ -91,6 +91,17 @@ add_test(NAME volt-executable-validation
 )
 set_tests_properties(volt-executable-validation PROPERTIES DEPENDS volt-compile-fixture)
 
+# Verify that the bare @main entry point emits the default i32 exit value 0.
+add_test(NAME volt-compile-default-main
+    COMMAND volt-compiler
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/main_default.xl
+        ${CMAKE_CURRENT_BINARY_DIR}/default_main.exl
+)
+add_test(NAME volt-default-main-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/default_main.exl
+)
+set_tests_properties(volt-default-main-executable-validation PROPERTIES DEPENDS volt-compile-default-main)
+
 
 # SBI wrapper can be host-smoke-tested without executing privileged ecalls.
 add_executable(sbi-smoke tests/sbi_smoke.cpp)
