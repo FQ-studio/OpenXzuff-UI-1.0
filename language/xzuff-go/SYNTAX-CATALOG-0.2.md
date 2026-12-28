@@ -14,7 +14,7 @@ module Demo.Greeting;
 import System.Console;
 import System.Time;
 
-function main() returns i32 {
+@main returns i32 {
     Console.write("Hai daripada Volt Lang!");
     return 0;
 }
@@ -164,7 +164,7 @@ function showWelcome(name: string) returns void {
     Console.write(name);
 }
 
-function main() returns i32 {
+@main returns i32 {
     constant answer: i32 = add(20, 22);
     Console.writeNumber(answer);
     return 0;
@@ -188,7 +188,7 @@ record WindowInfo {
     visible: bool;
 }
 
-function main() returns i32 {
+@main returns i32 {
     variable origin: Point = Point { x: 0, y: 0 };
     Console.writeNumber(origin.x);
     return 0;
@@ -248,7 +248,7 @@ function findUser(id: u32) returns optional<string> {
 ```volt
 result<Config, ConfigError> loadConfig(string path);
 
-function main() returns i32 {
+@main returns i32 {
     variable loaded = loadConfig("system.cfg");
 
     on success config = loaded {
@@ -301,7 +301,7 @@ Nama API berikut ialah contoh API yang dicadangkan, bukan bukti bahawa pemacu at
 import Xzuff.Display;
 import Xzuff.Input;
 
-function main() returns i32 {
+@main returns i32 {
     Display.clear(0x101820);
     Display.writeText(24, 24, "OpenXzuff Desktop");
 
@@ -320,7 +320,7 @@ task function refreshDesktop() returns void {
     Desktop.refreshIcons();
 }
 
-function main() returns i32 {
+@main returns i32 {
     Scheduler.start(refreshDesktop);
     return 0;
 }
@@ -368,13 +368,13 @@ test "boot starts in starting state" {
 ## 22. Titik masuk program
 
 ```volt
-function main() returns i32 {
+@main returns i32 {
     Console.write("Volt Lang berjalan");
     return 0;
 }
 ```
 
-Draft awal menetapkan `main` sebagai titik masuk konvensional. Format executable, calling convention, pengendalian ralat, layout memori dan ABI RV64 perlu ditetapkan sebelum binari boleh dijalankan pada Gravity Kernel.
+Volt Lang menetapkan blok `@main` sebagai titik masuk rasmi; sintaks fungsi `function main()` bukan titik masuk yang disokong. Format executable, calling convention, pengendalian ralat, layout memori dan ABI RV64 perlu ditetapkan sebelum binari boleh dijalankan pada Gravity Kernel.
 
 ## Status pelaksanaan
 
