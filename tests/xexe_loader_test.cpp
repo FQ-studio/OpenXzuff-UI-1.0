@@ -58,7 +58,21 @@ int main(int argc, char** argv) {
             std::cerr << "FAIL: fourth argument must be 'expression'\n";
             return 2;
         }
-        if (expressionCode && expectedReturn == -42) {
+        const bool divisionCode = argc == 4 && std::string(argv[3]) == "division";
+        if (argc == 4 && !expressionCode && !divisionCode) {
+            std::cerr << "FAIL: fourth argument must be 'expression' or 'division'\\n";
+            return 2;
+        }
+        if (divisionCode && expectedReturn == 42) {
+            expectedCode = {
+                0x93, 0x02, 0x40, 0x05, // addi t0, zero, 84
+                0x13, 0x03, 0x20, 0x00, // addi t1, zero, 2
+                0xB3, 0xC3, 0x62, 0x02, // div t2, t0, t1
+                0x13, 0x85, 0x03, 0x00, // addi a0, t2, 0
+                0x93, 0x08, 0x00, 0x00, // addi a7, zero, 0
+                0x73, 0x00, 0x00, 0x00  // ecall
+            };
+        } else if (expressionCode && expectedReturn == -42) {
             expectedCode = {
                 0x93, 0x02, 0xA0, 0x02, // addi t0, zero, 42
                 0x33, 0x03, 0x50, 0x40, // sub t1, zero, t0
