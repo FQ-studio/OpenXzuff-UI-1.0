@@ -1,1 +1,3 @@
-@main {\n    return 42;\n}\n
+@main {
+    return 42;
+}
