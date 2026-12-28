@@ -1,35 +1,35 @@
-# Xzuff Go — Katalog Sintaks Draft 0.2
+# Volt Lang — Katalog Sintaks Draft 0.2
 
 > Status: cadangan reka bentuk bahasa. Contoh dalam dokumen ini belum semuanya disokong oleh compiler. Jangan anggap ia boleh dikompil atau dijalankan sehingga lexer, parser, type checker, runtime dan code generator melaksanakannya.
 
-Xzuff Go ialah bahasa baharu untuk aplikasi dan perisian sistem OpenXzuff UI. Namanya tidak bermaksud ia bahasa Go daripada Google. Sintaksnya menggunakan kata kunci deskriptif seperti `function`, `constant`, `variable`, `returns`, `when`, dan `choose`. Reka bentuk ini sengaja mengelakkan bentuk Rust seperti `fn`, `let`, `->`, dan `::`.
+Volt Lang ialah bahasa baharu untuk aplikasi dan perisian sistem OpenXzuff UI. Namanya tidak bermaksud ia bahasa Go daripada Google. Sintaksnya menggunakan kata kunci deskriptif seperti `function`, `constant`, `variable`, `returns`, `when`, dan `choose`. Reka bentuk ini sengaja mengelakkan bentuk Rust seperti `fn`, `let`, `->`, dan `::`.
 
 ## 1. Fail, modul dan import
 
-Fail sumber menggunakan sambungan `.xgo`.
+Fail sumber menggunakan sambungan `.xl`.
 
-```xgo
+```volt
 module Demo.Greeting;
 
 import System.Console;
 import System.Time;
 
 function main() returns i32 {
-    Console.write("Hai daripada Xzuff Go!");
+    Console.write("Hai daripada Volt Lang!");
     return 0;
 }
 ```
 
 Alias import:
 
-```xgo
+```volt
 import Graphics.Drawing as Draw;
 import Storage.Files as Files;
 ```
 
 ## 2. Pemalar dan pemboleh ubah
 
-```xgo
+```volt
 constant productName: string = "OpenXzuff UI";
 constant releaseNumber: u32 = 1;
 
@@ -42,14 +42,14 @@ isReady = true;
 
 Nilai yang jenisnya boleh disimpulkan:
 
-```xgo
+```volt
 variable retries = 3;
 constant welcome = "Selamat datang";
 ```
 
 ## 3. Jenis data asas
 
-```xgo
+```volt
 variable enabled: bool = true;
 variable smallNumber: i8 = -8;
 variable count: i32 = 120;
@@ -64,7 +64,7 @@ Jenis awal yang dicadangkan: `void`, `bool`, `char`, `string`, `i8`, `i16`, `i32
 
 ## 4. Operator
 
-```xgo
+```volt
 variable total: i32 = 8 + 4;
 variable difference: i32 = 8 - 4;
 variable product: i32 = 8 * 4;
@@ -80,7 +80,7 @@ variable inverted: bool = not enabled;
 
 ## 5. Pilihan bersyarat
 
-```xgo
+```volt
 when score >= 100 {
     Console.write("Hebat!");
 } otherwise when score >= 50 {
@@ -92,7 +92,7 @@ when score >= 100 {
 
 ## 6. Pilihan nilai
 
-```xgo
+```volt
 variable accessLevel: i32 = 2;
 
 choose accessLevel {
@@ -111,7 +111,7 @@ choose accessLevel {
 
 Gelung selagi syarat benar:
 
-```xgo
+```volt
 variable attempt: i32 = 0;
 
 repeat while attempt < 3 {
@@ -122,7 +122,7 @@ repeat while attempt < 3 {
 
 Gelung julat:
 
-```xgo
+```volt
 repeat index from 0 until 5 {
     Console.writeNumber(index);
 }
@@ -130,7 +130,7 @@ repeat index from 0 until 5 {
 
 Ulang bilangan kali:
 
-```xgo
+```volt
 repeat 4 times {
     Console.write("Xzuff");
 }
@@ -138,7 +138,7 @@ repeat 4 times {
 
 Keluar atau langkau satu pusingan:
 
-```xgo
+```volt
 repeat while true {
     when shouldStop() {
         leave;
@@ -154,7 +154,7 @@ repeat while true {
 
 ## 8. Fungsi
 
-```xgo
+```volt
 function add(left: i32, right: i32) returns i32 {
     return left + right;
 }
@@ -175,7 +175,7 @@ Fungsi tanpa nilai pulangan boleh ditulis dengan `returns void`. Parameter dan n
 
 ## 9. Rekod data
 
-```xgo
+```volt
 record Point {
     x: i32;
     y: i32;
@@ -197,7 +197,7 @@ function main() returns i32 {
 
 ## 10. Enum
 
-```xgo
+```volt
 enum BootState {
     Starting,
     LoadingDrivers,
@@ -211,7 +211,7 @@ variable boot: BootState = BootState.Starting;
 
 ## 11. Array dan senarai
 
-```xgo
+```volt
 variable scores: array<i32> = [10, 20, 30, 40];
 variable firstScore: i32 = scores[0];
 
@@ -221,7 +221,7 @@ Console.writeNumber(firstScore);
 
 ## 12. Rentetan dan interpolasi
 
-```xgo
+```volt
 variable username: string = "Faqih";
 variable greeting: string = "Hai, ${username}!";
 Console.write(greeting);
@@ -231,7 +231,7 @@ Interpolasi `${...}` ialah cadangan sintaks; compiler perlu menentukan peraturan
 
 ## 13. Jenis pilihan dan nilai kosong
 
-```xgo
+```volt
 function findUser(id: u32) returns optional<string> {
     when id == 1 {
         return some("Pengguna");
@@ -245,7 +245,7 @@ function findUser(id: u32) returns optional<string> {
 
 ## 14. Pengendalian ralat
 
-```xgo
+```volt
 result<Config, ConfigError> loadConfig(string path);
 
 function main() returns i32 {
@@ -266,7 +266,7 @@ Blok `on success` dan `on failure` ialah cadangan sintaks. Perincian jenis `resu
 
 ## 15. Antara muka dan pelaksanaan
 
-```xgo
+```volt
 interface Drawable {
     function draw() returns void;
 }
@@ -283,7 +283,7 @@ record Panel implements Drawable {
 
 ## 16. Ruang nama
 
-```xgo
+```volt
 namespace Desktop.Settings {
     constant defaultScale: u32 = 100;
 
@@ -297,7 +297,7 @@ namespace Desktop.Settings {
 
 Nama API berikut ialah contoh API yang dicadangkan, bukan bukti bahawa pemacu atau servis kernel telah tersedia.
 
-```xgo
+```volt
 import Xzuff.Display;
 import Xzuff.Input;
 
@@ -315,7 +315,7 @@ function main() returns i32 {
 
 ## 18. Tugas dan kerja serentak
 
-```xgo
+```volt
 task function refreshDesktop() returns void {
     Desktop.refreshIcons();
 }
@@ -330,7 +330,7 @@ function main() returns i32 {
 
 ## 19. Pengurusan sumber
 
-```xgo
+```volt
 using file = Files.open("settings.cfg") {
     variable contents: string = file.readText();
     Console.write(contents);
@@ -341,7 +341,7 @@ Blok `using` dicadangkan untuk memastikan sumber ditutup secara automatik apabil
 
 ## 20. Ciri aras rendah untuk sistem
 
-```xgo
+```volt
 memory region Framebuffer size 4096 aligned 64;
 
 function readStatus() returns u64 {
@@ -353,7 +353,7 @@ Sintaks aras rendah seperti pemetaan memori, daftar perkakasan dan operasi atomi
 
 ## 21. Ujian
 
-```xgo
+```volt
 test "add returns the sum" {
     verify add(2, 3) equals 5;
 }
@@ -367,9 +367,9 @@ test "boot starts in starting state" {
 
 ## 22. Titik masuk program
 
-```xgo
+```volt
 function main() returns i32 {
-    Console.write("Xzuff Go berjalan");
+    Console.write("Volt Lang berjalan");
     return 0;
 }
 ```
