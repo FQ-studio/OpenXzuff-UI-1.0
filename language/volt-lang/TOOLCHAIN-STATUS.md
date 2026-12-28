@@ -20,10 +20,12 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Lexer with source line/column tracking and comments.
 - Parser for the implemented `@main` subset, including constant `i32` arithmetic with precedence, unary signs and parentheses.
 - Compile-time validation for division by zero and signed `i32` arithmetic overflow.
-- Explicit AST node for the supported entry point and its `i32` constant return.
-- Semantic type check for the entry-point return type.
-- Typed IR lowering and an IR verifier for the currently supported constant-return operation.
-- RV64 code generation consumes verified typed IR, rather than a parser result directly.
+- Explicit expression-tree AST nodes for integer literals, unary negation, addition, subtraction, multiplication and division.
+- Semantic `i32` checks for the entry point and expression tree.
+- Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
+- IR structural verifier checks instruction types, definition-before-use ordering and the return-value reference.
+- Constant IR evaluator performs signed `i32` overflow and division-by-zero checks; current source expressions remain compile-time constants.
+- RV64 code generation consumes the verified IR's folded return value, rather than a parser result directly.
 - Implicit `i32` return type; an empty `@main` returns 0.
 - Constant signed `i32` return expressions using `+`, `-`, `*`, `/`, unary `+`/`-` and parentheses, with range validation.
 - `@address_alias` declaration validation, including duplicate, unknown and circular alias checks.
@@ -34,7 +36,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 
 ## Not implemented yet
 
-The current frontend is not a complete implementation of Volt Lang. Arithmetic expressions are currently constant-folded during parsing; this does not yet implement runtime expressions or variables. In particular, do not claim the following are finished:
+The current frontend is not a complete implementation of Volt Lang. Arithmetic expressions now build a real AST and typed operation IR, then are evaluated by the current constant-expression evaluator before code generation; this does not yet implement runtime expressions or variables. In particular, do not claim the following are finished:
 
 - Full Volt Basic grammar, modules, functions, variables, expressions, generics and standard library.
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
