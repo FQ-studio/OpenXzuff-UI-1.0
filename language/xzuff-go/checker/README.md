@@ -4,7 +4,7 @@
 
 ## Checks performed
 
-- Required `@main returns i32 { return INTEGER; }` structure.
+- Required `@main` entry point; accepts the shorthand `@main` (implicit `i32`, exit value `0`) or an optional block with an explicit integer return.
 - Missing, duplicated, reordered, or trailing tokens.
 - Signed i32 literal range.
 - Invalid characters and malformed integer literals.
