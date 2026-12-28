@@ -27,11 +27,11 @@ if(NOT build_result EQUAL 0)
   message(FATAL_ERROR "xgo build failed (${build_result})\n${build_out}\n${build_err}")
 endif()
 
-if(NOT EXISTS "${WORK_DIR}/build/CliSmoke.xexe")
+if(NOT EXISTS "${WORK_DIR}/build/CliSmoke.exl")
   message(FATAL_ERROR "xgo build did not create the expected .xexe")
 endif()
 
-file(WRITE "${WORK_DIR}/src/main.xgo" "function main() returns i32 {\n    return 2147483648;\n}\n")
+file(WRITE "${WORK_DIR}/src/main.xl" "function main() returns i32 {\n    return 2147483648;\n}\n")
 execute_process(COMMAND "${XGO}" check WORKING_DIRECTORY "${WORK_DIR}"
   RESULT_VARIABLE bad_check_result OUTPUT_VARIABLE bad_check_out ERROR_VARIABLE bad_check_err)
 if(bad_check_result EQUAL 0)
