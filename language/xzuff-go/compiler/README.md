@@ -5,12 +5,12 @@ This is a real but deliberately limited C++20 compiler implementation. It is not
 ## Supported source subset
 
 ```volt
-function main() returns i32 {
+@main returns i32 {
     return 42;
 }
 ```
 
-Only one `main` function returning a signed integer literal is supported. The literal must fit signed 32-bit range (-2147483648 through 2147483647). The compiler splits larger immediates into RV64 `lui` and `addiw` instructions; `addiw` sign-extends the final 32-bit result. The lexer handles identifiers, decimal integer literals, punctuation, whitespace and `//` comments. Unsupported statements and trailing tokens are rejected.
+Only one `@main` entry block returning a signed integer literal is supported. The literal must fit signed 32-bit range (-2147483648 through 2147483647). The compiler splits larger immediates into RV64 `lui` and `addiw` instructions; `addiw` sign-extends the final 32-bit result. The lexer handles identifiers, decimal integer literals, punctuation, whitespace and `//` comments. Unsupported statements and trailing tokens are rejected.
 
 ## Output: OpenXzuff `.exl`
 
@@ -58,7 +58,7 @@ A separate `volt-check` executable is built from the same lexer and parser sourc
 ./build/volt-check --json language/xzuff-go/tests/return_42.xl
 ```
 
-The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar is still only the current `main() returns i32 { return INTEGER; }` subset; it is not yet a full Volt Lang linter or type checker.
+The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar is still only the current `@main returns i32 { return INTEGER; }` subset; it is not yet a full Volt Lang linter or type checker.
 
 ## User-facing `volt` CLI
 
