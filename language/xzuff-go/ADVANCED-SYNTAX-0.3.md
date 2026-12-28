@@ -16,7 +16,7 @@ function makePair<A, B>(first: A, second: B) returns Pair<A, B> {
     return Pair<A, B> { first: first, second: second };
 }
 
-@main returns i32 {
+@main {
     constant point = makePair<i32, i32>(12, 24);
     return point.first;
 }
@@ -78,7 +78,7 @@ function readSettings(path: string) returns result<Settings, FileError> {
     return success(Settings.parse(text));
 }
 
-@main returns i32 {
+@main {
     choose readSettings("system.cfg") {
         case success(settings):
             Settings.apply(settings);
@@ -261,7 +261,7 @@ task function loadIcons() returns result<IconSet, LoadError> {
     return await IconStore.loadAll();
 }
 
-@main returns i32 {
+@main {
     variable icons = await loadIcons();
     Desktop.setIcons(icons);
     return 0;
@@ -341,7 +341,7 @@ The compiler or UI runtime must define dependency tracking, update batching and 
 ```xgo
 @entry
 @target("riscv64")
-@main returns i32 {
+@main {
     return 0;
 }
 
@@ -517,7 +517,7 @@ This must eventually validate address width, alignment, access permissions, vola
 ```xgo
 @entry
 @callingConvention("openxzuff-rv64")
-@main returns i32 {
+@main {
     return 0;
 }
 ```
