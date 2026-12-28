@@ -58,7 +58,8 @@ The current compiler milestone is deliberately limited:
 - Lexer and parser for the implemented `@main` entry-point subset.
 - Expression-tree AST, `i32` entry-point/type checks, typed operation IR and IR verification for compile-time integer expressions.
 - RV64IM instruction selection for integer constants, unary negation, addition, subtraction, multiplication and division; arithmetic is emitted as machine instructions rather than replaced by a folded constant.
-- Initial linear register mapping supports up to 27 IR values; register spilling and liveness-based allocation are not implemented.
+- Linear-scan register allocation uses live intervals and reuses registers after last use.
+- Stack spilling/reloading handles register pressure using an aligned stack frame; the current spill-frame limit is 2032 bytes.
 - Implicit `i32` return type and default exit value `0`.
 - Compile-time signed `i32` return expressions.
 - Validation of the implemented `@address_alias` declarations.
