@@ -321,7 +321,7 @@ FFI needs a stable calling convention, symbol resolution and linker support. Inl
 
     @entry
     @target("riscv64")
-    @main returns i32 {
+    @main {
         return 0;
     }
 
@@ -370,7 +370,7 @@ A test runner, expected-failure semantics, panic model and source-level diagnost
         permissions: ["display", "settings.read"];
     }
 
-    @main returns i32 {
+    @main {
         return 0;
     }
 
