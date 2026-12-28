@@ -37,7 +37,7 @@ function main() returns i32 {
 }
 ```
 
-It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` filename extension with the existing Gravity Kernel executable payload/ABI. The wider Basic syntax catalogue, Volt Lang Game 0.2 and the AI/Hardware language sections are not fully implemented by the compiler. The AI and Hardware sections must be integrated from their author-defined specifications without inventing replacement syntax.
+It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` filename extension with the existing Gravity Kernel executable payload/ABI. The wider Basic syntax catalogue and AI/Hardware language sections are not fully implemented. Volt Lang Game has an initial standalone syntax parser/validator and a `volt game check` command; scene execution, rendering, asset import, physics and game packaging are not implemented yet. The AI and Hardware sections must be integrated from their author-defined specifications without inventing replacement syntax.
 
 ## Development sequence
 
@@ -46,6 +46,6 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 3. Preserve the existing Basic, AI and Hardware specifications.
 4. Extend the shared lexer/parser and diagnostics.
 5. Add Hardware parsing and SystemVerilog `.sv` generation using the preserved author syntax; integrate the accepted AI syntax without redesign.
-6. Implement Volt Lang Game 0.2 parsing, AST and semantic checks.
+6. Extend the initial Volt Lang Game parser/validator into complete AST and semantic analysis.
 7. Implement the Game runtime in stages: 2D, 2.5D, then 3D.
 8. Run the full existing CI suite plus Volt-specific conformance and end-to-end game tests.
