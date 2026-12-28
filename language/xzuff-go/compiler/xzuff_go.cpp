@@ -336,12 +336,15 @@ std::string jsonEscape(std::string_view value) {
 #endif // XZUFF_CHECKER_MODE
 
 int main(int argc, char** argv) {
+    std::string inputPath;
 #ifdef XZUFF_CHECKER_MODE
     bool json = false;
-#endif
-#ifdef XZUFF_CHECKER_MODE
-    if (argc == 2 && std::string_view(argv[1]) == "--help") {
-        std::cout << "Usage: volt-check [--json] <input.xl>\n";
+    if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
+        std::cout << "Usage: volt-check [--json] <input.xl>\\n";
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::cout << "Volt Checker 0.2.0-dev\\n";
         return 0;
     }
     int sourceArg = 1;
@@ -350,35 +353,103 @@ int main(int argc, char** argv) {
         sourceArg = 2;
     }
     if (argc != sourceArg + 1) {
-        std::cerr << "Usage: volt-check [--json] <input.xl>\n";
+        std::cerr << "Usage: volt-check [--json] <input.xl>\\n";
         return 2;
     }
-    const std::string inputPath = argv[sourceArg];
+    inputPath = argv[sourceArg];
 #else
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") return selfTest();
-    if (argc == 3 && std::string_view(argv[1]) == "--check") {
-        const std::string inputPath = argv[2];
-        try {
-            std::ifstream input(inputPath, std::ios::binary);
-            if (!input) throw std::runtime_error("cannot open input source file");
-            const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-            Parser parser(Lexer(source).scan());
-            (void)parser.parseMainReturn();
-            std::cout << "Volt Lang check: PASS (" << inputPath << ")\n";
-            return 0;
-        } catch (const std::exception& error) {
-            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\n';
-            return 1;
+    if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
+        std::cout << "Volt Compiler 0.2.0-dev\\n"
+                  << "Usage: volt-compiler [options] <input.xl> [-o <output.exl>]\\n"
+                  << "Options:\\n"
+                  << "  --version                 Print compiler version\\n"
+                  << "  --help                    Show this help\\n"
+                  << "  --print-targets           List supported code-generation targets\\n"
+                  << "  --target <triple>         Select a target (rv64-unknown-gravity)\\n"
+                  << "  --emit=exl                Emit a Gravity Kernel .exl executable\\n"
+                  << "  --check <input.xl>        Validate source without code generation\\n"
+                  << "  -o <output.exl>           Set output file\\n"
+                  << "Current frontend subset: @main and constant i32 return values.\\n";
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::cout << "Volt Compiler 0.2.0-dev (RV64 Gravity backend)\\n";
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--print-targets") {
+        std::cout << "rv64-unknown-gravity  Gravity Kernel RV64 ABI v1 (.exl)\\n";
+        return 0;
+    }
+
+    bool checkOnly = false;
+    bool outputExplicit = false;
+    std::string target = "rv64-unknown-gravity";
+    std::string emit = "exl";
+    std::string outputPath;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--check") {
+            checkOnly = true;
+            if (i + 1 >= argc || !inputPath.empty()) {
+                std::cerr << "volt-compiler: --check requires exactly one input.xl\\n";
+                return 2;
+            }
+            inputPath = argv[++i];
+        } else if (arg == "-o") {
+            if (i + 1 >= argc || !outputPath.empty()) {
+                std::cerr << "volt-compiler: -o requires one output path\\n";
+                return 2;
+            }
+            outputPath = argv[++i];
+            outputExplicit = true;
+        } else if (arg == "--target") {
+            if (i + 1 >= argc) {
+                std::cerr << "volt-compiler: --target requires a target triple\\n";
+                return 2;
+            }
+            target = argv[++i];
+        } else if (arg.starts_with("--target=")) {
+            target = std::string(arg.substr(9));
+        } else if (arg.starts_with("--emit=")) {
+            emit = std::string(arg.substr(7));
+        } else if (!arg.empty() && arg.front() == '-') {
+            std::cerr << "volt-compiler: unknown option '" << arg << "'\\n";
+            return 2;
+        } else if (inputPath.empty()) {
+            inputPath = std::string(arg);
+        } else if (outputPath.empty()) {
+            outputPath = std::string(arg);
+            outputExplicit = true;
+        } else {
+            std::cerr << "volt-compiler: unexpected extra argument '" << arg << "'\\n";
+            return 2;
         }
     }
-    if (argc != 3) {
-        std::cerr << "Usage: volt-compiler <input.xl> <output.exl>\n"
-                  << "       volt-compiler --check <input.xl>\n"
-                  << "Supported subset: @main, or @main { return INTEGER; }\n";
+    if (inputPath.empty()) {
+        std::cerr << "volt-compiler: missing input source file (use --help)\\n";
         return 2;
     }
-    const std::string inputPath = argv[1];
+    if (target != "rv64-unknown-gravity" && target != "rv64-gravity") {
+        std::cerr << "volt-compiler: unsupported target '" << target
+                  << "'; available target: rv64-unknown-gravity\\n";
+        return 2;
+    }
+    if (emit != "exl") {
+        std::cerr << "volt-compiler: unsupported output format '" << emit
+                  << "'; this build supports --emit=exl\\n";
+        return 2;
+    }
+    if (!checkOnly && outputPath.empty()) {
+        outputPath = inputPath.substr(0, inputPath.size() - (inputPath.ends_with(".xl") ? 3U : 0U)) + ".exl";
+    }
+    if (!checkOnly && !std::string_view(outputPath).ends_with(".exl")) {
+        std::cerr << "volt-compiler: output file must use the .exl extension\\n";
+        return 2;
+    }
+    (void)outputExplicit;
 #endif
+
     try {
         if (!std::string_view(inputPath).ends_with(".xl")) {
             throw std::runtime_error("Volt source files must use the .xl extension");
@@ -390,33 +461,39 @@ int main(int argc, char** argv) {
         const auto returnValue = parser.parseMainReturn();
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
-            std::cout << "{\"ok\":true,\"file\":\"" << jsonEscape(inputPath)
-                      << "\",\"return_value\":" << returnValue << ",\"diagnostics\":[]}\n";
+            std::cout << "{\\"ok\\":true,\\"file\\":\\"" << jsonEscape(inputPath)
+                      << "\\",\\"return_value\\":" << returnValue << ",\\"diagnostics\\":[]}\\n";
         } else {
-            std::cout << "Volt Lang check: PASS (" << inputPath << ", return " << returnValue << ")\n";
+            std::cout << "Volt Lang check: PASS (" << inputPath << ", return " << returnValue << ")\\n";
         }
         return 0;
 #else
+        if (checkOnly) {
+            std::cout << "Volt Compiler check: PASS (" << inputPath << ", return " << returnValue << ")\\n";
+            return 0;
+        }
         const auto code = generateRv64(returnValue);
         const auto executable = makeGravityXexe(code);
-        std::ofstream output(argv[2], std::ios::binary);
+        std::ofstream output(outputPath, std::ios::binary);
         if (!output) throw std::runtime_error("cannot create output file");
         output.write(reinterpret_cast<const char*>(executable.data()), static_cast<std::streamsize>(executable.size()));
         if (!output) throw std::runtime_error("failed while writing output file");
-        std::cout << "Generated Gravity Kernel .exl executable (" << executable.size() << " bytes) with RV64 machine code. Entry function exits with status " << returnValue << ".\n";
-        std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
+        std::cout << "Generated Gravity Kernel .exl executable (" << executable.size()
+                  << " bytes) for target " << target << ". Entry function exits with status "
+                  << returnValue << ".\\n";
+        std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\\n";
         return 0;
 #endif
     } catch (const std::exception& error) {
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
-            std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
-                      << "\",\"diagnostics\":[{\"message\":\"" << jsonEscape(error.what()) << "\"}]}\n";
+            std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
+                      << "\\",\\"diagnostics\\":[{\\"message\\":\\"" << jsonEscape(error.what()) << "\\"}]}\\n";
         } else {
-            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\n';
+            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\\n';
         }
 #else
-        std::cerr << "Volt Lang compiler error: " << error.what() << '\n';
+        std::cerr << "Volt Compiler error: " << error.what() << '\\n';
 #endif
         return 1;
     }
