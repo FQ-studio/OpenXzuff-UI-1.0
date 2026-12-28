@@ -25,25 +25,27 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
 - IR structural verifier checks instruction types, definition-before-use ordering and the return-value reference.
 - Constant IR evaluator performs signed `i32` overflow and division-by-zero checks; current source expressions remain compile-time constants.
-- RV64 code generation consumes the verified IR's folded return value, rather than a parser result directly.
+- RV64 code generation lowers each verified IR instruction to RV64IM machine instructions; arithmetic operations are emitted as actual instructions instead of being replaced by the folded constant.
+- Initial linear IR-value-to-register mapping uses x5–x31 and reports a clear error above 27 values; register spilling and liveness-based allocation are not implemented.
+- Multiply and divide currently use the RISC-V M extension; the selected target CPU must implement RV64IM.
 - Implicit `i32` return type; an empty `@main` returns 0.
 - Constant signed `i32` return expressions using `+`, `-`, `*`, `/`, unary `+`/`-` and parentheses, with range validation.
 - `@address_alias` declaration validation, including duplicate, unknown and circular alias checks.
-- RV64 instruction emission for the supported constant-return entry point.
+- RV64IM instruction emission for constant loads, integer negate, add, subtract, multiply and divide, followed by the Gravity exit syscall sequence.
 - Gravity Kernel ABI v1 `.exl` header and payload emission.
 - CLI options: `--help`, `--version`, `--print-targets`, `--target`, `--emit=exl`, `--check` and `-o`.
 - Host-side unit and end-to-end tests for the currently supported subset, including AST-to-IR operation-order checks, operator precedence, parenthesized arithmetic, unary-negative returns and RV64 machine-code validation for `-42`.
 
 ## Not implemented yet
 
-The current frontend is not a complete implementation of Volt Lang. Arithmetic expressions now build a real AST and typed operation IR, then are evaluated by the current constant-expression evaluator before code generation; this does not yet implement runtime expressions or variables. In particular, do not claim the following are finished:
+The current frontend is not a complete implementation of Volt Lang. Arithmetic expressions now build a real AST and typed operation IR, and the RV64 backend emits instructions for those operations. The frontend still accepts only compile-time integer expressions in the entry-point return; runtime variables and general runtime expressions are not implemented. In particular, do not claim the following are finished:
 
 - Full Volt Basic grammar, modules, functions, variables, expressions, generics and standard library.
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
 - Full Volt Hardware syntax, register/MMIO semantics, driver ABI and SystemVerilog generation.
 - Full Volt Game syntax integration, 2D/2.5D/3D runtime, renderer, physics and packaging.
 - General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers only the constant-return entry-point subset.
-- General RV64 instruction selection, register allocation, calling conventions, object files, relocations and linking.
+- General RV64 instruction selection, liveness-based register allocation/spilling, full calling conventions, object files, relocations and linking.
 - Optimization passes, debug information, formatter, linter, debugger and language server.
 - Self-hosting Volt Compiler implementation in Volt itself.
 
