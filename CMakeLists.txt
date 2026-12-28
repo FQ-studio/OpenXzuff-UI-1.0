@@ -70,6 +70,19 @@ add_test(NAME volt-check-valid-source
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
 )
 
+# Constant i32 expression parser: precedence, parentheses and diagnostics.
+add_test(NAME volt-check-valid-arithmetic-expression
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_expression.xl
+)
+add_test(NAME volt-check-rejects-division-by-zero
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/expression_divide_zero.xl
+)
+set_tests_properties(volt-check-rejects-division-by-zero PROPERTIES WILL_FAIL TRUE)
+add_test(NAME volt-check-rejects-arithmetic-overflow
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/expression_overflow.xl
+)
+set_tests_properties(volt-check-rejects-arithmetic-overflow PROPERTIES WILL_FAIL TRUE)
+
 # Volt Address Alias (VAA) parser and semantic validation.
 add_test(NAME volt-vaa-valid-aliases
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/vaa_valid.xl
@@ -101,6 +114,18 @@ add_executable(xexe-loader-test tests/xexe_loader_test.cpp)
 target_link_libraries(xexe-loader-test PRIVATE xzuff_os_base)
 target_compile_options(xexe-loader-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME gravity-xexe-validation COMMAND xexe-loader-test)
+
+# End-to-end arithmetic expression compilation must produce exit status 42.
+add_test(NAME volt-compile-arithmetic-expression
+    COMMAND volt-compiler
+        --target rv64-unknown-gravity --emit=exl
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_expression.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/return_expression.exl
+)
+add_test(NAME volt-arithmetic-expression-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_expression.exl 42
+)
+set_tests_properties(volt-arithmetic-expression-executable-validation PROPERTIES DEPENDS volt-compile-arithmetic-expression)
 
 # End-to-end check: compile Volt .xl source to a .exl executable and validate its payload.
 add_test(NAME volt-compile-fixture
