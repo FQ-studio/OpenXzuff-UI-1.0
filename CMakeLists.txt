@@ -36,6 +36,7 @@ add_test(NAME volt-cli-command-smoke
         -DVOLT=$<TARGET_FILE:volt>
         -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/CliSmoke
         -DPROJECT_PARENT=${CMAKE_CURRENT_BINARY_DIR}
+        -DGAME_FIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/game/tests/valid_3d.xl
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/xgo_cli_smoke.cmake
 )
 set_tests_properties(volt-cli-command-smoke PROPERTIES DEPENDS volt-cli-help)
