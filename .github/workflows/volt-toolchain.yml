@@ -9,6 +9,7 @@ on:
       - "CMakeLists.txt"
       - "language/volt-lang/**"
       - "language/xzuff-go/**"
+      - "tests/xexe_loader_test.cpp"
       - ".github/workflows/volt-toolchain.yml"
   pull_request:
     paths:
