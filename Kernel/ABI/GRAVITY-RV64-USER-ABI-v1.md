@@ -50,7 +50,7 @@ The loader must reject truncated files, unknown versions, wrong architecture/ABI
 
 ## Initial compiler-generated exit stub
 
-For function main() returns i32 { return N; }, where N is any signed 32-bit value:
+For @main returns i32 { return N; }, where N is any signed 32-bit value:
 
 1. If N fits a signed 12-bit immediate, addi a0, zero, N sets the process exit status.
 2. Otherwise, the compiler uses lui and, when the low 12 bits are nonzero, addiw a0, a0, low. ADDIW sign-extends the resulting 32-bit value to RV64; this is required for values near INT32_MAX.
