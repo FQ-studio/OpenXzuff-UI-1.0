@@ -32,10 +32,10 @@ The preserved Hardware declarations are recorded in [HARDWARE-SYNTAX-REFERENCE.m
 The existing compiler is a deliberately narrow native-code milestone. It currently accepts only:
 
 ```volt
-@main returns i32 {
-    return 42;
-}
+@main
 ```
+
+`@main` is a complete entry-point declaration: its return type is implicitly `i32` and its default exit value is `0`. A custom exit value can be supplied with `@main { return 42; }`.
 
 It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` filename extension with the existing Gravity Kernel executable payload/ABI. The wider Basic syntax catalogue and AI/Hardware language sections are not fully implemented. Volt Lang Game has an initial standalone syntax parser/validator and a `volt game check` command; scene execution, rendering, asset import, physics and game packaging are not implemented yet. The AI and Hardware sections must be integrated from their author-defined specifications without inventing replacement syntax.
 
