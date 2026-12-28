@@ -45,7 +45,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Compile Volt Lang Gravity Kernel .exl fixture
         run: |
-          ./build/volt-compiler language/volt-compiler/tests/return_42.volt build/return_42.exl
+          ./build/volt-compiler language/xzuff-go/tests/return_42.xl build/return_42.exl
           ./build/xexe-loader-test build/return_42.exl
           test "$(wc -c < build/return_42.exl)" -gt 32
           test "$(od -An -tx1 -N8 build/return_42.exl | awk '{ $1=$1; gsub(/ /, ""); print }')" = "585a584558453100"
@@ -93,7 +93,7 @@ jobs:
           install -m 0755 build-android-arm64/volt "$DIST/bin/volt"
           install -m 0755 build-android-arm64/volt-compiler "$DIST/bin/volt-compiler"
           install -m 0755 build-android-arm64/volt-check "$DIST/bin/volt-check"
-          install -m 0644 language/volt-compiler/tests/return_42.volt "$DIST/examples/return_42.volt"
+          install -m 0644 language/xzuff-go/tests/return_42.xl "$DIST/examples/return_42.xl"
           install -m 0644 build/return_42.exl "$DIST/examples/return_42.exl"
           cat > "$DIST/README.txt" <<'EOF'
           OpenXzuff UI 1.0 - Volt Lang Android ARM64 toolchain for Termux
@@ -107,28 +107,28 @@ jobs:
             pkg update
             pkg install unzip
             unzip volt-lang-toolchain-android-arm64.zip
-            cd volt-compiler-toolchain-android-arm64
+            cd volt-lang-toolchain-android-arm64
             chmod +x bin/volt bin/volt-compiler bin/volt-check
             ./bin/volt --help
 
           To create and build a project:
             mkdir -p ~/xzuff-projects
             cd ~/xzuff-projects
-            /path/to/volt-compiler-toolchain-android-arm64/bin/volt create Hello
+            /path/to/volt-lang-toolchain-android-arm64/bin/volt create Hello
             cd Hello
-            /path/to/volt-compiler-toolchain-android-arm64/bin/volt check
-            /path/to/volt-compiler-toolchain-android-arm64/bin/volt run
-            /path/to/volt-compiler-toolchain-android-arm64/bin/volt build
+            /path/to/volt-lang-toolchain-android-arm64/bin/volt check
+            /path/to/volt-lang-toolchain-android-arm64/bin/volt run
+            /path/to/volt-lang-toolchain-android-arm64/bin/volt build
 
           Keep the toolchain bin/ directory intact. Use ./bin/volt when running from
           the extracted folder so volt can find its sibling tools.
-          Example source: examples/return_42.volt
+          Example source: examples/return_42.xl
           Example .exl: examples/return_42.exl
           Note: .exl is a Gravity Kernel RV64 output format, not an Android executable.
           EOF
           file "$DIST/bin/volt" "$DIST/bin/volt-compiler" "$DIST/bin/volt-check"
           cd dist
-          zip -qr volt-compiler-toolchain-android-arm64.zip volt-compiler-toolchain-android-arm64
+          zip -qr volt-lang-toolchain-android-arm64.zip volt-lang-toolchain-android-arm64
       - name: Package Gravity RV64 SDK and NDK
         run: |
           set -eu
@@ -177,7 +177,7 @@ jobs:
           name: openxzuff-ui-1.0-smoke-artifacts
           path: |
             build/volt
-            dist/volt-compiler-toolchain-android-arm64.zip
+            dist/volt-lang-toolchain-android-arm64.zip
             build/volt-compiler
             build/volt-check
             build/openxzuff-os-smoke
