@@ -52,7 +52,7 @@ public:
                 tokens.push_back({value, startLine, startColumn});
                 continue;
             }
-            if (std::string_view("(){}:;").find(c) != std::string_view::npos) {
+            if (std::string_view("@(){}:;").find(c) != std::string_view::npos) {
                 tokens.push_back({std::string(1, c), startLine, startColumn});
                 advance();
                 continue;
@@ -80,10 +80,8 @@ public:
     explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
 
     std::int32_t parseMainReturn() {
-        expect("function");
+        expect("@");
         expect("main");
-        expect("(");
-        expect(")");
         expect("returns");
         expect("i32");
         expect("{");
@@ -101,7 +99,7 @@ public:
         ++index_;
         expect(";");
         expect("}");
-        if (current().text != "<end>") fail("only one function, main, is supported by this compiler milestone");
+        if (current().text != "<end>") fail("only one @main entry block is supported by this compiler milestone");
         return static_cast<std::int32_t>(parsed);
     }
 
@@ -282,7 +280,7 @@ int main(int argc, char** argv) {
     if (argc != 3) {
         std::cerr << "Usage: volt-compiler <input.xl> <output.exl>\n"
                   << "       volt-compiler --check <input.xl>\n"
-                  << "Supported subset: function main() returns i32 { return INTEGER; }\n";
+                  << "Supported subset: @main returns i32 { return INTEGER; }\n";
         return 2;
     }
     const std::string inputPath = argv[1];
