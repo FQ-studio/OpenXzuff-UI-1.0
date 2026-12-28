@@ -31,6 +31,15 @@ if(NOT EXISTS "${WORK_DIR}/build/CliSmoke.exl")
   message(FATAL_ERROR "volt build did not create the expected .exl")
 endif()
 
+if(NOT DEFINED GAME_FIXTURE OR NOT EXISTS "${GAME_FIXTURE}")
+  message(FATAL_ERROR "GAME_FIXTURE is required for Volt Game CLI smoke test")
+endif()
+execute_process(COMMAND "${VOLT}" game check "${GAME_FIXTURE}" WORKING_DIRECTORY "${WORK_DIR}"
+  RESULT_VARIABLE game_result OUTPUT_VARIABLE game_out ERROR_VARIABLE game_err)
+if(NOT game_result EQUAL 0)
+  message(FATAL_ERROR "volt game check failed (${game_result})\\n${game_out}\\n${game_err}")
+endif()
+
 file(WRITE "${WORK_DIR}/src/main.xl" "function main() returns i32 {\n    return 2147483648;\n}\n")
 execute_process(COMMAND "${VOLT}" check WORKING_DIRECTORY "${WORK_DIR}"
   RESULT_VARIABLE bad_check_result OUTPUT_VARIABLE bad_check_out ERROR_VARIABLE bad_check_err)
