@@ -313,7 +313,10 @@ std::vector<std::uint8_t> makeGravityXexe(const std::vector<std::uint8_t>& code)
     return executable;
 }
 
-int selfTest() {\n    const auto emitReturn = [](std::int32_t value) {\n        return generateRv64(lowerToTypedIr(buildAstForSupportedMain(value)));\n    };
+int selfTest() {
+    const auto emitReturn = [](std::int32_t value) {
+        return generateRv64(lowerToTypedIr(buildAstForSupportedMain(value)));
+    };
     const auto zero = emitReturn(0);
     const std::vector<std::uint8_t> expectedZero{0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
     if (zero != expectedZero) {
