@@ -42,7 +42,7 @@ add_test(NAME xgo-cli-help COMMAND xgo --help)
 add_test(NAME volt-cli-command-smoke
     COMMAND ${CMAKE_COMMAND}
         -DXGO=$<TARGET_FILE:volt>
-        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/VoltCliSmoke
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/CliSmoke
         -DPROJECT_PARENT=${CMAKE_CURRENT_BINARY_DIR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/xgo_cli_smoke.cmake
 )
