@@ -30,6 +30,19 @@ add_test(NAME volt-compiler-codegen-self-test COMMAND volt-compiler --self-test)
 
 add_executable(volt language/xzuff-go/cli/xgo.cpp)
 target_compile_options(volt PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+# VCook: native Volt Lang project/build orchestrator.
+add_executable(vcook language/volt-lang/vcook/vcook.cpp)
+target_compile_options(vcook PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME vcook-cli-help COMMAND vcook --help)
+add_test(NAME vcook-cli-version COMMAND vcook --version)
+add_test(NAME vcook-cli-smoke
+    COMMAND ${CMAKE_COMMAND}
+        -DVCOOK=$<TARGET_FILE:vcook>
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/VCookSmokeWork
+        -DPROJECT_PARENT=${CMAKE_CURRENT_BINARY_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/vcook/tests/vcook_cli_smoke.cmake
+)
 add_test(NAME volt-cli-help COMMAND volt --help)
 add_test(NAME volt-cli-command-smoke
     COMMAND ${CMAKE_COMMAND}
