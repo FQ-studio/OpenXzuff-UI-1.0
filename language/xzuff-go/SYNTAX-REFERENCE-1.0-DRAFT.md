@@ -1,10 +1,10 @@
-# Xzuff Go — Syntax Reference 1.0 Draft
+# Volt Lang — Syntax Reference 1.0 Draft
 
-**Status:** consolidated language-design proposal, not a completed compiler. This reference expands the syntax catalog and defines a path toward a frozen language grammar. Xzuff Go is a new language for OpenXzuff UI, not Google's Go. Its syntax deliberately avoids Rust forms such as fn, let, ->, and ::.
+**Status:** consolidated language-design proposal, not a completed compiler. This reference expands the syntax catalog and defines a path toward a frozen language grammar. Volt Lang is a new language for OpenXzuff UI, not Google's Go. Its syntax deliberately avoids Rust forms such as fn, let, ->, and ::.
 
 ## 1. Source files and formatting
 
-- Source extension: .xgo
+- Source extension: .xl
 - Encoding: UTF-8.
 - Identifiers are case-sensitive.
 - Ordinary statements end with a semicolon.
