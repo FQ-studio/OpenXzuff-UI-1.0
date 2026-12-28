@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <string>
 #include <vector>
 
 namespace {
@@ -34,7 +35,7 @@ int main(int argc, char** argv) {
     std::int32_t expectedReturn = 42;
     if (argc == 3) {
         try { expectedReturn = static_cast<std::int32_t>(std::stoi(argv[2])); }
-        catch (...) { std::cerr << "FAIL: expected return value must be an integer\\n"; return 2; }
+        catch (...) { std::cerr << "FAIL: expected return value must be an integer" << '\\n'; return 2; }
     }
     if (argc == 2 || argc == 3) {
         std::ifstream input(argv[1], std::ios::binary);
@@ -50,19 +51,23 @@ int main(int argc, char** argv) {
     XexeView view{};
     ok &= check(validate_xexe(file, view) == XexeValidationError::None, "valid image accepted");
     ok &= check(!view.code.empty() && view.entry_offset == 32, "code view and entry offset");
-    if (argc == 2) {
-        const std::array<std::uint8_t, 12> expectedReturn42{
-            0x13, 0x05, 0xA0, 0x02, // addi a0, zero, 42
-            0x93, 0x08, 0x00, 0x00, // addi a7, zero, Exit syscall 0
-            0x73, 0x00, 0x00, 0x00  // ecall
-        };
-        ok &= check(view.code.size() == expectedReturn42.size(), "return_42 machine-code size");
-        if (view.code.size() == expectedReturn42.size()) {
-            for (std::size_t i = 0; i < expectedReturn42.size(); ++i) {
-                ok &= check(view.code[i] == expectedReturn42[i], "return_42 RV64 instruction bytes");
+    if (argc == 2 || argc == 3) {
+        std::vector<std::uint8_t> expectedCode;
+        if (expectedReturn == 0) {
+            expectedCode = {0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
+        } else if (expectedReturn == 42) {
+            expectedCode = {0x13, 0x05, 0xA0, 0x02, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
+        } else {
+            std::cerr << "FAIL: no machine-code fixture for expected return " << expectedReturn << '\\n';
+            return 2;
+        }
+        ok &= check(view.code.size() == expectedCode.size(), "expected RV64 machine-code size");
+        if (view.code.size() == expectedCode.size()) {
+            for (std::size_t i = 0; i < expectedCode.size(); ++i) {
+                ok &= check(view.code[i] == expectedCode[i], "RV64 instruction bytes");
             }
         }
-        if (ok) std::cout << "Compiler-produced return_42.xexe validation and machine-code test: PASS\n";
+        if (ok) std::cout << "Compiler-produced .exl validation and machine-code test: PASS\\n";
         return ok ? 0 : 1;
     }
     auto shortFile = std::vector<std::uint8_t>(10, 0);
