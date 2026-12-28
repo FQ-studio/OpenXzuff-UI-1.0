@@ -1,0 +1,10 @@
+game InvalidMode {
+    title: "Invalid 2D node in 3D";
+    mode: GameMode.ThreeD;
+    startScene: "Main";
+}
+scene Main {
+    node Camera: Camera2D {
+        projection: Projection2D.Orthographic;
+    }
+}
