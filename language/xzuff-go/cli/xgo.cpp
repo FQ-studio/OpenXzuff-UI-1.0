@@ -48,7 +48,7 @@ bool validName(std::string_view name) {
 fs::path projectSource(const fs::path& root) {
     const fs::path modern = root / "src" / "main.xl";
     if (fs::is_regular_file(modern)) return modern;
-    const fs::path legacy = projectSource(root);
+    const fs::path legacy = root / "src" / "main.xgo";
     if (fs::is_regular_file(legacy)) return legacy;
     return {};
 }
@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         std::cout << "Coder Checker: checking src/main.xl (or legacy main.xgo)\n";
-        const int result = invoke(checker, {root / "src" / "main.xgo"});
+        const int result = invoke(checker, {projectSource(root)});
         if (result != 0) {
             std::cerr << "volt check: FAIL (checker exit " << result << ")\n";
             return result == 2 ? 1 : result;
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
             std::cerr << "xgo build: cannot create build directory: " << ec.message() << '\n';
             return 1;
         }
-        if (invoke(compiler, {root / "src" / "main.xgo", output}) != 0) {
+        if (invoke(compiler, {projectSource(root), output}) != 0) {
             std::cerr << "xgo build: compiler failed\n";
             return 1;
         }
