@@ -53,18 +53,18 @@ bool hasProject(const fs::path& root) {
 int usage(bool toError = true) {
     auto& out = toError ? std::cerr : std::cout;
     out << "Volt Lang CLI (Xzuff Go compatibility retained)\n"
-        << "  xgo create <nama_projek>\n"
-        << "  xgo check\n"
-        << "  xgo run\n"
-        << "  xgo build\n"
-        << "  xgo delete <nama_projek>\n";
+        << "  volt create <nama_projek>\n"
+        << "  volt check\n"
+        << "  volt run\n"
+        << "  volt build\n"
+        << "  volt delete <nama_projek>\n";
     return toError ? 2 : 0;
 }
 
 int requireProject(const fs::path& root, std::string_view command) {
     if (hasProject(root)) return 0;
-    std::cerr << "xgo " << command
-              << ": current directory is not an Xzuff Go project "
+    std::cerr << "volt " << command
+              << ": current directory is not an Volt Lang project "
                  "(expected xgo.project and src/main.xgo)\n";
     return 1;
 }
@@ -78,14 +78,14 @@ int main(int argc, char** argv) {
     const std::string_view command(argv[1]);
     const fs::path tools = executableDir(argv[0]);
     const fs::path checker = tools / "xzuff-check";
-    const fs::path compiler = tools / "xzuff-go";
+    const fs::path compiler = tools / "volt-compiler";
     const fs::path root = fs::current_path();
 
     if (command == "create") {
         if (argc != 3 || !validName(argv[2])) return usage();
         const fs::path target = (root / argv[2]).lexically_normal();
         if (target.parent_path() != root) {
-            std::cerr << "xgo create: project must be created directly inside the current directory\n";
+            std::cerr << "volt create: project must be created directly inside the current directory\n";
             return 1;
         }
         if (fs::exists(target)) {
