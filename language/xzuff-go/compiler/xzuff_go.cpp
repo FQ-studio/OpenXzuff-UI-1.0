@@ -559,7 +559,7 @@ std::vector<std::uint8_t> generateRv64(const VoltIrModule& module) {
     const auto emitR = [&](std::uint32_t rd, std::uint32_t rs1, std::uint32_t rs2,
                            std::uint32_t funct3, std::uint32_t funct7) {
         emit((funct7 << 25U) | (rs2 << 20U) | (rs1 << 15U) |
-             (funct3 << 12U) | (rd << 7U) | 0x33U);
+             (funct3 << 12U) | (rd << 7U) | 0x3BU); // OP-32: preserve signed i32 results
     };
     const auto emitStackAdjust = [&](std::uint32_t amount, bool subtract) {
         const std::uint32_t immediate = subtract ? (0U - amount) & 0xFFFU : amount & 0xFFFU;
