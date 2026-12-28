@@ -48,19 +48,16 @@ bool validName(std::string_view name) {
 fs::path projectSource(const fs::path& root) {
     const fs::path modern = root / "src" / "main.xl";
     if (fs::is_regular_file(modern)) return modern;
-    const fs::path legacy = root / "src" / "main.xgo";
-    if (fs::is_regular_file(legacy)) return legacy;
     return {};
 }
 
 bool hasProject(const fs::path& root) {
-    return (fs::is_regular_file(root / "volt.project") || fs::is_regular_file(root / "xgo.project")) &&
-           !projectSource(root).empty();
+    return fs::is_regular_file(root / "volt.project") && !projectSource(root).empty();
 }
 
 int usage(bool toError = true) {
     auto& out = toError ? std::cerr : std::cout;
-    out << "Volt Lang CLI (Xzuff Go compatibility retained)\n"
+    out << "Volt Lang CLI\n"
         << "  volt create <nama_projek>\n"
         << "  volt check\n"
         << "  volt run\n"
@@ -72,8 +69,8 @@ int usage(bool toError = true) {
 int requireProject(const fs::path& root, std::string_view command) {
     if (hasProject(root)) return 0;
     std::cerr << "volt " << command
-              << ": current directory is not an Volt Lang project "
-                 "(expected volt.project and src/main.xl; legacy xgo.project/src/main.xgo is supported)\n";
+              << ": current directory is not a Volt Lang project "
+                 "(expected volt.project and src/main.xl)\n";
     return 1;
 }
 }
@@ -85,7 +82,7 @@ int main(int argc, char** argv) {
 
     const std::string_view command(argv[1]);
     const fs::path tools = executableDir(argv[0]);
-    const fs::path checker = tools / "xzuff-check";
+    const fs::path checker = tools / "volt-check";
     const fs::path compiler = tools / "volt-compiler";
     const fs::path root = fs::current_path();
 
@@ -114,7 +111,7 @@ int main(int argc, char** argv) {
                      << "source = \"src/main.xl\"\n"
                      << "tests = \"tests\"\n";
             if (!manifest) {
-                std::cerr << "xgo create: failed writing project manifest\n";
+                std::cerr << "volt create: failed writing project manifest\n";
                 return 1;
             }
         }
@@ -122,7 +119,7 @@ int main(int argc, char** argv) {
             std::ofstream source(target / "src" / "main.xl");
             source << "function main() returns i32 {\n    return 0;\n}\n";
             if (!source) {
-                std::cerr << "xgo create: failed writing starter source\n";
+                std::cerr << "volt create: failed writing starter source\n";
                 return 1;
             }
         }
@@ -131,7 +128,7 @@ int main(int argc, char** argv) {
             test << "// Source smoke test; this milestone checks syntax only.\n"
                  << "function main() returns i32 {\n    return 0;\n}\n";
             if (!test) {
-                std::cerr << "xgo create: failed writing smoke test\n";
+                std::cerr << "volt create: failed writing smoke test\n";
                 return 1;
             }
         }
@@ -146,13 +143,13 @@ int main(int argc, char** argv) {
             std::cerr << "volt check: Coder Checker executable not found: " << checker << '\n';
             return 1;
         }
-        std::cout << "Coder Checker: checking src/main.xl (or legacy main.xgo)\n";
+        std::cout << "Coder Checker: checking src/main.xl\n";
         const int result = invoke(checker, {projectSource(root)});
         if (result != 0) {
             std::cerr << "volt check: FAIL (checker exit " << result << ")\n";
             return result == 2 ? 1 : result;
         }
-        std::cout << "xgo check: PASS\n";
+        std::cout << "volt check: PASS\n";
         return 0;
     }
 
@@ -165,21 +162,21 @@ int main(int argc, char** argv) {
         }
         std::cout << "volt build: running Coder Checker first\n";
         if (invoke(checker, {projectSource(root)}) != 0) {
-            std::cerr << "xgo build: stopped because Coder Checker failed\n";
+            std::cerr << "volt build: stopped because Coder Checker failed\n";
             return 1;
         }
         const fs::path output = root / "build" / (root.filename().string() + ".exl");
         std::error_code ec;
         fs::create_directories(output.parent_path(), ec);
         if (ec) {
-            std::cerr << "xgo build: cannot create build directory: " << ec.message() << '\n';
+            std::cerr << "volt build: cannot create build directory: " << ec.message() << '\n';
             return 1;
         }
         if (invoke(compiler, {projectSource(root), output}) != 0) {
-            std::cerr << "xgo build: compiler failed\n";
+            std::cerr << "volt build: compiler failed\n";
             return 1;
         }
-        std::cout << "xgo build: PASS (" << output << ")\n";
+        std::cout << "volt build: PASS (" << output << ")\n";
         return 0;
     }
 
@@ -197,7 +194,7 @@ int main(int argc, char** argv) {
         }
         std::size_t count = 0;
         for (const auto& entry : fs::directory_iterator(tests)) {
-            if (!entry.is_regular_file() || (entry.path().extension() != ".xl" && entry.path().extension() != ".xgo")) continue;
+            if (!entry.is_regular_file() || (entry.path().extension() != ".xl")) continue;
             ++count;
             std::cout << "[TEST] " << entry.path().filename().string() << '\n';
             const int result = invoke(checker, {entry.path()});
@@ -209,10 +206,10 @@ int main(int argc, char** argv) {
             std::cout << "[PASS] " << entry.path().filename().string() << '\n';
         }
         if (count == 0) {
-            std::cerr << "volt run: no .xl or .xgo test files found in tests/\n";
+            std::cerr << "volt run: no .xl test files found in tests/\n";
             return 1;
         }
-        std::cout << "xgo run: PASS (" << count
+        std::cout << "volt run: PASS (" << count
                   << " source smoke test(s)); no build was performed\n";
         return 0;
     }
@@ -234,10 +231,10 @@ int main(int argc, char** argv) {
         std::error_code ec;
         fs::remove_all(target, ec);
         if (ec) {
-            std::cerr << "xgo delete: failed: " << ec.message() << '\n';
+            std::cerr << "volt delete: failed: " << ec.message() << '\n';
             return 1;
         }
-        std::cout << "xgo delete: project deleted\n";
+        std::cout << "volt delete: project deleted\n";
         return 0;
     }
 
