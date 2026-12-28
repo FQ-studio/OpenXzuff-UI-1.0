@@ -1,6 +1,12 @@
 # Volt Lang
 
-Volt Lang is the renamed continuation of the Xzuff Go language/toolchain. The migration must preserve the existing compiler architecture and RV64 backend; it is not a replacement language or a second compiler project.
+**Volt Lang is Xzuff Go under its new official name.** It is the same programming language and the same continuing compiler project—not a separate language, rewrite, or replacement compiler.
+
+- Previous name: Xzuff Go
+- Current name: Volt Lang
+- Existing compiler, lexer, parser and RV64 backend: retained and extended.
+- Existing source-language design: continued under the Volt Lang name.
+- Existing Gravity Kernel `.xexe` output: retained unless a separately versioned format change is designed and tested.
 
 ## Language sections
 
@@ -12,8 +18,8 @@ Volt Lang is the renamed continuation of the Xzuff Go language/toolchain. The mi
 ## Preservation rules
 
 - Do not rewrite the user's existing Basic, AI or Hardware syntax when adding the Game section.
-- Keep the existing Xzuff Go compiler/frontend and RV64 backend as the migration base.
-- Keep old build paths working until the Volt CLI and source/output extension migration has regression tests.
+- Continue the existing Xzuff Go compiler/frontend and RV64 backend as Volt Lang's compiler/frontend and backend.
+- Rename project-facing labels and commands carefully, keeping compatibility with existing Xzuff Go build paths until regression tests prove the Volt naming works.
 - Treat any syntax not accepted by the compiler as a proposal, not as an implemented feature.
 
 ## Current implementation boundary
@@ -28,11 +34,11 @@ function main() returns i32 {
 
 It emits the existing Gravity Kernel RV64 `.xexe` format. The wider Basic syntax catalogue and the new Game syntax draft are not yet fully implemented by the compiler. The AI and Hardware sections must be integrated from their existing author-defined specifications without inventing replacement syntax.
 
-## Migration sequence
+## Development sequence
 
-1. Inventory and preserve the existing Basic, AI and Hardware specifications.
-2. Establish Volt naming and file-extension decisions without breaking the existing Xzuff Go build.
-3. Migrate the CLI/compiler branding with compatibility tests.
+1. Preserve the existing Xzuff Go compiler and all working tests; treat them as the Volt Lang codebase.
+2. Apply the Volt Lang name consistently to documentation, CLI and project metadata without breaking compatibility.
+3. Inventory and preserve the existing Basic, AI and Hardware specifications.
 4. Extend the shared lexer/parser and diagnostics.
 5. Add Game syntax parsing and semantic checks.
 6. Implement the game runtime in stages: 2D, 2.5D, then 3D.
