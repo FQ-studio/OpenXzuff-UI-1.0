@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build Volt Compiler, VCook and OpenXzuff targets
+      - name: Build Volt Compiler and OpenXzuff targets
         run: cmake --build build --parallel 2
-      - name: Run compiler and VCook conformance smoke tests
+      - name: Run Volt Compiler conformance tests
         run: ctest --test-dir build --output-on-failure
