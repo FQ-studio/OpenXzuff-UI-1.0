@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
     if (command == "game") {
         if (argc < 3 || argc > 4 || std::string_view(argv[2]) != "check") return usage();
         if (!fs::is_regular_file(gameChecker)) {
-            std::cerr << "volt game check: Game checker executable not found: " << gameChecker << '\\n';
+            std::cerr << "volt game check: Game checker executable not found: " << gameChecker << '\n';
             return 1;
         }
         fs::path source;
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
             source = projectSource(root);
         }
         if (!fs::is_regular_file(source)) {
-            std::cerr << "volt game check: source file not found: " << source << '\\n';
+            std::cerr << "volt game check: source file not found: " << source << '\n';
             return 1;
         }
         return invoke(gameChecker, {source});
