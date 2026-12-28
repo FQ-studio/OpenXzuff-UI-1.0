@@ -1,10 +1,10 @@
-# Xzuff Go compiler — initial Gravity Kernel native-code milestone
+# Volt Lang compiler — initial Gravity Kernel native-code milestone
 
-This is a real but deliberately limited C++20 compiler implementation. It is not a complete Xzuff Go compiler yet.
+This is a real but deliberately limited C++20 compiler implementation. It is not a complete Volt Lang compiler yet.
 
 ## Supported source subset
 
-```xgo
+```volt
 function main() returns i32 {
     return 42;
 }
@@ -12,7 +12,7 @@ function main() returns i32 {
 
 Only one `main` function returning a signed integer literal is supported. The literal must fit signed 32-bit range (-2147483648 through 2147483647). The compiler splits larger immediates into RV64 `lui` and `addiw` instructions; `addiw` sign-extends the final 32-bit result. The lexer handles identifiers, decimal integer literals, punctuation, whitespace and `//` comments. Unsupported statements and trailing tokens are rejected.
 
-## Output: OpenXzuff `.xexe`
+## Output: OpenXzuff `.exl`
 
 The compiler emits a 32-byte `.xexe` v1 header followed by RV64 machine code. It does **not** target Linux or emit ELF. Header details and syscall rules are documented in [`Kernel/ABI/GRAVITY-RV64-USER-ABI-v1.md`](../../../Kernel/ABI/GRAVITY-RV64-USER-ABI-v1.md).
 
@@ -32,7 +32,7 @@ With CMake 3.20+ and a C++20 compiler:
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
-./build/xzuff-go language/xzuff-go/tests/return_42.xgo build/return_42.xexe
+./build/volt-compiler language/xzuff-go/tests/return_42.xl build/return_42.xexe
 ```
 
 The built-in self-test compares RV64 instruction encodings for return values 0, 42, 65536, INT32_MIN and INT32_MAX. CI checks that output is larger than the 32-byte header and begins with the `.xexe` magic. These tests validate the compiler's current narrow subset, not a physical boot or execution on Gravity Kernel.
@@ -51,7 +51,7 @@ Do not advertise this compiler as 100% complete until the language spec, code ge
 
 ## Coder Checker
 
-A separate `xzuff-check` executable is built from the same lexer and parser source as the compiler, so syntax validation uses the same grammar instead of a separately maintained parser.
+A separate `volt-check` executable is built from the same lexer and parser source as the compiler, so syntax validation uses the same grammar instead of a separately maintained parser.
 
 ```sh
 ./build/xzuff-check language/xzuff-go/tests/return_42.xgo
