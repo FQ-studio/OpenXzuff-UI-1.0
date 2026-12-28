@@ -55,6 +55,55 @@ bool hasProject(const fs::path& root) {
     return fs::is_regular_file(root / "volt.project") && !projectSource(root).empty();
 }
 
+bool isGameSource(const fs::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return false;
+    const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    std::size_t i = 0;
+    const auto skipTrivia = [&]() {
+        while (i < source.size()) {
+            if (source[i] == ' ' || source[i] == '\\t' || source[i] == '\\r' || source[i] == '\\n') { ++i; continue; }
+            if (i + 1 < source.size() && source[i] == '/' && source[i + 1] == '/') {
+                i += 2;
+                while (i < source.size() && source[i] != '\\n') ++i;
+                continue;
+            }
+            if (i + 1 < source.size() && source[i] == '/' && source[i + 1] == '*') {
+                i += 2;
+                while (i + 1 < source.size() && !(source[i] == '*' && source[i + 1] == '/')) ++i;
+                if (i + 1 < source.size()) i += 2;
+                continue;
+            }
+            break;
+        }
+    };
+    while (i < source.size()) {
+        skipTrivia();
+        const std::size_t start = i;
+        while (i < source.size() && ((source[i] >= 'a' && source[i] <= 'z') ||
+               (source[i] >= 'A' && source[i] <= 'Z') || source[i] == '_')) ++i;
+        if (start == i) return false;
+        const std::string word = source.substr(start, i - start);
+        if (word == "game") return true;
+        if (word != "module" && word != "import") return false;
+        while (i < source.size() && source[i] != ';') ++i;
+        if (i == source.size()) return false;
+        ++i;
+    }
+    return false;
+}
+
+int checkSource(const fs::path& source, const fs::path& checker, const fs::path& gameChecker) {
+    if (isGameSource(source)) {
+        if (!fs::is_regular_file(gameChecker)) {
+            std::cerr << "volt: Game checker executable not found: " << gameChecker << '\\n';
+            return 1;
+        }
+        return invoke(gameChecker, {source});
+    }
+    return invoke(checker, {source});
+}
+
 int usage(bool toError = true) {
     auto& out = toError ? std::cerr : std::cout;
     out << "Volt Lang CLI\n"
@@ -165,13 +214,16 @@ int main(int argc, char** argv) {
             std::cerr << "volt check: Coder Checker executable not found: " << checker << '\n';
             return 1;
         }
-        std::cout << "Coder Checker: checking src/main.xl\n";
-        const int result = invoke(checker, {projectSource(root)});
+        const fs::path source = projectSource(root);
+        const bool gameSource = isGameSource(source);
+        std::cout << (gameSource ? "Volt Lang Game Checker: checking src/main.xl\\n"
+                                 : "Coder Checker: checking src/main.xl\\n");
+        const int result = checkSource(source, checker, gameChecker);
         if (result != 0) {
-            std::cerr << "volt check: FAIL (checker exit " << result << ")\n";
+            std::cerr << "volt check: FAIL (checker exit " << result << ")\\n";
             return result == 2 ? 1 : result;
         }
-        std::cout << "volt check: PASS\n";
+        std::cout << "volt check: PASS\\n";
         return 0;
     }
 
@@ -182,9 +234,14 @@ int main(int argc, char** argv) {
             std::cerr << "volt build: compiler or Coder Checker executable is missing from " << tools << '\n';
             return 1;
         }
-        std::cout << "volt build: running Coder Checker first\n";
-        if (invoke(checker, {projectSource(root)}) != 0) {
-            std::cerr << "volt build: stopped because Coder Checker failed\n";
+        const fs::path source = projectSource(root);
+        std::cout << "volt build: running the matching source checker first\\n";
+        if (checkSource(source, checker, gameChecker) != 0) {
+            std::cerr << "volt build: stopped because source validation failed\\n";
+            return 1;
+        }
+        if (isGameSource(source)) {
+            std::cerr << "volt build: Game source validation passed, but Game .exl code generation is not implemented yet\\n";
             return 1;
         }
         const fs::path output = root / "build" / (root.filename().string() + ".exl");
@@ -219,7 +276,7 @@ int main(int argc, char** argv) {
             if (!entry.is_regular_file() || (entry.path().extension() != ".xl")) continue;
             ++count;
             std::cout << "[TEST] " << entry.path().filename().string() << '\n';
-            const int result = invoke(checker, {entry.path()});
+            const int result = checkSource(entry.path(), checker, gameChecker);
             if (result != 0) {
                 std::cerr << "[FAIL] " << entry.path().filename().string()
                           << " (checker exit " << result << ")\n";
