@@ -1,0 +1,5 @@
+@address_alias {
+    DUPLICATE = 0x1000;
+    DUPLICATE = 0x2000;
+}
+@main
