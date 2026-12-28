@@ -27,6 +27,9 @@ add_test(NAME openxzuff-os-smoke COMMAND openxzuff-os-smoke)
 add_executable(volt-compiler language/xzuff-go/compiler/xzuff_go.cpp)
 target_compile_options(volt-compiler PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-compiler-codegen-self-test COMMAND volt-compiler --self-test)
+add_test(NAME volt-compiler-help COMMAND volt-compiler --help)
+add_test(NAME volt-compiler-version COMMAND volt-compiler --version)
+add_test(NAME volt-compiler-target-list COMMAND volt-compiler --print-targets)
 
 add_executable(volt language/xzuff-go/cli/xgo.cpp)
 target_compile_options(volt PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
@@ -113,8 +116,9 @@ add_test(NAME gravity-xexe-validation COMMAND xexe-loader-test)
 # End-to-end check: compile Volt .xl source to a .exl executable and validate its payload.
 add_test(NAME volt-compile-fixture
     COMMAND volt-compiler
+        --target rv64-unknown-gravity --emit=exl
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
-        ${CMAKE_CURRENT_BINARY_DIR}/return_42.exl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/return_42.exl
 )
 add_test(NAME volt-executable-validation
     COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/return_42.exl 42
@@ -124,8 +128,9 @@ set_tests_properties(volt-executable-validation PROPERTIES DEPENDS volt-compile-
 # Verify that the bare @main entry point emits the default i32 exit value 0.
 add_test(NAME volt-compile-default-main
     COMMAND volt-compiler
+        --target=rv64-gravity
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/main_default.xl
-        ${CMAKE_CURRENT_BINARY_DIR}/default_main.exl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/default_main.exl
 )
 add_test(NAME volt-default-main-executable-validation
     COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/default_main.exl 0
