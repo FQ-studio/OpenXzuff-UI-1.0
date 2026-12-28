@@ -80,7 +80,7 @@ bool readManifest(const fs::path& root, std::map<std::string, std::string>& valu
         }
         std::string key = line.substr(first, keyEnd - first + 1);
         auto valueStart = line.find_first_not_of(" \t", equal + 1);
-        if (valueStart == std::string::npos || line.back() != '"') {
+        if (valueStart == std::string::npos) {
             error = "value must be a quoted string at volt.project:" + std::to_string(lineNumber);
             return false;
         }
@@ -211,7 +211,7 @@ int test(const fs::path& root, const fs::path& tools) {
         std::cerr << "vcook test: " << error << '\n';
         return 1;
     }
-    const fs::path testDir = root / values.contains("tests") ? fs::path(values["tests"]) : fs::path("tests");
+    const fs::path testDir = values.contains("tests") ? fs::path(values["tests"]) : fs::path("tests");
     const fs::path resolvedTests = (root / testDir).lexically_normal();
     if (!fs::is_directory(resolvedTests)) {
         std::cerr << "vcook test: tests directory not found: " << resolvedTests << '\n';
