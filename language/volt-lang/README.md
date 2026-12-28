@@ -50,21 +50,16 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 7. Implement the Game runtime in stages: 2D, 2.5D, then 3D.
 8. Run the full existing CI suite plus Volt-specific conformance and end-to-end game tests.
 
-## Build toolchain
+## Compiler and VCook
 
-Volt Compiler and VCook have separate responsibilities. Volt Compiler translates Volt source; VCook creates and configures projects, validates source, invokes the compiler, runs source checks and cleans build output.
+**Volt Compiler is the compiler. VCook is only its nickname**—not a separate compiler, build system, executable or product. The repository builds one compiler executable: `volt-compiler`.
 
-See [TOOLCHAIN-STATUS.md](TOOLCHAIN-STATUS.md) for the implemented VCook command set, compiler limitations and production-toolchain roadmap.
+The current compiler milestone is deliberately limited:
+- Lexer and parser for the implemented `@main` entry-point subset.
+- Implicit `i32` return type and default exit value `0`.
+- Constant signed `i32` return values.
+- Validation of the implemented `@address_alias` declarations.
+- RV64 Gravity Kernel ABI v1 code generation and `.exl` executable emission.
+- `--check`, `--target`, `--emit=exl`, `-o`, `--help`, `--version` and target listing.
 
-VCook 0.1.0-dev commands:
-
-```sh
-vcook init MyProject
-cd MyProject
-vcook configure
-vcook build
-vcook test
-vcook clean
-```
-
-VCook is currently a foundation milestone. It does not mean the Volt Compiler already has Clang/GCC-level language coverage or optimization capabilities.
+This is a working compiler foundation, **not** Clang/GCC feature parity. Volt Basic, Volt AI, Volt Hardware and Volt Game still require their complete author-defined syntax, semantic analysis, IR, code generation and runtime integrations. See [TOOLCHAIN-STATUS.md](TOOLCHAIN-STATUS.md) for the implementation boundary and engineering roadmap.
