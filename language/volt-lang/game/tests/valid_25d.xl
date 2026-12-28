@@ -1,0 +1,18 @@
+game AncientCity {
+    title: "Ancient City";
+    mode: GameMode.TwoPointFiveD;
+    startScene: "City";
+}
+scene City {
+    node Camera: Camera2D {
+        projection: Projection2D.Isometric;
+        depthSort: DepthSort.YAxis;
+    }
+    node Ground: TileMap2D {
+        projection: TileProjection.Isometric;
+    }
+    node Guardian: Billboard3D {
+        faceCamera: true;
+        position: vector3(4.0, 0.0, 7.0);
+    }
+}
