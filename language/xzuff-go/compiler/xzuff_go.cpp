@@ -162,8 +162,9 @@ private:
             if (name.rfind("<quoted>", 0) == 0) name.erase(0, 8);
             if (name.empty() || name.front() == '<') fail("expected alias name");
             expect("=");
-            const std::string target = current().text;
+            std::string target = current().text;
             if (target == "<end>" || target == "{" || target == "}") fail("expected address literal or alias name");
+            if (target.rfind("<quoted>", 0) == 0) target.erase(0, 8);
             ++index_;
             expect(";");
             if (!declarations.emplace(name, target).second) fail("duplicate alias name '" + name + "'");
