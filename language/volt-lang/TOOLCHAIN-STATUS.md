@@ -19,6 +19,10 @@ VCook is not a separate build system, compiler driver, project manager or second
 - C++20 compiler executable built through the repository's CMake project.
 - Lexer with source line/column tracking and comments.
 - Parser for the implemented `@main` subset.
+- Explicit AST node for the supported entry point and its `i32` constant return.
+- Semantic type check for the entry-point return type.
+- Typed IR lowering and an IR verifier for the currently supported constant-return operation.
+- RV64 code generation consumes verified typed IR, rather than a parser result directly.
 - Implicit `i32` return type; an empty `@main` returns 0.
 - Constant signed `i32` return values, with range validation.
 - `@address_alias` declaration validation, including duplicate, unknown and circular alias checks.
@@ -35,7 +39,7 @@ The current frontend is not a complete implementation of Volt Lang. In particula
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
 - Full Volt Hardware syntax, register/MMIO semantics, driver ABI and SystemVerilog generation.
 - Full Volt Game syntax integration, 2D/2.5D/3D runtime, renderer, physics and packaging.
-- Typed intermediate representation (IR), full type checker and module/name resolution.
+- General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers only the constant-return entry-point subset.
 - General RV64 instruction selection, register allocation, calling conventions, object files, relocations and linking.
 - Optimization passes, debug information, formatter, linter, debugger and language server.
 - Self-hosting Volt Compiler implementation in Volt itself.
