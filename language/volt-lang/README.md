@@ -23,8 +23,8 @@ The preserved Hardware declarations are recorded in [HARDWARE-SYNTAX-REFERENCE.m
 ## Preservation rules
 
 - Do not rewrite the user's existing Basic, AI or Hardware syntax when adding the Game section.
-- Continue the existing Xzuff Go compiler/frontend and RV64 backend as Volt Lang's compiler/frontend and backend.
-- Rename project-facing labels and commands carefully, Volt Lang is the sole current language identity; do not retain `.xgo` source compatibility or old Xzuff Go CLI aliases.
+- Continue the existing compiler/frontend and RV64 backend as Volt Lang's compiler/frontend and backend.
+- Volt Lang is the sole current language identity; `.xgo` source files and old Xzuff Go CLI aliases are not supported.
 - Treat any syntax not accepted by the compiler as a proposal, not as an implemented feature.
 
 ## Current implementation boundary
@@ -41,7 +41,7 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 
 ## Development sequence
 
-1. Preserve the existing Xzuff Go compiler and all working tests; treat them as the Volt Lang codebase.
+1. Preserve the existing compiler and all working tests as the Volt Lang codebase.
 2. Apply the Volt Lang name consistently to documentation, CLI and project metadata without breaking compatibility.
 3. Inventory and preserve the existing Basic, AI and Hardware specifications.
 4. Extend the shared lexer/parser and diagnostics.
