@@ -1,0 +1,35 @@
+name: Volt Toolchain
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/volt-toolchain-vcook-foundation"
+    paths:
+      - "CMakeLists.txt"
+      - "language/volt-lang/**"
+      - "language/xzuff-go/**"
+      - ".github/workflows/volt-toolchain.yml"
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "language/volt-lang/**"
+      - "language/xzuff-go/**"
+      - ".github/workflows/volt-toolchain.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-rv64-toolchain-host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build Volt Compiler, VCook and OpenXzuff targets
+        run: cmake --build build --parallel 2
+      - name: Run compiler and VCook conformance smoke tests
+        run: ctest --test-dir build --output-on-failure
