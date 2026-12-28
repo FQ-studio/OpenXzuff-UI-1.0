@@ -46,13 +46,13 @@ bool validName(std::string_view name) {
 }
 
 bool hasProject(const fs::path& root) {
-    return fs::is_regular_file(root / "xgo.project") &&
+    return (fs::is_regular_file(root / "volt.project") || fs::is_regular_file(root / "xgo.project")) &&
            fs::is_regular_file(root / "src" / "main.xgo");
 }
 
 int usage(bool toError = true) {
     auto& out = toError ? std::cerr : std::cout;
-    out << "Xzuff Go CLI\n"
+    out << "Volt Lang CLI (Xzuff Go compatibility retained)\n"
         << "  xgo create <nama_projek>\n"
         << "  xgo check\n"
         << "  xgo run\n"
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         {
-            std::ofstream manifest(target / "xgo.project");
+            std::ofstream manifest(target / "volt.project");
             manifest << "name = \"" << argv[2] << "\"\n"
                      << "source = \"src/main.xgo\"\n"
                      << "tests = \"tests\"\n";
@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
                 return 1;
             }
         }
-        std::cout << "Created Xzuff Go project: " << target << '\n';
+        std::cout << "Created Volt Lang project: " << target << '\n';
         return 0;
     }
 
