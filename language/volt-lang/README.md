@@ -8,7 +8,8 @@
 - Existing source-language design: continued under the Volt Lang name.
 - Current Volt source extension: `.xl`.
 - Current Volt executable extension: `.exl` (using the existing Gravity Kernel executable payload/ABI).
-- Legacy `.xgo` source and `.xexe` output paths remain supported for existing projects.
+- `.xgo` is not a Volt source format; projects must use `.xl`.
+- Volt projects emit `.exl` executable files.
 
 ## Language sections
 
@@ -23,7 +24,7 @@ The preserved Hardware declarations are recorded in [HARDWARE-SYNTAX-REFERENCE.m
 
 - Do not rewrite the user's existing Basic, AI or Hardware syntax when adding the Game section.
 - Continue the existing Xzuff Go compiler/frontend and RV64 backend as Volt Lang's compiler/frontend and backend.
-- Rename project-facing labels and commands carefully, keeping compatibility with existing Xzuff Go build paths until regression tests prove the Volt naming works.
+- Rename project-facing labels and commands carefully, Volt Lang is the sole current language identity; do not retain `.xgo` source compatibility or old Xzuff Go CLI aliases.
 - Treat any syntax not accepted by the compiler as a proposal, not as an implemented feature.
 
 ## Current implementation boundary
@@ -36,7 +37,7 @@ function main() returns i32 {
 }
 ```
 
-It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` filename extension while legacy builds retain `.xexe`. The wider Basic syntax catalogue and the new Game syntax draft are not yet fully implemented by the compiler. The AI and Hardware sections must be integrated from their existing author-defined specifications without inventing replacement syntax.
+It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` filename extension with the existing Gravity Kernel executable payload/ABI. The wider Basic syntax catalogue and the new Game syntax draft are not yet fully implemented by the compiler. The AI and Hardware sections must be integrated from their existing author-defined specifications without inventing replacement syntax.
 
 ## Development sequence
 
