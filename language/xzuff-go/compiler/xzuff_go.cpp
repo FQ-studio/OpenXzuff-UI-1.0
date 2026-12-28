@@ -317,10 +317,6 @@ VoltAstModule buildAstForSupportedMain(std::unique_ptr<AstExpression> expression
     return VoltAstModule{AstMainFunction{VoltType::I32, std::move(expression)}};
 }
 
-VoltAstModule buildAstForSupportedMain(std::int32_t returnValue) {
-    return buildAstForSupportedMain(astInteger(returnValue));
-}
-
 void typeCheckExpression(const AstExpression& expression) {
     if (expression.kind == AstExprKind::Integer) {
         if (expression.integer < 0 || expression.integer > 2147483647LL) {
