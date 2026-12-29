@@ -27,28 +27,43 @@ enum class AstExprKind { Integer, Negate, Add, Subtract, Multiply, Divide };
 struct AstExpression {
     AstExprKind kind = AstExprKind::Integer;
     std::int64_t integer = 0;
+    volt::frontend::SourceSpan span{};
     std::unique_ptr<AstExpression> left;
     std::unique_ptr<AstExpression> right;
 };
 
-std::unique_ptr<AstExpression> astInteger(std::int64_t value) {
+volt::frontend::SourceSpan sourceSpan(const Token& token) {
+    volt::frontend::SourceSpan span{};
+    span.beginLine = token.line;
+    span.endLine = token.line;
+    span.beginColumn = token.column;
+    span.endColumn = token.column + token.text.size();
+    return span;
+}
+
+std::unique_ptr<AstExpression> astInteger(std::int64_t value, volt::frontend::SourceSpan span = {}) {
     auto node = std::make_unique<AstExpression>();
     node->kind = AstExprKind::Integer;
     node->integer = value;
+    node->span = span;
     return node;
 }
 
-std::unique_ptr<AstExpression> astUnary(AstExprKind kind, std::unique_ptr<AstExpression> operand) {
+std::unique_ptr<AstExpression> astUnary(AstExprKind kind, std::unique_ptr<AstExpression> operand,
+                                        volt::frontend::SourceSpan span = {}) {
     auto node = std::make_unique<AstExpression>();
     node->kind = kind;
+    node->span = span;
     node->left = std::move(operand);
     return node;
 }
 
 std::unique_ptr<AstExpression> astBinary(AstExprKind kind, std::unique_ptr<AstExpression> left,
-                                         std::unique_ptr<AstExpression> right) {
+                                         std::unique_ptr<AstExpression> right,
+                                         volt::frontend::SourceSpan span = {}) {
     auto node = std::make_unique<AstExpression>();
     node->kind = kind;
+    node->span = span;
     node->left = std::move(left);
     node->right = std::move(right);
     return node;
@@ -138,10 +153,11 @@ private:
     std::unique_ptr<AstExpression> parseAdditive() {
         auto value = parseMultiplicative();
         while (current().text == "+" || current().text == "-") {
-            const bool add = current().text == "+";
+            const Token operation = current();
+            const bool add = operation.text == "+";
             ++index_;
             auto rhs = parseMultiplicative();
-            value = astBinary(add ? AstExprKind::Add : AstExprKind::Subtract, std::move(value), std::move(rhs));
+            value = astBinary(add ? AstExprKind::Add : AstExprKind::Subtract, std::move(value), std::move(rhs), sourceSpan(operation));
         }
         return value;
     }
@@ -149,20 +165,22 @@ private:
     std::unique_ptr<AstExpression> parseMultiplicative() {
         auto value = parseUnary();
         while (current().text == "*" || current().text == "/") {
-            const bool multiply = current().text == "*";
+            const Token operation = current();
+            const bool multiply = operation.text == "*";
             ++index_;
             auto rhs = parseUnary();
-            value = astBinary(multiply ? AstExprKind::Multiply : AstExprKind::Divide, std::move(value), std::move(rhs));
+            value = astBinary(multiply ? AstExprKind::Multiply : AstExprKind::Divide, std::move(value), std::move(rhs), sourceSpan(operation));
         }
         return value;
     }
 
     std::unique_ptr<AstExpression> parseUnary() {
         if (current().text == "+" || current().text == "-") {
-            const bool negative = current().text == "-";
+            const Token operation = current();
+            const bool negative = operation.text == "-";
             ++index_;
             auto operand = parseUnary();
-            return negative ? astUnary(AstExprKind::Negate, std::move(operand)) : std::move(operand);
+            return negative ? astUnary(AstExprKind::Negate, std::move(operand), sourceSpan(operation)) : std::move(operand);
         }
         return parsePrimary();
     }
@@ -185,7 +203,7 @@ private:
         }
         ++index_;
         if (value < 0 || value > I32_MAX) fail("integer literal is outside the signed i32 range");
-        return astInteger(value);
+        return astInteger(value, sourceSpan(token));
     }
 
     const Token& current() const { return tokens_.at(index_); }
@@ -242,7 +260,7 @@ std::unique_ptr<volt::frontend::AstNode> lowerExpressionToSharedAst(const AstExp
         value = "/";
         break;
     }
-    auto node = std::make_unique<volt::frontend::AstNode>(kind, volt::frontend::SourceSpan{}, value);
+    auto node = std::make_unique<volt::frontend::AstNode>(kind, expression.span, value);
     if (expression.left) node->append(lowerExpressionToSharedAst(*expression.left));
     if (expression.right) node->append(lowerExpressionToSharedAst(*expression.right));
     return node;
@@ -851,6 +869,16 @@ int selfTest() {
         sharedRoot->children[0]->children[0]->children[0]->children[0]->children[0]->value != "19" ||
         sharedRoot->children[0]->children[0]->children[0]->children[0]->children[1]->value != "23") {
         std::cerr << "FAIL: Volt Basic parser lowering creates the expected shared AST structure\\n";
+        return 1;
+    }
+    Parser locationParser(Lexer("@main { return 19 + 23; }").scan());
+    auto locationExpression = locationParser.parseMainReturn();
+    const auto locationAst = buildAstForSupportedMain(std::move(locationExpression));
+    const auto* locationBinary = locationAst.frontendAst.root->children[0]->children[0]->children[0]->children[0].get();
+    if (!locationBinary || locationBinary->kind != volt::frontend::AstKind::BinaryExpr ||
+        locationBinary->span.beginLine != 1 || locationBinary->span.beginColumn != 19 ||
+        locationBinary->span.endColumn != 20) {
+        std::cerr << "FAIL: Volt Basic AST preserves operator source locations\\n";
         return 1;
     }
     VoltIrModule optimizerFixture;
