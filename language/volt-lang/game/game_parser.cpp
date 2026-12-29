@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 #include "../frontend/lexer.hpp"
+#include "../frontend/ast.hpp"
 
 namespace {
 using Token = volt::frontend::Token;
@@ -18,10 +19,16 @@ public:
     explicit GameParser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
 
     void parse() {
+        auto& root = ast_.createRoot();
         while (!is("<end>")) {
-            if (take("module") || take("import")) { skipToSemicolon(); continue; }
-            if (take("game")) { parseGame(); continue; }
-            if (take("scene")) { parseScene(); continue; }
+            if (take("module") || take("import")) {
+                root.append(std::make_unique<volt::frontend::AstNode>(
+                    volt::frontend::AstKind::ImportDecl, sourceSpan(current()), "import"));
+                skipToSemicolon();
+                continue;
+            }
+            if (take("game")) { parseGame(root); continue; }
+            if (take("scene")) { parseScene(root); continue; }
             if (take("script") || take("input") || take("component") ||
                 take("animation") || take("audio") || take("material")) {
                 parseNamedBlock();
@@ -36,12 +43,16 @@ public:
         if (sceneCount_ == 0) fail("Game source must declare at least one scene");
     }
 
+    const volt::frontend::AstProgram& ast() const { return ast_; }
     const std::string& gameName() const { return gameName_; }
     const std::string& mode() const { return mode_; }
     std::size_t sceneCount() const { return sceneCount_; }
     std::size_t nodeCount() const { return nodeCount_; }
 
 private:
+    static volt::frontend::SourceSpan sourceSpan(const Token& token) {
+        return {0, 0, token.line, token.column, token.line, token.column + token.text.size()};
+    }
     const Token& current() const { return tokens_.at(index_); }
     bool is(std::string_view value) const { return current().text == value; }
     bool take(std::string_view value) {
@@ -98,23 +109,36 @@ private:
             fail("unknown GameMode '" + value + "'");
         return value;
     }
-    void parseGame() {
+    void parseGame(volt::frontend::AstNode& parent) {
         if (++gameCount_ > 1) fail("only one top-level game declaration is allowed");
+        const Token declarationToken = current();
         gameName_ = identifier("game name");
+        auto gameNode = std::make_unique<volt::frontend::AstNode>(
+            volt::frontend::AstKind::GameDecl, sourceSpan(declarationToken), gameName_);
+        auto& gameAst = parent.append(std::move(gameNode));
         expect("{");
         while (!take("}")) {
             if (is("<end>")) fail("unterminated game declaration");
+            const Token propertyToken = current();
             const std::string key = identifier("game property");
+            auto propertyNode = std::make_unique<volt::frontend::AstNode>(
+                volt::frontend::AstKind::PropertyDecl, sourceSpan(propertyToken), key);
+            auto& propertyAst = gameAst.append(std::move(propertyNode));
             expect(":");
             if (key == "mode") {
                 if (!mode_.empty()) fail("duplicate game mode");
-                mode_ = parseMode(); expect(";");
+                mode_ = parseMode();
+                propertyAst.value += "=" + mode_;
+                expect(";");
             } else if (key == "title") {
                 if (!takeString()) fail("title must be a string literal");
+                propertyAst.value += "=" + tokens_[index_ - 1].text;
                 expect(";");
             } else if (key == "startScene") {
                 if (!startScene_.empty()) fail("duplicate startScene");
-                startScene_ = takeStringValue(); expect(";");
+                startScene_ = takeStringValue();
+                propertyAst.value += "=" + startScene_;
+                expect(";");
             } else if (key == "window") {
                 if (!is("GameWindow")) fail("window must use GameWindow");
                 ++index_;
@@ -134,32 +158,45 @@ private:
         std::string result = current().text.substr(1, current().text.size() - 2);
         ++index_; return result;
     }
-    void parseScene() {
+    void parseScene(volt::frontend::AstNode& parent) {
+        const Token declarationToken = current();
         const std::string name = identifier("scene name");
         if (!scenes_.insert(name).second) fail("duplicate scene '" + name + "'");
         ++sceneCount_;
+        auto sceneNode = std::make_unique<volt::frontend::AstNode>(
+            volt::frontend::AstKind::SceneDecl, sourceSpan(declarationToken), name);
+        auto& sceneAst = parent.append(std::move(sceneNode));
         expect("{");
         std::unordered_set<std::string> siblings;
         while (!take("}")) {
             if (is("<end>")) fail("unterminated scene '" + name + "'");
-            if (take("node")) { parseNode(siblings, 0); continue; }
+            if (take("node")) { parseNode(sceneAst, siblings, 0); continue; }
             fail("scene body accepts node declarations; found '" + current().text + "'");
         }
     }
-    void parseNode(std::unordered_set<std::string>& siblings, int depth) {
+    void parseNode(volt::frontend::AstNode& parent,
+                   std::unordered_set<std::string>& siblings, int depth) {
         if (depth > 128) fail("node nesting exceeds 128 levels");
+        const Token declarationToken = current();
         const std::string name = identifier("node name");
         if (!siblings.insert(name).second) fail("duplicate sibling node '" + name + "'");
         expect(":");
         const std::string type = identifier("node type");
         validateNodeMode(type);
         ++nodeCount_;
+        auto nodeAst = std::make_unique<volt::frontend::AstNode>(
+            volt::frontend::AstKind::NodeDecl, sourceSpan(declarationToken), name + ":" + type);
+        auto& nodeRef = parent.append(std::move(nodeAst));
         expect("{");
         std::unordered_set<std::string> children;
         while (!take("}")) {
             if (is("<end>")) fail("unterminated node '" + name + "'");
-            if (take("node")) { parseNode(children, depth + 1); continue; }
+            if (take("node")) { parseNode(nodeRef, children, depth + 1); continue; }
+            const Token propertyToken = current();
             const std::string property = identifier("node property");
+            auto propertyAst = std::make_unique<volt::frontend::AstNode>(
+                volt::frontend::AstKind::PropertyDecl, sourceSpan(propertyToken), property);
+            nodeRef.append(std::move(propertyAst));
             expect(":");
             if (is("<end>")) fail("missing value for node property '" + property + "'");
             skipValue();
@@ -181,6 +218,7 @@ private:
     }
 
     std::vector<Token> tokens_;
+    volt::frontend::AstProgram ast_;
     std::size_t index_ = 0;
     int gameCount_ = 0;
     std::size_t sceneCount_ = 0, nodeCount_ = 0;
