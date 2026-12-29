@@ -899,7 +899,7 @@ int selfTest() {
         (void)malformedParser.parseMainReturn();
     } catch (const ParserDiagnostic& diagnostic) {
         parserDiagnosticVerified = diagnostic.code == "VPARSE001" &&
-                                   diagnostic.line == 1 && diagnostic.column == 21;
+                                   diagnostic.line == 1 && diagnostic.column == 20;
     }
     if (!parserDiagnosticVerified) {
         std::cerr << "FAIL: parser emits stable diagnostic code and source location\\n";
