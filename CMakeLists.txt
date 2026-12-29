@@ -234,3 +234,10 @@ add_executable(volt-ast-test language/volt-lang/frontend/ast_test.cpp)
 target_include_directories(volt-ast-test PRIVATE language/volt-lang/frontend)
 target_compile_options(volt-ast-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-shared-frontend-ast COMMAND volt-ast-test)
+
+ 
+# Shared AST structural verifier and malformed-tree regression tests.
+add_executable(volt-ast-validation-test language/volt-lang/frontend/ast_validation_test.cpp)
+target_include_directories(volt-ast-validation-test PRIVATE language/volt-lang/frontend)
+target_compile_options(volt-ast-validation-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-shared-frontend-ast-validation COMMAND volt-ast-validation-test)
