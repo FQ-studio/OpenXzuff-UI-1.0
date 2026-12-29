@@ -12,6 +12,7 @@
 #include <utility>
 #include <unordered_map>
 #include <vector>
+#include "../../volt-lang/sema/semantic.hpp"
 
 namespace {
 
@@ -318,28 +319,83 @@ VoltAstModule buildAstForSupportedMain(std::unique_ptr<AstExpression> expression
     return VoltAstModule{AstMainFunction{VoltType::I32, std::move(expression)}};
 }
 
-void typeCheckExpression(const AstExpression& expression) {
+volt::sema::Type inferExpressionType(const AstExpression& expression,
+                                           volt::sema::DiagnosticBag& diagnostics) {
+    using volt::sema::Type;
+    using volt::sema::TypeKind;
+    const Type i32{TypeKind::I32};
+
     if (expression.kind == AstExprKind::Integer) {
         if (expression.integer < 0 || expression.integer > 2147483647LL) {
-            throw std::runtime_error("integer literal is outside the signed i32 range");
+            diagnostics.error("VSEMA101", "integer literal is outside the signed i32 range");
+            return {};
         }
-        return;
+        return i32;
     }
-    if (!expression.left) throw std::runtime_error("type checker: expression is missing an operand");
-    typeCheckExpression(*expression.left);
+
+    if (!expression.left) {
+        diagnostics.error("VSEMA102", "expression is missing an operand");
+        return {};
+    }
+
+    const Type left = inferExpressionType(*expression.left, diagnostics);
+    if (expression.kind == AstExprKind::Negate) {
+        if (!left.isNumeric()) {
+            diagnostics.error("VSEMA103", "unary negation requires a numeric operand");
+            return {};
+        }
+        return left;
+    }
+
     if (expression.kind == AstExprKind::Add || expression.kind == AstExprKind::Subtract ||
         expression.kind == AstExprKind::Multiply || expression.kind == AstExprKind::Divide) {
-        if (!expression.right) throw std::runtime_error("type checker: binary expression is missing its right operand");
-        typeCheckExpression(*expression.right);
+        if (!expression.right) {
+            diagnostics.error("VSEMA104", "binary expression is missing its right operand");
+            return {};
+        }
+        const Type right = inferExpressionType(*expression.right, diagnostics);
+        if (!left.isNumeric() || !right.isNumeric() ||
+            (!volt::sema::canImplicitlyConvert(left, right) &&
+             !volt::sema::canImplicitlyConvert(right, left))) {
+            diagnostics.error("VSEMA105", "arithmetic operands have incompatible types");
+            return {};
+        }
+        return i32;
     }
+
+    diagnostics.error("VSEMA106", "unsupported expression node");
+    return {};
 }
 
 void typeCheck(const VoltAstModule& module) {
-    if (module.main.returnType != VoltType::I32) {
-        throw std::runtime_error("@main must return i32 in the current compiler ABI");
+    using namespace volt::sema;
+    DiagnosticBag diagnostics;
+    ScopeStack moduleScope;
+    const Symbol entryPoint{"main", SymbolKind::Function, {TypeKind::I32}, {}, false};
+
+    if (!moduleScope.declare(entryPoint, diagnostics)) {
+        diagnostics.error("VSEMA107", "failed to register the @main entry point");
     }
-    if (!module.main.returnExpression) throw std::runtime_error("type checker: @main has no return expression");
-    typeCheckExpression(*module.main.returnExpression);
+    const Symbol* resolvedEntry = moduleScope.lookup("main");
+    if (!resolvedEntry) diagnostics.error("VSEMA108", "unresolved @main entry point");
+
+    if (module.main.returnType != VoltType::I32) {
+        diagnostics.error("VSEMA109", "@main must return i32 in the current compiler ABI");
+    }
+    if (!module.main.returnExpression) {
+        diagnostics.error("VSEMA110", "@main has no return expression");
+    } else {
+        const Type expressionType = inferExpressionType(*module.main.returnExpression, diagnostics);
+        if (resolvedEntry) {
+            const Symbol returnValue{"@main return", SymbolKind::Variable,
+                                     resolvedEntry->type, {}, true};
+            (void)isAssignable(returnValue, expressionType, diagnostics);
+        }
+    }
+
+    if (diagnostics.hasErrors()) {
+        throw std::runtime_error(diagnostics.all().front().message);
+    }
 }
 
 std::uint32_t lowerExpressionToIr(const AstExpression& expression, VoltIrModule& module) {
