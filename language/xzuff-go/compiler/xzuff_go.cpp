@@ -13,100 +13,12 @@
 #include <unordered_map>
 #include <vector>
 #include "../../volt-lang/sema/semantic.hpp"
+#include "../../volt-lang/frontend/lexer.hpp"
 
 namespace {
 
-struct Token {
-    std::string text;
-    std::size_t line;
-    std::size_t column;
-};
-
-class Lexer {
-public:
-    explicit Lexer(std::string source) : source_(std::move(source)) {}
-
-    std::vector<Token> scan() {
-        std::vector<Token> tokens;
-        while (position_ < source_.size()) {
-            const char c = source_[position_];
-            if (c == ' ' || c == '\t' || c == '\r') { advance(); continue; }
-            if (c == '\n') { advance(); ++line_; column_ = 1; continue; }
-            if (c == '/' && peek(1) == '/') {
-                while (position_ < source_.size() && source_[position_] != '\n') advance();
-                continue;
-            }
-            const std::size_t startLine = line_;
-            const std::size_t startColumn = column_;
-            if (c == '`') {
-                advance();
-                std::string value;
-                while (position_ < source_.size() && source_[position_] != '`' && source_[position_] != '\n') {
-                    value.push_back(source_[position_]);
-                    advance();
-                }
-                if (position_ >= source_.size() || source_[position_] != '`' || value.empty()) {
-                    throw std::runtime_error("unterminated or empty backtick alias at line " + std::to_string(startLine) + ", column " + std::to_string(startColumn));
-                }
-                advance();
-                tokens.push_back({"<quoted>" + value, startLine, startColumn});
-                continue;
-            }
-            if (isAlpha(c) || c == '_') {
-                std::string value;
-                while (position_ < source_.size() && (isAlpha(source_[position_]) || isDigit(source_[position_]) || source_[position_] == '_')) {
-                    value.push_back(source_[position_]);
-                    advance();
-                }
-                tokens.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if ((c == '0' && (peek(1) == 'x' || peek(1) == 'X'))) {
-                std::string value;
-                value.push_back(c); advance();
-                value.push_back(source_[position_]); advance();
-                const std::size_t digitsStart = position_;
-                while (position_ < source_.size() && ((source_[position_] >= '0' && source_[position_] <= '9') ||
-                       (source_[position_] >= 'a' && source_[position_] <= 'f') ||
-                       (source_[position_] >= 'A' && source_[position_] <= 'F'))) {
-                    value.push_back(source_[position_]); advance();
-                }
-                if (position_ == digitsStart) throw std::runtime_error("hex address requires digits at line " + std::to_string(startLine));
-                tokens.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if (isDigit(c)) {
-                std::string value;
-                if (c == '-') { value.push_back(c); advance(); }
-                while (position_ < source_.size() && isDigit(source_[position_])) {
-                    value.push_back(source_[position_]);
-                    advance();
-                }
-                tokens.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if (std::string_view("@(){}:;=+-*/").find(c) != std::string_view::npos) {
-                tokens.push_back({std::string(1, c), startLine, startColumn});
-                advance();
-                continue;
-            }
-            throw std::runtime_error("unexpected character at line " + std::to_string(line_) + ", column " + std::to_string(column_));
-        }
-        tokens.push_back({"<end>", line_, column_});
-        return tokens;
-    }
-
-private:
-    static bool isAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
-    static bool isDigit(char c) { return c >= '0' && c <= '9'; }
-    char peek(std::size_t offset) const { return position_ + offset < source_.size() ? source_[position_ + offset] : '\0'; }
-    void advance() { ++position_; ++column_; }
-
-    std::string source_;
-    std::size_t position_ = 0;
-    std::size_t line_ = 1;
-    std::size_t column_ = 1;
-};
+using Token = volt::frontend::Token;
+using Lexer = volt::frontend::Lexer;
 
 enum class VoltType { I32 };
 enum class AstExprKind { Integer, Negate, Add, Subtract, Multiply, Divide };
