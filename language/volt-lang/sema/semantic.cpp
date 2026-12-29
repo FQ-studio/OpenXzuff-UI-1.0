@@ -87,7 +87,7 @@ bool ScopeStack::declare(Symbol symbol, DiagnosticBag& diagnostics) {
     return true;
 }
 
-const Symbol* ScopeStack::lookup(std::string_view name) const noexcept {
+const Symbol* ScopeStack::lookup(std::string_view name) const {
     for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
         const auto found = scope->find(std::string(name));
         if (found != scope->end()) return &found->second;
@@ -95,7 +95,7 @@ const Symbol* ScopeStack::lookup(std::string_view name) const noexcept {
     return nullptr;
 }
 
-const Symbol* ScopeStack::lookupCurrent(std::string_view name) const noexcept {
+const Symbol* ScopeStack::lookupCurrent(std::string_view name) const {
     const auto found = scopes_.back().find(std::string(name));
     return found == scopes_.back().end() ? nullptr : &found->second;
 }
