@@ -221,3 +221,9 @@ add_executable(volt-lexer-test language/volt-lang/frontend/lexer_test.cpp)
 target_include_directories(volt-lexer-test PRIVATE language/volt-lang/frontend)
 target_compile_options(volt-lexer-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-shared-frontend-lexer COMMAND volt-lexer-test)
+
+# Shared Volt AST model and structural regression tests.
+add_executable(volt-ast-test language/volt-lang/frontend/ast_test.cpp)
+target_include_directories(volt-ast-test PRIVATE language/volt-lang/frontend)
+target_compile_options(volt-ast-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-shared-frontend-ast COMMAND volt-ast-test)
