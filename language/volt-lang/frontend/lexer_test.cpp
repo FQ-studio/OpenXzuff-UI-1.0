@@ -11,7 +11,7 @@ int main() {
     const auto tokens = Lexer(
         "// line comment\n"
         "game Demo { /* block */ title: \"Volt\\nLang\"; "
-        "value: 12.5; alias: \`RAM_MAIN\`; }"
+        "value: 12.5; alias: `RAM_MAIN`; }"
     ).scan();
 
     assert(tokens.size() == 17);
