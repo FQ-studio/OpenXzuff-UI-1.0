@@ -14,6 +14,7 @@
 #include <vector>
 #include "../../volt-lang/sema/semantic.hpp"
 #include "../../volt-lang/frontend/lexer.hpp"
+#include "../../volt-lang/frontend/ast.hpp"
 
 namespace {
 
@@ -209,7 +210,43 @@ struct AstMainFunction {
 
 struct VoltAstModule {
     AstMainFunction main;
+    volt::frontend::AstProgram frontendAst;
 };
+
+std::unique_ptr<volt::frontend::AstNode> lowerExpressionToSharedAst(const AstExpression& expression) {
+    using volt::frontend::AstKind;
+    std::string value;
+    AstKind kind = AstKind::LiteralExpr;
+    switch (expression.kind) {
+    case AstExprKind::Integer:
+        value = std::to_string(expression.integer);
+        break;
+    case AstExprKind::Negate:
+        kind = AstKind::UnaryExpr;
+        value = "-";
+        break;
+    case AstExprKind::Add:
+        kind = AstKind::BinaryExpr;
+        value = "+";
+        break;
+    case AstExprKind::Subtract:
+        kind = AstKind::BinaryExpr;
+        value = "-";
+        break;
+    case AstExprKind::Multiply:
+        kind = AstKind::BinaryExpr;
+        value = "*";
+        break;
+    case AstExprKind::Divide:
+        kind = AstKind::BinaryExpr;
+        value = "/";
+        break;
+    }
+    auto node = std::make_unique<volt::frontend::AstNode>(kind, volt::frontend::SourceSpan{}, value);
+    if (expression.left) node->append(lowerExpressionToSharedAst(*expression.left));
+    if (expression.right) node->append(lowerExpressionToSharedAst(*expression.right));
+    return node;
+}
 
 enum class IrOpcode { ConstantI32, NegateI32, AddI32, SubtractI32, MultiplyI32, DivideI32 };
 
@@ -228,7 +265,18 @@ struct VoltIrModule {
 };
 
 VoltAstModule buildAstForSupportedMain(std::unique_ptr<AstExpression> expression) {
-    return VoltAstModule{AstMainFunction{VoltType::I32, std::move(expression)}};
+    VoltAstModule module{AstMainFunction{VoltType::I32, std::move(expression)}, {}};
+    auto& program = module.frontendAst.createRoot();
+    auto main = std::make_unique<volt::frontend::AstNode>(volt::frontend::AstKind::MainDecl);
+    auto block = std::make_unique<volt::frontend::AstNode>(volt::frontend::AstKind::BlockStmt);
+    auto result = std::make_unique<volt::frontend::AstNode>(volt::frontend::AstKind::ReturnStmt);
+    if (module.main.returnExpression) {
+        result->append(lowerExpressionToSharedAst(*module.main.returnExpression));
+    }
+    block->append(std::move(result));
+    main->append(std::move(block));
+    program.append(std::move(main));
+    return module;
 }
 
 volt::sema::Type inferExpressionType(const AstExpression& expression,
