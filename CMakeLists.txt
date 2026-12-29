@@ -215,3 +215,9 @@ add_executable(volt-sema-test language/volt-lang/sema/semantic_test.cpp)
 target_link_libraries(volt-sema-test PRIVATE volt-sema)
 target_compile_options(volt-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-semantic-core COMMAND volt-sema-test)
+
+# Shared Volt source lexer used by Basic and Game frontends.
+add_executable(volt-lexer-test language/volt-lang/frontend/lexer_test.cpp)
+target_include_directories(volt-lexer-test PRIVATE language/volt-lang/frontend)
+target_compile_options(volt-lexer-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-shared-frontend-lexer COMMAND volt-lexer-test)
