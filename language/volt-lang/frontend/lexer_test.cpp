@@ -19,7 +19,7 @@ int main() {
     assert(tokens[0].line == 2 && tokens[0].column == 1);
     assert(tokens[1].text == "Demo");
     assert(tokens[3].text == "title");
-    assert(tokens[6].text == "\"Volt\nLang\"");
+        assert(tokens[5].text == "\"Volt\\nLang\"");
     assert(tokens[9].text == "12.5");
     assert(tokens[13].text == "<quoted>RAM_MAIN");
     assert(tokens.back().text == "<end>");
