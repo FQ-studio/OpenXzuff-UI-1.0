@@ -69,6 +69,17 @@ std::unique_ptr<AstExpression> astBinary(AstExprKind kind, std::unique_ptr<AstEx
     return node;
 }
 
+struct ParserDiagnostic : std::runtime_error {
+    std::string code;
+    std::size_t line;
+    std::size_t column;
+
+    ParserDiagnostic(std::string diagnosticCode, std::string message,
+                     std::size_t sourceLine, std::size_t sourceColumn)
+        : std::runtime_error(std::move(message)), code(std::move(diagnosticCode)),
+          line(sourceLine), column(sourceColumn) {}
+};
+
 class Parser {
 public:
     explicit Parser(std::vector<Token> tokens) : tokens_(std::move(tokens)) {}
@@ -208,7 +219,8 @@ private:
 
     const Token& current() const { return tokens_.at(index_); }
     [[noreturn]] void fail(const std::string& message) const {
-        throw std::runtime_error(message + " at line " + std::to_string(current().line) + ", column " + std::to_string(current().column));
+        const Token& token = current();
+        throw ParserDiagnostic("VPARSE001", message, token.line, token.column);
     }
     void expect(const std::string& expected) {
         if (current().text != expected) fail("expected '" + expected + "', found '" + current().text + "'");
@@ -881,6 +893,18 @@ int selfTest() {
         std::cerr << "FAIL: Volt Basic AST preserves operator source locations\\n";
         return 1;
     }
+    bool parserDiagnosticVerified = false;
+    try {
+        Parser malformedParser(Lexer("@main { return 7 + ; }").scan());
+        (void)malformedParser.parseMainReturn();
+    } catch (const ParserDiagnostic& diagnostic) {
+        parserDiagnosticVerified = diagnostic.code == "VPARSE001" &&
+                                   diagnostic.line == 1 && diagnostic.column == 21;
+    }
+    if (!parserDiagnosticVerified) {
+        std::cerr << "FAIL: parser emits stable diagnostic code and source location\\n";
+        return 1;
+    }
     VoltIrModule optimizerFixture;
     const auto addConstant = [&](std::int32_t value) {
         IrInstruction instruction{};
@@ -1134,11 +1158,29 @@ int main(int argc, char** argv) {
         std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
         return 0;
 #endif
+    } catch (const ParserDiagnostic& diagnostic) {
+#ifdef XZUFF_CHECKER_MODE
+        if (json) {
+            std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
+                      << "\",\"diagnostics\":[{\"code\":\"" << diagnostic.code
+                      << "\",\"message\":\"" << jsonEscape(diagnostic.what())
+                      << "\",\"line\":" << diagnostic.line
+                      << ",\"column\":" << diagnostic.column << "}]}\\n";
+        } else {
+            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): "
+                      << diagnostic.code << ": " << diagnostic.what()
+                      << " at line " << diagnostic.line << ", column " << diagnostic.column << '\n';
+        }
+#else
+        std::cerr << "Volt Compiler error: " << diagnostic.code << ": " << diagnostic.what()
+                  << " at line " << diagnostic.line << ", column " << diagnostic.column << '\n';
+#endif
+        return 1;
     } catch (const std::exception& error) {
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
             std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
-                      << "\",\"diagnostics\":[{\"message\":\"" << jsonEscape(error.what()) << "\"}]}\n";
+                      << "\",\"diagnostics\":[{\"message\":\"" << jsonEscape(error.what()) << "\"}]}\\n";
         } else {
             std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\n';
         }
