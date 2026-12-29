@@ -835,6 +835,24 @@ int selfTest() {
         std::cerr << "FAIL: linear-scan allocator emits stack spill stores and reloads\n";
         return 1;
     }
+    auto sharedAstFixture = buildAstForSupportedMain(
+        astBinary(AstExprKind::Add, astInteger(19), astInteger(23)));
+    const auto* sharedRoot = sharedAstFixture.frontendAst.root;
+    if (!sharedRoot || sharedRoot->kind != volt::frontend::AstKind::Program ||
+        sharedRoot->children.size() != 1 ||
+        sharedRoot->children[0]->kind != volt::frontend::AstKind::MainDecl ||
+        sharedRoot->children[0]->children.size() != 1 ||
+        sharedRoot->children[0]->children[0]->kind != volt::frontend::AstKind::BlockStmt ||
+        sharedRoot->children[0]->children[0]->children.size() != 1 ||
+        sharedRoot->children[0]->children[0]->children[0]->kind != volt::frontend::AstKind::ReturnStmt ||
+        sharedRoot->children[0]->children[0]->children[0]->children.size() != 1 ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->kind != volt::frontend::AstKind::BinaryExpr ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->children.size() != 2 ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->children[0]->value != "19" ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->children[1]->value != "23") {
+        std::cerr << "FAIL: Volt Basic parser lowering creates the expected shared AST structure\\n";
+        return 1;
+    }
     VoltIrModule optimizerFixture;
     const auto addConstant = [&](std::int32_t value) {
         IrInstruction instruction{};
