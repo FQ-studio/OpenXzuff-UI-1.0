@@ -204,3 +204,12 @@ add_executable(rv64-trap-dispatch-test tests/rv64_trap_dispatch_test.cpp)
 target_link_libraries(rv64-trap-dispatch-test PRIVATE xzuff_os_base)
 target_compile_options(rv64-trap-dispatch-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME gravity-rv64-user-trap-dispatch COMMAND rv64-trap-dispatch-test)
+
+# Volt semantic-analysis core (syntax-neutral infrastructure shared by language frontends).
+add_library(volt-sema language/volt-lang/sema/semantic.cpp)
+target_include_directories(volt-sema PUBLIC language/volt-lang/sema)
+target_compile_options(volt-sema PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-sema-test language/volt-lang/sema/semantic_test.cpp)
+target_link_libraries(volt-sema-test PRIVATE volt-sema)
+target_compile_options(volt-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-semantic-core COMMAND volt-sema-test)
