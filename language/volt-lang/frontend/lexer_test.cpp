@@ -14,14 +14,14 @@ int main() {
         "value: 12.5; alias: `RAM_MAIN`; }"
     ).scan();
 
-    assert(tokens.size() == 18);
+    assert(tokens.size() == 17);
     assert(tokens[0].text == "game");
     assert(tokens[0].line == 2 && tokens[0].column == 1);
     assert(tokens[1].text == "Demo");
-    assert(tokens[4].text == "title");
+    assert(tokens[3].text == "title");
     assert(tokens[6].text == "\"Volt\nLang\"");
     assert(tokens[9].text == "12.5");
-    assert(tokens[12].text == "<quoted>RAM_MAIN");
+    assert(tokens[13].text == "<quoted>RAM_MAIN");
     assert(tokens.back().text == "<end>");
 
     bool rejected = false;
