@@ -70,6 +70,13 @@ add_test(NAME volt-check-valid-source
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
 )
 
+add_test(NAME volt-check-structured-parser-diagnostic
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT_CHECK=$<TARGET_FILE:volt-check>
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/ParserDiagnosticSmoke
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/parser_diagnostic_smoke.cmake
+)
+
 # Constant-expression regression coverage: precedence and unary operators.
 add_test(NAME volt-check-operator-precedence
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_precedence.xl
