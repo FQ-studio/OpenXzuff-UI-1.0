@@ -75,8 +75,8 @@ public:
     bool pop();
     [[nodiscard]] std::size_t depth() const noexcept { return scopes_.size(); }
     [[nodiscard]] bool declare(Symbol symbol, DiagnosticBag& diagnostics);
-    [[nodiscard]] const Symbol* lookup(std::string_view name) const noexcept;
-    [[nodiscard]] const Symbol* lookupCurrent(std::string_view name) const noexcept;
+    [[nodiscard]] const Symbol* lookup(std::string_view name) const;
+    [[nodiscard]] const Symbol* lookupCurrent(std::string_view name) const;
 private:
     std::vector<std::unordered_map<std::string, Symbol>> scopes_;
 };
