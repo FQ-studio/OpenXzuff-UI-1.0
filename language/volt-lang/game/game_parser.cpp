@@ -7,106 +7,11 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "../frontend/lexer.hpp"
 
 namespace {
-struct Token {
-    std::string text;
-    std::size_t line;
-    std::size_t column;
-};
-
-class Lexer {
-public:
-    explicit Lexer(std::string source) : source_(std::move(source)) {}
-
-    std::vector<Token> scan() {
-        std::vector<Token> out;
-        while (position_ < source_.size()) {
-            char c = source_[position_];
-            if (c == ' ' || c == '\t' || c == '\r') { advance(); continue; }
-            if (c == '\n') { advance(); ++line_; column_ = 1; continue; }
-            if (c == '/' && peek(1) == '/') {
-                while (position_ < source_.size() && source_[position_] != '\n') advance();
-                continue;
-            }
-            if (c == '/' && peek(1) == '*') {
-                const auto start = line_;
-                advance(); advance();
-                while (position_ < source_.size() && !(source_[position_] == '*' && peek(1) == '/')) {
-                    if (source_[position_] == '\n') { advance(); ++line_; column_ = 1; }
-                    else advance();
-                }
-                if (position_ == source_.size()) fail("unterminated block comment", start, 1);
-                advance(); advance();
-                continue;
-            }
-            const auto startLine = line_;
-            const auto startColumn = column_;
-            if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
-                std::string value;
-                while (position_ < source_.size()) {
-                    const char x = source_[position_];
-                    if (!std::isalnum(static_cast<unsigned char>(x)) && x != '_') break;
-                    value.push_back(x); advance();
-                }
-                out.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if (c == '"') {
-                advance();
-                std::string value;
-                bool closed = false;
-                while (position_ < source_.size()) {
-                    char x = source_[position_];
-                    if (x == '"') { advance(); closed = true; break; }
-                    if (x == '\\') {
-                        advance();
-                        if (position_ == source_.size()) break;
-                        const char escaped = source_[position_];
-                        value.push_back(escaped == 'n' ? '\n' : escaped == 't' ? '\t' : escaped);
-                        advance();
-                    } else {
-                        if (x == '\n') fail("newline inside string literal", line_, column_);
-                        value.push_back(x); advance();
-                    }
-                }
-                if (!closed) fail("unterminated string literal", startLine, startColumn);
-                out.push_back({"\"" + value + "\"", startLine, startColumn});
-                continue;
-            }
-            if (std::isdigit(static_cast<unsigned char>(c)) ||
-                (c == '-' && std::isdigit(static_cast<unsigned char>(peek(1))))) {
-                std::string value;
-                if (c == '-') { value.push_back(c); advance(); }
-                while (position_ < source_.size()) {
-                    const char x = source_[position_];
-                    if (!std::isalnum(static_cast<unsigned char>(x)) && x != '.' && x != '_') break;
-                    value.push_back(x); advance();
-                }
-                out.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if (std::string_view("{}():;,.[]+-*/=!<>?&|%^@").find(c) != std::string_view::npos) {
-                out.push_back({std::string(1, c), startLine, startColumn});
-                advance();
-                continue;
-            }
-            fail(std::string("unexpected character '") + c + "'", line_, column_);
-        }
-        out.push_back({"<end>", line_, column_});
-        return out;
-    }
-
-private:
-    char peek(std::size_t n) const { return position_ + n < source_.size() ? source_[position_ + n] : '\0'; }
-    void advance() { ++position_; ++column_; }
-    [[noreturn]] static void fail(const std::string& message, std::size_t line, std::size_t column) {
-        throw std::runtime_error(message + " at line " + std::to_string(line) +
-                                 ", column " + std::to_string(column));
-    }
-    std::string source_;
-    std::size_t position_ = 0, line_ = 1, column_ = 1;
-};
+using Token = volt::frontend::Token;
+using Lexer = volt::frontend::Lexer;
 
 class GameParser {
 public:
