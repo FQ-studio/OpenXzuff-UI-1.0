@@ -90,7 +90,7 @@ struct AstProgram {
 inline const char* astKindName(AstKind kind) noexcept {
     switch (kind) {
         case AstKind::Program: return "Program";
-        case AstKind::ImportDecl: return "ImportDecl";
+        case AstKind::ModuleDecl: return "ModuleDecl";\n        case AstKind::ImportDecl: return "ImportDecl";
         case AstKind::MainDecl: return "MainDecl";
         case AstKind::GameDecl: return "GameDecl";
         case AstKind::SceneDecl: return "SceneDecl";
@@ -99,7 +99,7 @@ inline const char* astKindName(AstKind kind) noexcept {
         case AstKind::FunctionDecl: return "FunctionDecl";
         case AstKind::ParameterDecl: return "ParameterDecl";
         case AstKind::BlockStmt: return "BlockStmt";
-        case AstKind::ReturnStmt: return "ReturnStmt";
+        case AstKind::ReturnStmt: return "ReturnStmt";\n        case AstKind::ConstantDecl: return "ConstantDecl";\n        case AstKind::VariableDecl: return "VariableDecl";\n        case AstKind::AssignmentStmt: return "AssignmentStmt";\n        case AstKind::IfStmt: return "IfStmt";\n        case AstKind::WhileStmt: return "WhileStmt";\n        case AstKind::BreakStmt: return "BreakStmt";\n        case AstKind::ContinueStmt: return "ContinueStmt";
         case AstKind::LetStmt: return "LetStmt";
         case AstKind::ExprStmt: return "ExprStmt";
         case AstKind::IdentifierExpr: return "IdentifierExpr";

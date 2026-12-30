@@ -320,3 +320,14 @@ add_test(NAME volt-plugin-compiler-lifecycle
 set_tests_properties(volt-plugin-compiler-lifecycle PROPERTIES
     PASS_REGULAR_EXPRESSION "PLUGIN-HOOK-OK"
 )
+
+
+# Volt Basic shared parser for module, declaration, function, control-flow and expression syntax.
+add_library(volt-basic-frontend language/volt-lang/frontend/parser.cpp)
+target_include_directories(volt-basic-frontend PUBLIC language/volt-lang/frontend)
+target_compile_options(volt-basic-frontend PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-basic-parser-test language/volt-lang/frontend/parser_test.cpp)
+target_link_libraries(volt-basic-parser-test PRIVATE volt-basic-frontend)
+target_compile_options(volt-basic-parser-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-basic-parser-conformance COMMAND volt-basic-parser-test)
