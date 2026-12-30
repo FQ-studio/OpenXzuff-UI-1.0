@@ -75,3 +75,10 @@ This is a working compiler foundation, **not** Clang/GCC feature parity. Volt Ba
 ## Volt plugin SDK
 
 Volt Compiler and Coder Checker include a versioned in-process plugin host. The SDK and lifecycle contract are documented in [plugin/README.md](plugin/README.md). The host currently supports statically linked trusted C++ plugins, version checks, deterministic event dispatch and structured diagnostics. It does not yet load arbitrary `.so` or DLL files.
+
+
+## Volt Basic parser and semantic analysis
+
+The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions. The semantic pass validates built-in scalar types, scopes, function calls, return types, mutability and boolean conditions. Coder Checker uses this pipeline for Basic source files.
+
+The current compiler backend is still narrower than the parser and semantic checker: support for parsing and checking a construct is not a claim that RV64 code generation supports it.

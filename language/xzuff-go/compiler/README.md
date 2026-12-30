@@ -78,7 +78,11 @@ A separate `volt-check` executable is built from the same lexer and parser sourc
 ./build/volt-check --json language/xzuff-go/tests/return_42.xl
 ```
 
-The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar includes an optional leading `@address_alias { ... }` block followed by `@main`, `@main {}`, or `@main { return INTEGER; }`; it is not yet a full Volt Lang linter or type checker.
+The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and structured diagnostics.
+
+For Basic modules without an `@address_alias` block, Coder Checker now uses the shared `BasicParser` and `BasicSemanticAnalyzer`. It checks module/import declarations, typed constants and variables, function signatures and calls, return types, lexical scopes, immutable assignment rules, arithmetic/logical operand types, and boolean conditions for `if` and `while`. Imported member calls are accepted with a warning because the external module resolver and imported function signature database are not yet implemented.
+
+The existing address-alias source form continues through its dedicated parser path. The expanded Basic parser is not yet the complete Volt Lang grammar, and successful checking does not mean the current RV64 backend can emit code for every accepted construct.
 
 ## User-facing `volt` CLI
 

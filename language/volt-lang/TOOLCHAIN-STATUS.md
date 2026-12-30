@@ -82,3 +82,15 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Host contract tests cover registration, API mismatch, duplicate names, dispatch order, diagnostics, exception containment and registry freezing.
 - End-to-end compiler plugin lifecycle coverage is being added to ensure a statically linked test plugin receives real compiler events.
 - Scope limitation: this is a trusted in-process C++ plugin API. Dynamic shared-library loading, a stable cross-toolchain binary ABI, plugin sandboxing and signature verification are not implemented.
+
+
+## Volt Basic frontend and semantic-analysis milestone
+
+- Added shared AST node kinds for modules, imports, typed declarations, assignments, conditionals, loops, functions, parameters, and type expressions.
+- Added `BasicParser` over the shared lexer. It parses module/import declarations, constants, variables, typed functions, `@main`, blocks, returns, assignments, `if/else`, `while`, unary/binary expressions, calls, member access and array syntax.
+- Added typed semantic analysis for built-in scalar types, lexical scopes, declarations, immutable constants, assignment compatibility, function signatures and arguments, return values, and boolean control-flow conditions.
+- Imported member calls are currently accepted with an explicit warning because external module resolution and imported API signature loading are not implemented.
+- Integrated the extended parser and semantic pass into Coder Checker for Basic sources. The existing narrow parser remains active for the address-alias source form and legacy expression-only path.
+- Added parser, semantic-analysis, and Coder Checker end-to-end regression tests.
+- Latest Volt Toolchain CI on commit `c3be7a4`: 54/54 CTest tests passed. VisionFive 2 Kernel Readiness also passed. Runtime/OS/3D validation remains in progress.
+- The compiler backend still emits only the existing supported RV64 entry/return subset. Parsing and checking a function, mutable local, conditional, loop, or imported call does not imply that the RV64 backend can yet generate executable code for it.
