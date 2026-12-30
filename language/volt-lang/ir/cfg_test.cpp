@@ -57,6 +57,21 @@ int main() {
     if (!hasCode(verify(unterminated), "VCFG005"))
         return fail("unterminated block is rejected");
 
+    volt::ir::cfg::Function malformedBranch = function;
+    malformedBranch.blocks.front().terminator.return_type = Type::I32;
+    if (!hasCode(verify(malformedBranch), "VCFG026"))
+        return fail("branch terminators reject unrelated return fields");
+
+    volt::ir::cfg::Function unknownTerminator = function;
+    unknownTerminator.blocks.back().terminator.kind = static_cast<TerminatorKind>(255);
+    if (!hasCode(verify(unknownTerminator), "VCFG026"))
+        return fail("unknown terminator kinds are rejected");
+
+    volt::ir::cfg::Function unknownOpcode = comparisonFunction;
+    unknownOpcode.blocks.front().instructions.front().op = static_cast<Op>(255);
+    if (!hasCode(verify(unknownOpcode), "VCFG027"))
+        return fail("unknown instruction opcodes are rejected");
+
 
     Builder comparisonBuilder("compare_i32");
     const BlockId compareEntry = comparisonBuilder.createBlock();

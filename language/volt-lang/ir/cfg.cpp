@@ -76,10 +76,35 @@ Verification verify(const Function& function) {
                 predecessors[target].insert(block.id);
             }
         };
-        if (block.terminator.kind == TerminatorKind::Branch) addTarget(block.terminator.true_target);
-        if (block.terminator.kind == TerminatorKind::ConditionalBranch) {
-            addTarget(block.terminator.true_target);
-            addTarget(block.terminator.false_target);
+        const auto& term = block.terminator;
+        switch (term.kind) {
+        case TerminatorKind::None:
+            break;
+        case TerminatorKind::Branch:
+            if (term.true_target == 0 || term.condition != 0 || term.false_target != 0 ||
+                term.return_value != 0 || term.return_type != Type::Invalid)
+                report(out, "VCFG026", "branch terminator contains missing or unexpected fields", block.id);
+            addTarget(term.true_target);
+            break;
+        case TerminatorKind::ConditionalBranch:
+            if (term.condition == 0 || term.true_target == 0 || term.false_target == 0 ||
+                term.return_value != 0 || term.return_type != Type::Invalid)
+                report(out, "VCFG026", "conditional branch terminator contains missing or unexpected fields", block.id);
+            addTarget(term.true_target);
+            addTarget(term.false_target);
+            break;
+        case TerminatorKind::Return:
+            if (term.condition != 0 || term.true_target != 0 || term.false_target != 0)
+                report(out, "VCFG026", "return terminator contains unexpected control-flow fields", block.id);
+            break;
+        case TerminatorKind::ReturnVoid:
+            if (term.condition != 0 || term.true_target != 0 || term.false_target != 0 ||
+                term.return_value != 0 || term.return_type != Type::Invalid)
+                report(out, "VCFG026", "void return terminator contains unexpected fields", block.id);
+            break;
+        default:
+            report(out, "VCFG026", "basic block has an unknown terminator kind", block.id);
+            break;
         }
     }
 
@@ -143,6 +168,9 @@ Verification verify(const Function& function) {
                     report(out, "VCFG015", "phi cannot also use ordinary operands", block.id, i);
                 if (ins.incoming.empty())
                     report(out, "VCFG016", "phi requires at least one incoming value", block.id, i);
+                break;
+            default:
+                report(out, "VCFG027", "instruction has an unknown opcode", block.id, i);
                 break;
             }
         }
