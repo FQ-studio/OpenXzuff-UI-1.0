@@ -41,6 +41,7 @@ enum class AstKind {
     LetStmt,
     ExprStmt,
     IdentifierExpr,
+    TypeExpr,
     LiteralExpr,
     UnaryExpr,
     BinaryExpr,
@@ -117,6 +118,7 @@ inline const char* astKindName(AstKind kind) noexcept {
     case AstKind::LetStmt: return "LetStmt";
     case AstKind::ExprStmt: return "ExprStmt";
     case AstKind::IdentifierExpr: return "IdentifierExpr";
+    case AstKind::TypeExpr: return "TypeExpr";
     case AstKind::LiteralExpr: return "LiteralExpr";
     case AstKind::UnaryExpr: return "UnaryExpr";
     case AstKind::BinaryExpr: return "BinaryExpr";

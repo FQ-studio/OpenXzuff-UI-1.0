@@ -82,7 +82,7 @@ std::unique_ptr<AstNode> BasicParser::parseDeclaration() {
         constant ? AstKind::ConstantDecl : AstKind::VariableDecl, tokenSpan(start), name.text);
     if (match(":")) {
         const Token typeStart = current();
-        node->append(std::make_unique<AstNode>(AstKind::IdentifierExpr, tokenSpan(typeStart), parseTypeName()));
+        node->append(std::make_unique<AstNode>(AstKind::TypeExpr, tokenSpan(typeStart), parseTypeName()));
     }
     if (match("=")) node->append(parseExpression());
     else if (constant) fail("constant declaration requires an initializer");
@@ -108,7 +108,7 @@ std::unique_ptr<AstNode> BasicParser::parseFunction() {
                 tokenSpan(parameterStart), parameterName);
             const Token typeStart = current();
             parameter->append(std::make_unique<AstNode>(
-                AstKind::IdentifierExpr, tokenSpan(typeStart), parseTypeName()));
+                AstKind::TypeExpr, tokenSpan(typeStart), parseTypeName()));
             node->append(std::move(parameter));
         } while (match(","));
         expect(")", "')' after parameters");
@@ -116,7 +116,7 @@ std::unique_ptr<AstNode> BasicParser::parseFunction() {
     expect("returns", "'returns' before function result type");
     const Token returnTypeStart = current();
     node->append(std::make_unique<AstNode>(
-        AstKind::IdentifierExpr, tokenSpan(returnTypeStart), parseTypeName()));
+        AstKind::TypeExpr, tokenSpan(returnTypeStart), parseTypeName()));
     node->append(parseBlock());
     return node;
 }

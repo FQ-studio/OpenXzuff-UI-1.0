@@ -331,3 +331,18 @@ add_executable(volt-basic-parser-test language/volt-lang/frontend/parser_test.cp
 target_link_libraries(volt-basic-parser-test PRIVATE volt-basic-frontend)
 target_compile_options(volt-basic-parser-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-basic-parser-conformance COMMAND volt-basic-parser-test)
+
+
+# Volt Basic semantic analysis over the shared AST and symbol/scope infrastructure.
+add_library(volt-basic-sema language/volt-lang/sema/basic_semantic.cpp)
+target_include_directories(volt-basic-sema PUBLIC
+    language/volt-lang/sema
+    language/volt-lang/frontend
+)
+target_link_libraries(volt-basic-sema PUBLIC volt-sema volt-basic-frontend)
+target_compile_options(volt-basic-sema PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
+target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
+target_compile_options(volt-basic-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-basic-semantic-analysis COMMAND volt-basic-sema-test)
