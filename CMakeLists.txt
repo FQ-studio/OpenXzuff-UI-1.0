@@ -358,3 +358,11 @@ add_test(NAME volt-check-basic-rejects-immutable
     COMMAND volt-check --json ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_immutable_error.xl
 )
 set_tests_properties(volt-check-basic-rejects-immutable PROPERTIES WILL_FAIL TRUE)
+
+
+# Compile a Basic module with global constants, local mutable values and pure function inlining.
+add_test(NAME volt-compiler-basic-inline
+    COMMAND volt-compiler
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_compile.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
+)

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "../../volt-lang/sema/semantic.hpp"
 #include "../../volt-lang/frontend/lexer.hpp"
@@ -366,6 +367,213 @@ volt::sema::Type inferExpressionType(const AstExpression& expression,
 
     diagnostics.error("VSEMA106", "unsupported expression node");
     return {};
+}
+
+
+using BasicExpressionEnvironment =
+    std::unordered_map<std::string, std::unique_ptr<AstExpression>>;
+using BasicMutabilityMap = std::unordered_map<std::string, bool>;
+
+struct InlineFunction {
+    const volt::frontend::AstNode* declaration = nullptr;
+    std::vector<const volt::frontend::AstNode*> parameters;
+    const volt::frontend::AstNode* body = nullptr;
+};
+
+std::unique_ptr<AstExpression> cloneExpression(const AstExpression& expression) {
+    auto copy = std::make_unique<AstExpression>();
+    copy->kind = expression.kind;
+    copy->integer = expression.integer;
+    copy->span = expression.span;
+    if (expression.left) copy->left = cloneExpression(*expression.left);
+    if (expression.right) copy->right = cloneExpression(*expression.right);
+    return copy;
+}
+
+std::unique_ptr<AstExpression> lowerBasicExpression(
+    const volt::frontend::AstNode& node,
+    const BasicExpressionEnvironment& environment,
+    const std::unordered_map<std::string, InlineFunction>& functions,
+    std::unordered_set<std::string>& callStack,
+    std::size_t depth = 0) {
+    using volt::frontend::AstKind;
+    if (depth > 64) throw std::runtime_error("VLOWER020: inline expansion exceeds 64 nested calls");
+
+    if (node.kind == AstKind::LiteralExpr) {
+        std::int64_t value = 0;
+        const auto parsed = std::from_chars(node.value.data(),
+            node.value.data() + node.value.size(), value, 10);
+        if (parsed.ec != std::errc{} || parsed.ptr != node.value.data() + node.value.size() ||
+            value < 0 || value > std::numeric_limits<std::int32_t>::max()) {
+            throw std::runtime_error("VLOWER021: only non-negative signed-i32 integer literals are supported by RV64 lowering");
+        }
+        return astInteger(value, node.span);
+    }
+    if (node.kind == AstKind::IdentifierExpr) {
+        const auto found = environment.find(node.value);
+        if (found == environment.end())
+            throw std::runtime_error("VLOWER022: identifier '" + node.value + "' has no compile-time value");
+        return cloneExpression(*found->second);
+    }
+    if (node.kind == AstKind::UnaryExpr) {
+        if (node.children.size() != 1)
+            throw std::runtime_error("VLOWER023: malformed unary expression");
+        auto operand = lowerBasicExpression(*node.children.front(), environment, functions, callStack, depth + 1);
+        if (node.value == "+") return operand;
+        if (node.value == "-") return astUnary(AstExprKind::Negate, std::move(operand), node.span);
+        throw std::runtime_error("VLOWER024: unsupported unary operator '" + node.value + "'");
+    }
+    if (node.kind == AstKind::BinaryExpr) {
+        if (node.children.size() != 2)
+            throw std::runtime_error("VLOWER025: malformed binary expression");
+        auto left = lowerBasicExpression(*node.children[0], environment, functions, callStack, depth + 1);
+        auto right = lowerBasicExpression(*node.children[1], environment, functions, callStack, depth + 1);
+        AstExprKind operation;
+        if (node.value == "+") operation = AstExprKind::Add;
+        else if (node.value == "-") operation = AstExprKind::Subtract;
+        else if (node.value == "*") operation = AstExprKind::Multiply;
+        else if (node.value == "/") operation = AstExprKind::Divide;
+        else throw std::runtime_error("VLOWER026: operator '" + node.value + "' is not supported by the RV64 entry backend");
+        return astBinary(operation, std::move(left), std::move(right), node.span);
+    }
+    if (node.kind == AstKind::CallExpr) {
+        if (node.children.empty() || node.children.front()->kind != AstKind::IdentifierExpr)
+            throw std::runtime_error("VLOWER027: only direct calls to local Volt functions can be inlined");
+        const std::string name = node.children.front()->value;
+        const auto function = functions.find(name);
+        if (function == functions.end())
+            throw std::runtime_error("VLOWER028: function '" + name + "' is not available for inline lowering");
+        if (callStack.contains(name))
+            throw std::runtime_error("VLOWER029: recursive function '" + name + "' cannot be inlined");
+        const auto& info = function->second;
+        if (node.children.size() - 1 != info.parameters.size())
+            throw std::runtime_error("VLOWER030: function '" + name + "' argument count mismatch");
+        if (info.body == nullptr || info.body->children.size() != 1 ||
+            info.body->children.front()->kind != AstKind::ReturnStmt ||
+            info.body->children.front()->children.size() != 1) {
+            throw std::runtime_error("VLOWER031: inline functions must contain exactly one return expression");
+        }
+        BasicExpressionEnvironment local;
+        for (const auto& [key, value] : environment)
+            local.emplace(key, cloneExpression(*value));
+        for (std::size_t i = 0; i < info.parameters.size(); ++i) {
+            const auto& parameter = *info.parameters[i];
+            if (parameter.children.size() != 1 ||
+                parameter.children.front()->kind != AstKind::TypeExpr ||
+                parameter.children.front()->value != "i32") {
+                throw std::runtime_error("VLOWER032: inline function parameters must use i32");
+            }
+            local[parameter.value] = lowerBasicExpression(
+                *node.children[i + 1], environment, functions, callStack, depth + 1);
+        }
+        const auto& declaration = *info.declaration;
+        bool returnsI32 = false;
+        for (const auto& child : declaration.children) {
+            if (child->kind == AstKind::TypeExpr) {
+                returnsI32 = child->value == "i32";
+                break;
+            }
+        }
+        if (!returnsI32)
+            throw std::runtime_error("VLOWER033: inline functions must return i32");
+        callStack.insert(name);
+        auto result = lowerBasicExpression(
+            *info.body->children.front()->children.front(), local, functions, callStack, depth + 1);
+        callStack.erase(name);
+        return result;
+    }
+    throw std::runtime_error("VLOWER034: AST expression '" +
+        std::string(volt::frontend::astKindName(node.kind)) + "' is not supported by the current RV64 backend");
+}
+
+std::unique_ptr<AstExpression> lowerBasicProgram(const volt::frontend::AstProgram& program) {
+    using volt::frontend::AstKind;
+    if (program.root == nullptr || program.root->kind != AstKind::Program)
+        throw std::runtime_error("VLOWER035: Basic source has no valid Program AST");
+
+    std::unordered_map<std::string, InlineFunction> functions;
+    const volt::frontend::AstNode* main = nullptr;
+    for (const auto& child : program.root->children) {
+        if (child->kind == AstKind::FunctionDecl) {
+            InlineFunction info;
+            info.declaration = child.get();
+            for (const auto& part : child->children) {
+                if (part->kind == AstKind::ParameterDecl) info.parameters.push_back(part.get());
+                else if (part->kind == AstKind::BlockStmt) info.body = part.get();
+            }
+            if (!functions.emplace(child->value, std::move(info)).second)
+                throw std::runtime_error("VLOWER036: duplicate function declaration '" + child->value + "'");
+        } else if (child->kind == AstKind::MainDecl) {
+            if (main != nullptr) throw std::runtime_error("VLOWER037: multiple @main declarations");
+            main = child.get();
+        }
+    }
+    if (main == nullptr) throw std::runtime_error("VLOWER038: missing @main declaration");
+
+    BasicExpressionEnvironment environment;
+    BasicMutabilityMap mutability;
+    std::unordered_set<std::string> callStack;
+    for (const auto& child : program.root->children) {
+        if (child->kind != AstKind::ConstantDecl && child->kind != AstKind::VariableDecl) continue;
+        const bool isVariable = child->kind == AstKind::VariableDecl;
+        std::size_t initializerIndex = 0;
+        if (!child->children.empty() && child->children.front()->kind == AstKind::TypeExpr) {
+            if (child->children.front()->value != "i32")
+                throw std::runtime_error("VLOWER039: current RV64 backend supports only i32 declarations");
+            initializerIndex = 1;
+        }
+        if (child->children.size() <= initializerIndex)
+            throw std::runtime_error("VLOWER040: global declaration '" + child->value + "' needs a compile-time initializer");
+        environment[child->value] = lowerBasicExpression(
+            *child->children[initializerIndex], environment, functions, callStack);
+        mutability[child->value] = isVariable;
+    }
+
+    if (main->children.empty()) return astInteger(0);
+    if (main->children.size() != 1 || main->children.front()->kind != AstKind::BlockStmt)
+        throw std::runtime_error("VLOWER041: @main must contain one block");
+    const auto& block = *main->children.front();
+    for (std::size_t i = 0; i < block.children.size(); ++i) {
+        const auto& statement = *block.children[i];
+        if (statement.kind == AstKind::ConstantDecl || statement.kind == AstKind::VariableDecl) {
+            const bool isVariable = statement.kind == AstKind::VariableDecl;
+            std::size_t initializerIndex = 0;
+            if (!statement.children.empty() && statement.children.front()->kind == AstKind::TypeExpr) {
+                if (statement.children.front()->value != "i32")
+                    throw std::runtime_error("VLOWER042: current RV64 backend supports only i32 declarations");
+                initializerIndex = 1;
+            }
+            if (statement.children.size() <= initializerIndex)
+                throw std::runtime_error("VLOWER043: local declaration '" + statement.value + "' needs an initializer");
+            environment[statement.value] = lowerBasicExpression(
+                *statement.children[initializerIndex], environment, functions, callStack);
+            mutability[statement.value] = isVariable;
+            continue;
+        }
+        if (statement.kind == AstKind::AssignmentStmt) {
+            if (statement.children.size() != 2 ||
+                statement.children.front()->kind != AstKind::IdentifierExpr)
+                throw std::runtime_error("VLOWER044: only direct variable assignments can be lowered");
+            const std::string name = statement.children.front()->value;
+            const auto found = environment.find(name);
+            if (found == environment.end() || !mutability[name])
+                throw std::runtime_error("VLOWER045: assignment target '" + name + "' is not a mutable local/global variable");
+            environment[name] = lowerBasicExpression(
+                *statement.children[1], environment, functions, callStack);
+            continue;
+        }
+        if (statement.kind == AstKind::ReturnStmt) {
+            if (i + 1 != block.children.size())
+                throw std::runtime_error("VLOWER046: no statements may follow the @main return");
+            if (statement.children.size() != 1)
+                throw std::runtime_error("VLOWER047: @main must return one i32 expression");
+            return lowerBasicExpression(*statement.children.front(), environment, functions, callStack);
+        }
+        throw std::runtime_error("VLOWER048: control-flow or statement kind '" +
+            std::string(volt::frontend::astKindName(statement.kind)) +
+            "' is not supported by the current linear RV64 backend");
+    }
+    return astInteger(0);
 }
 
 void typeCheck(const VoltAstModule& module) {
@@ -1264,11 +1472,51 @@ int main(int argc, char** argv) {
             return semantic.valid() ? 0 : 1;
         }
 #endif
+        std::unique_ptr<AstExpression> parsedExpression;
+#ifndef XZUFF_CHECKER_MODE
+        const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
+            (source.find("module ") != std::string::npos ||
+             source.find("import ") != std::string::npos ||
+             source.find("function ") != std::string::npos ||
+             source.find("constant ") != std::string::npos ||
+             source.find("variable ") != std::string::npos ||
+             source.find("if ") != std::string::npos ||
+             source.find("while ") != std::string::npos);
+        bool semanticAlreadyChecked = false;
+        if (extendedBasicSource) {
+            volt::frontend::BasicParser basicParser(volt::frontend::Lexer(source).scan());
+            auto parsed = basicParser.parse();
+            if (!parsed.valid()) {
+                const auto& diagnostic = parsed.diagnostics.front();
+                throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+            }
+            dispatchPlugins(volt::plugin::Event::AfterParse);
+            volt::sema::BasicSemanticAnalyzer analyzer;
+            auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
+            if (!semantic.valid()) {
+                for (const auto& diagnostic : semantic.diagnostics) {
+                    if (diagnostic.severity == volt::sema::Diagnostic::Severity::Error)
+                        throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+                }
+            }
+            dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+            parsedExpression = lowerBasicProgram(parsed.program);
+            semanticAlreadyChecked = true;
+        } else {
+            Parser parser(Lexer(source).scan());
+            parsedExpression = parser.parseMainReturn();
+            dispatchPlugins(volt::plugin::Event::AfterParse);
+        }
+#else
         Parser parser(Lexer(source).scan());
-        auto parsedExpression = parser.parseMainReturn();
+        parsedExpression = parser.parseMainReturn();
         dispatchPlugins(volt::plugin::Event::AfterParse);
+#endif
         const VoltAstModule ast = buildAstForSupportedMain(std::move(parsedExpression));
-        dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+#ifndef XZUFF_CHECKER_MODE
+        if (!semanticAlreadyChecked)
+#endif
+            dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
         dispatchPlugins(volt::plugin::Event::BeforeLowering);
         VoltIrModule ir = lowerToTypedIr(ast);
         dispatchPlugins(volt::plugin::Event::AfterLowering);
