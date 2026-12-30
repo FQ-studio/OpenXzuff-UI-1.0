@@ -1032,7 +1032,7 @@ std::string jsonEscape(std::string_view value) {
     for (unsigned char ch : value) {
         switch (ch) {
         case '"': escaped += "\""; break;
-        case '\\': escaped += "\\"; break;
+        case '\\': escaped += "\"; break;
         case '\n': escaped += "\n"; break;
         case '\r': escaped += "\\r"; break;
         case '\t': escaped += "\\t"; break;
@@ -1208,15 +1208,15 @@ int main(int argc, char** argv) {
             auto parsed = basicParser.parse();
             if (!parsed.valid()) {
                 if (json) {
-                    std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
-                              << "\\",\\"diagnostics\\":[";
+                    std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
+                              << "\",\"diagnostics\":[";
                     for (std::size_t i = 0; i < parsed.diagnostics.size(); ++i) {
                         if (i != 0) std::cout << ",";
                         const auto& diagnostic = parsed.diagnostics[i];
-                        std::cout << "{\\"code\\":\\"" << jsonEscape(diagnostic.code)
-                                  << "\\",\\"message\\":\\"" << jsonEscape(diagnostic.message)
-                                  << "\\",\\"line\\":" << diagnostic.span.beginLine
-                                  << ",\\"column\\":" << diagnostic.span.beginColumn << "}";
+                        std::cout << "{\"code\":\"" << jsonEscape(diagnostic.code)
+                                  << "\",\"message\":\"" << jsonEscape(diagnostic.message)
+                                  << "\",\"line\":" << diagnostic.span.beginLine
+                                  << ",\"column\":" << diagnostic.span.beginColumn << "}";
                     }
                     std::cout << "]}\n";
                 } else {
@@ -1232,20 +1232,20 @@ int main(int argc, char** argv) {
             auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (json) {
-                std::cout << "{\\"ok\\":" << (semantic.valid() ? "true" : "false")
-                          << ",\\"file\\":\\"" << jsonEscape(inputPath)
-                          << "\\",\\"diagnostics\\":[";
+                std::cout << "{\"ok\":" << (semantic.valid() ? "true" : "false")
+                          << ",\"file\":\"" << jsonEscape(inputPath)
+                          << "\",\"diagnostics\":[";
                 for (std::size_t i = 0; i < semantic.diagnostics.size(); ++i) {
                     if (i != 0) std::cout << ",";
                     const auto& diagnostic = semantic.diagnostics[i];
                     const char* severity = diagnostic.severity == volt::sema::Diagnostic::Severity::Error
                         ? "error"
                         : (diagnostic.severity == volt::sema::Diagnostic::Severity::Warning ? "warning" : "note");
-                    std::cout << "{\\"severity\\":\\"" << severity
-                              << "\\",\\"code\\":\\"" << jsonEscape(diagnostic.code)
-                              << "\\",\\"message\\":\\"" << jsonEscape(diagnostic.message)
-                              << "\\",\\"line\\":" << diagnostic.location.line
-                              << ",\\"column\\":" << diagnostic.location.column << "}";
+                    std::cout << "{\"severity\":\"" << severity
+                              << "\",\"code\":\"" << jsonEscape(diagnostic.code)
+                              << "\",\"message\":\"" << jsonEscape(diagnostic.message)
+                              << "\",\"line\":" << diagnostic.location.line
+                              << ",\"column\":" << diagnostic.location.column << "}";
                 }
                 std::cout << "]}\n";
             } else {
