@@ -43,7 +43,6 @@ private:
     [[nodiscard]] std::unique_ptr<AstNode> parsePrimary();
     [[nodiscard]] std::string parseQualifiedName();
     [[nodiscard]] std::string parseTypeName();
-    [[nodiscard]] SourceSpan spanFrom(const Token& start) const;
     [[nodiscard]] const Token& current() const;
     [[nodiscard]] const Token& lookahead(std::size_t offset = 1) const;
     bool match(std::string_view text);
