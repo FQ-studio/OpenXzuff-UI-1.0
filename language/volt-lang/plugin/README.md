@@ -1,51 +1,23 @@
 # Volt Lang Plugin Host API
 
-The plugin subsystem is a C++20, standard-library-only host API. It provides a versioned plugin contract, deterministic registration order, lifecycle events, structured diagnostics, exception containment, and a registry freeze point.
+The plugin subsystem provides a C++20, standard-library-only host registry and a versioned C-compatible callback boundary.
 
 ## Current integration boundary
 
-This milestone provides an in-process plugin SDK and registry. Plugins are registered by the host as C++ objects with process-lifetime ownership. It does not load arbitrary shared libraries, download plugins, execute untrusted code, or promise a stable cross-compiler binary ABI. Those capabilities require a separately specified platform loader and security model; they are not silently implied by this API.
+- Trusted in-process C++ plugins can register as C++ objects.
+- The version 1 C ABI adapts a descriptor and callback table into the host registry without exposing C++ object layout, exceptions, RTTI, or standard-library types across the boundary.
+- Registration order is dispatch order. Duplicate names, empty names, incompatible API versions, and registrations after freeze are rejected.
+- The descriptor and plugin context must remain valid until the adapter is destroyed. The optional shutdown callback is called once when the adapter is destroyed.
+- Event callbacks and diagnostic reporting are synchronous. A plugin must not retain the host API pointer or its host context after the callback returns.
+- The C ABI is a boundary contract, not a dynamic-library loader. The compiler does not yet load arbitrary shared-library files or sandbox plugins.
 
 No third-party C++ library is required.
 
-## Plugin implementation
+## C ABI descriptor
 
-```cpp
-#include "plugin.hpp"
+Include `plugin_abi_v1.h` from C or C++. A plugin provides a `VoltPluginDescriptorV1` containing its required host API version, UTF-8 name bytes, opaque plugin context, event callback, and optional shutdown callback. A platform loader can later resolve a `VoltPluginEntryV1` symbol and pass the returned descriptor to `CAbiPlugin`.
 
-class AuditPlugin final : public volt::plugin::Plugin {
-public:
-    volt::plugin::Descriptor descriptor() const noexcept override {
-        return {"audit", volt::plugin::host_api_version};
-    }
-
-    void on_event(volt::plugin::Event event,
-                  volt::plugin::Context& context) override {
-        if (event == volt::plugin::Event::BeforeCodeGeneration) {
-            context.report(volt::plugin::Severity::Note,
-                           "AUDIT001", "code generation entered");
-        }
-    }
-};
-```
-
-The host registers the object before compilation begins:
-
-```cpp
-AuditPlugin audit;
-auto& plugins = volt::plugin::Registry::global();
-const auto result = plugins.register_plugin(audit);
-if (result != volt::plugin::RegistrationResult::Registered) {
-    // Reject startup when the plugin contract is not satisfied.
-}
-plugins.freeze();
-```
-
-The plugin object must outlive every dispatch that can call it. Registration order is dispatch order. Duplicate names, empty names, incompatible API versions, and registrations after freeze are rejected.
-
-## API compatibility
-
-The host currently exposes API version 1.0. A plugin must request the same major version and a minor version no newer than the host. A major mismatch or a newer required minor version is rejected before registration.
+The host API contains fixed-width integers, opaque pointers, pointer/length strings, and function pointers. Strings are copied by the host before storage. Callbacks return zero on success; nonzero results become structured host errors.
 
 ## Lifecycle events
 
@@ -56,14 +28,8 @@ The host currently exposes API version 1.0. A plugin must request the same major
 - `BeforeCodeGeneration`
 - `AfterCodeGeneration`
 
-The compiler and checker dispatch these events at their supported pipeline boundaries. The host context carries the source path, target triple, and structured diagnostics. Plugin exceptions are contained by the registry and converted into host error diagnostics (`VPLUG001` or `VPLUG002`).
-
-## Build and tests
-
-The root CMake project builds `volt-plugin` and `volt-plugin-test`. The test suite verifies registration, duplicate rejection, API compatibility, stable dispatch order, diagnostics, exception containment, and registry freezing.
+C++ plugin exceptions are contained by the registry and converted into host diagnostics (`VPLUG001` or `VPLUG002`). C ABI callback failures are reported as `VPLUGABI004`.
 
 ## Security and ABI limitations
 
-This API is for trusted, statically linked, in-process extensions. It is not a sandbox. A plugin executes with the compiler process's privileges and can access process memory and operating-system resources available to that process. Do not load plugins from untrusted sources.
-
-C++ object layout, exceptions, RTTI, and standard-library types are not a portable dynamic-library ABI. If dynamic plugins are added later, define a versioned C-compatible boundary using opaque handles and fixed-width fields, then add signature/provenance validation and OS-specific loading behind an explicit platform abstraction.
+The C ABI does not provide a sandbox. A plugin executes with the compiler process's privileges. Do not load plugins from untrusted sources. A future dynamic loader still requires platform-specific loading, provenance/signature policy, unload safety, and explicit security controls.

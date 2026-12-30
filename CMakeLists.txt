@@ -368,3 +368,14 @@ add_test(NAME volt-compiler-basic-inline
 )
 
 target_link_libraries(volt-compiler PRIVATE volt-basic-sema)
+
+
+# Versioned C-compatible plugin boundary and adapter into the C++ host registry.
+add_library(volt-plugin-abi language/volt-lang/plugin/plugin_abi_adapter.cpp)
+target_include_directories(volt-plugin-abi PUBLIC language/volt-lang/plugin)
+target_link_libraries(volt-plugin-abi PUBLIC volt-plugin)
+target_compile_options(volt-plugin-abi PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-plugin-abi-test language/volt-lang/plugin/plugin_abi_test.cpp)
+target_link_libraries(volt-plugin-abi-test PRIVATE volt-plugin-abi)
+target_compile_options(volt-plugin-abi-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-plugin-c-abi-adapter COMMAND volt-plugin-abi-test)

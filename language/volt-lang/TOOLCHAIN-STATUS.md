@@ -94,3 +94,13 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added parser, semantic-analysis, and Coder Checker end-to-end regression tests.
 - Latest Volt Toolchain CI on commit `c3be7a4`: 54/54 CTest tests passed. VisionFive 2 Kernel Readiness also passed. Runtime/OS/3D validation remains in progress.
 - The compiler backend still emits only the existing supported RV64 entry/return subset. Parsing and checking a function, mutable local, conditional, loop, or imported call does not imply that the RV64 backend can yet generate executable code for it.
+
+
+## Versioned C plugin ABI milestone
+
+- Added a C-compatible version 1.0 plugin descriptor and host callback table using fixed-width integers, opaque context pointers, pointer/length strings and function pointers.
+- Added a C++ adapter that registers C ABI descriptors through the existing deterministic plugin registry.
+- Host diagnostics are copied into the compiler context; invalid severities, malformed strings and nonzero callback status become structured host errors.
+- Optional plugin shutdown callbacks are invoked once when the adapter is destroyed.
+- Added adapter tests for descriptor validation, event mapping, diagnostic forwarding, callback failure and shutdown lifecycle.
+- Dynamic shared-library loading, plugin sandboxing and provenance/signature verification remain unimplemented.
