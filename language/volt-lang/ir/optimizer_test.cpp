@@ -5,6 +5,10 @@
 #include <limits>
 #include <stdexcept>
 
+// Keep regression checks active in Release builds where NDEBUG disables assert.
+#undef assert
+#define assert(condition) do { if (!(condition)) return __LINE__; } while (false)
+
 using namespace volt::ir;
 
 int main() {
