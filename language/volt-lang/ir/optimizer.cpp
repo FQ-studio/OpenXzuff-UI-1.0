@@ -40,6 +40,19 @@ bool mulChecked(std::int64_t a, std::int64_t b, std::int64_t& out) {
     return true;
 }
 
+bool fitsType(Type type, std::int64_t value) {
+    switch (type) {
+    case Type::I1: return value >= 0 && value <= 1;
+    case Type::I8: return value >= -128 && value <= 127;
+    case Type::I16: return value >= -32768 && value <= 32767;
+    case Type::I32:
+        return value >= std::numeric_limits<std::int32_t>::min() &&
+               value <= std::numeric_limits<std::int32_t>::max();
+    case Type::I64: return true;
+    default: return false;
+    }
+}
+
 bool evaluate(Op op, std::int64_t a, std::int64_t b, std::int64_t& out) {
     switch (op) {
     case Op::Add: return addChecked(a, b, out);
@@ -93,7 +106,7 @@ OptimizationResult optimize(const Function& function) {
         if (ins.op == Op::Negate) {
             const auto value = constants.find(ins.lhs);
             std::int64_t folded = 0;
-            if (value != constants.end() && evaluate(ins.op, value->second, 0, folded)) {
+            if (value != constants.end() && evaluate(ins.op, value->second, 0, folded) && fitsType(ins.type, folded)) {
                 ins.op = Op::Constant;
                 ins.immediate = folded;
                 ins.lhs = 0;
@@ -105,7 +118,7 @@ OptimizationResult optimize(const Function& function) {
             const auto right = constants.find(ins.rhs);
             std::int64_t folded = 0;
             if (left != constants.end() && right != constants.end() &&
-                evaluate(ins.op, left->second, right->second, folded)) {
+                evaluate(ins.op, left->second, right->second, folded) && fitsType(ins.type, folded)) {
                 ins.op = Op::Constant;
                 ins.immediate = folded;
                 ins.lhs = 0;
