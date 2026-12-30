@@ -288,5 +288,5 @@ add_test(NAME volt-typed-ir-ast-lowering COMMAND volt-ir-lowering-test)
 
 
 # Production Volt Compiler and shared Coder Checker consume the common typed-IR pipeline.
-target_link_libraries(volt-compiler PRIVATE volt-ir-lowering volt-ir-optimizer)
-target_link_libraries(volt-check PRIVATE volt-ir-lowering volt-ir-optimizer)
+target_link_libraries(volt-compiler PRIVATE volt-ir-lowering)
+target_link_libraries(volt-check PRIVATE volt-ir-lowering)
