@@ -18,6 +18,7 @@
 #include "../../volt-lang/frontend/ast_validation.hpp"
 #include "../../volt-lang/ir/lowering.hpp"
 #include "../../volt-lang/ir/optimizer.hpp"
+#include "../../volt-lang/plugin/plugin.hpp"
 
 namespace {
 
@@ -1193,10 +1194,39 @@ int main(int argc, char** argv) {
         std::ifstream input(inputPath, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open input source file");
         const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        volt::plugin::Context pluginContext;
+        pluginContext.source_path = inputPath;
+#ifndef XZUFF_CHECKER_MODE
+        pluginContext.target = target;
+#else
+        pluginContext.target = "validation-only";
+#endif
+        auto& pluginRegistry = volt::plugin::Registry::global();
+        pluginRegistry.freeze();
+        const auto dispatchPlugins = [&](volt::plugin::Event event) {
+            const std::size_t firstDiagnostic = pluginContext.diagnostics.size();
+            pluginRegistry.dispatch(event, pluginContext);
+            for (std::size_t i = firstDiagnostic; i < pluginContext.diagnostics.size(); ++i) {
+                const auto& diagnostic = pluginContext.diagnostics[i];
+                const char* severity = diagnostic.severity == volt::plugin::Severity::Error
+                    ? "error"
+                    : (diagnostic.severity == volt::plugin::Severity::Warning ? "warning" : "note");
+                std::cerr << "Volt plugin " << severity << " [" << diagnostic.code
+                          << "]: " << diagnostic.message << '\\n';
+                if (diagnostic.severity == volt::plugin::Severity::Error) {
+                    throw std::runtime_error("plugin rejected compilation at " +
+                                             std::string(volt::plugin::event_name(event)));
+                }
+            }
+        };
         Parser parser(Lexer(source).scan());
         auto parsedExpression = parser.parseMainReturn();
+        dispatchPlugins(volt::plugin::Event::AfterParse);
         const VoltAstModule ast = buildAstForSupportedMain(std::move(parsedExpression));
+        dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+        dispatchPlugins(volt::plugin::Event::BeforeLowering);
         VoltIrModule ir = lowerToTypedIr(ast);
+        dispatchPlugins(volt::plugin::Event::AfterLowering);
         verifyIr(ir);
         const IrOptimizationStats optimization = optimizeIr(ir);
         (void)optimization;
@@ -1215,7 +1245,9 @@ int main(int argc, char** argv) {
             std::cout << "Volt Compiler check: PASS (" << inputPath << ", return " << returnValue << ")\n";
             return 0;
         }
+        dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
         const auto code = generateRv64(ir);
+        dispatchPlugins(volt::plugin::Event::AfterCodeGeneration);
         const auto executable = makeGravityXexe(code);
         std::ofstream output(outputPath, std::ios::binary);
         if (!output) throw std::runtime_error("cannot create output file");

@@ -290,3 +290,17 @@ add_test(NAME volt-typed-ir-ast-lowering COMMAND volt-ir-lowering-test)
 # Production Volt Compiler and shared Coder Checker consume the common typed-IR pipeline.
 target_link_libraries(volt-compiler PRIVATE volt-ir-lowering)
 target_link_libraries(volt-check PRIVATE volt-ir-lowering)
+
+
+# Volt Lang trusted in-process plugin SDK and lifecycle registry.
+add_library(volt-plugin language/volt-lang/plugin/plugin.cpp)
+target_include_directories(volt-plugin PUBLIC language/volt-lang/plugin)
+target_compile_options(volt-plugin PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-plugin-test language/volt-lang/plugin/plugin_test.cpp)
+target_link_libraries(volt-plugin-test PRIVATE volt-plugin)
+target_compile_options(volt-plugin-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-plugin-host-contract COMMAND volt-plugin-test)
+
+target_link_libraries(volt-compiler PRIVATE volt-plugin)
+target_link_libraries(volt-check PRIVATE volt-plugin)
