@@ -29,7 +29,7 @@ int main() {
     builder.setInsertPoint(merge);
     const ValueId selected = builder.phi(Type::I32, {{yes, ten}, {no, twenty}});
     builder.returnValue(Type::I32, selected);
-    const Function function = builder.finish();
+    const volt::ir::cfg::Function function = builder.finish();
     if (!verify(function).valid()) return fail("valid diamond CFG verifies");
     const std::string text = format(function);
     if (text.find("cond_branch") == std::string::npos ||
@@ -37,22 +37,22 @@ int main() {
         text.find("return i32") == std::string::npos)
         return fail("CFG formatter prints control flow and phi nodes");
 
-    Function badCondition = function;
+    volt::ir::cfg::Function badCondition = function;
     badCondition.blocks.front().terminator.condition = 0;
     if (!hasCode(verify(badCondition), "VCFG017"))
         return fail("undefined branch condition is rejected");
 
-    Function badPhi = function;
+    volt::ir::cfg::Function badPhi = function;
     badPhi.blocks.back().instructions.front().incoming.pop_back();
     if (!hasCode(verify(badPhi), "VCFG022"))
         return fail("phi predecessor mismatch is rejected");
 
-    Function badTarget = function;
+    volt::ir::cfg::Function badTarget = function;
     badTarget.blocks.front().terminator.true_target = 999;
     if (!hasCode(verify(badTarget), "VCFG006"))
         return fail("unknown branch target is rejected");
 
-    Function unterminated = function;
+    volt::ir::cfg::Function unterminated = function;
     unterminated.blocks.back().terminator = {};
     if (!hasCode(verify(unterminated), "VCFG005"))
         return fail("unterminated block is rejected");
