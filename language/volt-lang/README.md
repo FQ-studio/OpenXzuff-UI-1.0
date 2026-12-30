@@ -70,8 +70,3 @@ The current compiler milestone is deliberately limited:
 - `--check`, `--target`, `--emit=exl`, `-o`, `--help`, `--version` and target listing.
 
 This is a working compiler foundation, **not** Clang/GCC feature parity. Volt Basic, Volt AI, Volt Hardware and Volt Game still require their complete author-defined syntax, semantic analysis, IR, code generation and runtime integrations. See [TOOLCHAIN-STATUS.md](TOOLCHAIN-STATUS.md) for the implementation boundary and engineering roadmap.
-
-
-## Volt plugin SDK
-
-Volt Compiler and Coder Checker include a versioned in-process plugin host. The SDK and lifecycle contract are documented in [plugin/README.md](plugin/README.md). The host currently supports statically linked trusted C++ plugins, version checks, deterministic event dispatch and structured diagnostics. It does not yet load arbitrary `.so` or DLL files.

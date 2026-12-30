@@ -16,6 +16,6 @@ public:
 };
 
 CompilerProbe probe;
-const auto registration = volt::plugin::Registry::global().register_plugin(probe);
+[[maybe_unused]] const auto registration = volt::plugin::Registry::global().register_plugin(probe);
 static_assert(sizeof(registration) == sizeof(volt::plugin::RegistrationResult));
 } // namespace

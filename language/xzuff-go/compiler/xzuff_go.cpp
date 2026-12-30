@@ -397,33 +397,6 @@ void typeCheck(const VoltAstModule& module) {
     }
 }
 
-std::uint32_t lowerExpressionToIr(const AstExpression& expression, VoltIrModule& module) {
-    IrInstruction instruction{};
-    switch (expression.kind) {
-    case AstExprKind::Integer:
-        instruction.opcode = IrOpcode::ConstantI32;
-        instruction.immediate = static_cast<std::int32_t>(expression.integer);
-        break;
-    case AstExprKind::Negate:
-        instruction.opcode = IrOpcode::NegateI32;
-        instruction.lhs = lowerExpressionToIr(*expression.left, module);
-        break;
-    case AstExprKind::Add:
-    case AstExprKind::Subtract:
-    case AstExprKind::Multiply:
-    case AstExprKind::Divide:
-        instruction.opcode = expression.kind == AstExprKind::Add ? IrOpcode::AddI32 :
-            expression.kind == AstExprKind::Subtract ? IrOpcode::SubtractI32 :
-            expression.kind == AstExprKind::Multiply ? IrOpcode::MultiplyI32 : IrOpcode::DivideI32;
-        instruction.lhs = lowerExpressionToIr(*expression.left, module);
-        instruction.rhs = lowerExpressionToIr(*expression.right, module);
-        break;
-    }
-    const auto result = static_cast<std::uint32_t>(module.instructions.size());
-    module.instructions.push_back(instruction);
-    return result;
-}
-
 std::int32_t evaluateIr(const VoltIrModule& module) {
     std::vector<std::int64_t> values;
     values.reserve(module.instructions.size());

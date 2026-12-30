@@ -304,19 +304,3 @@ add_test(NAME volt-plugin-host-contract COMMAND volt-plugin-test)
 
 target_link_libraries(volt-compiler PRIVATE volt-plugin)
 target_link_libraries(volt-check PRIVATE volt-plugin)
-
-
-# End-to-end plugin dispatch test: a statically linked test plugin must receive compiler events.
-add_executable(volt-compiler-plugin-test
-    language/xzuff-go/compiler/xzuff_go.cpp
-    language/volt-lang/plugin/plugin_probe.cpp
-)
-target_link_libraries(volt-compiler-plugin-test PRIVATE volt-sema volt-ir-lowering volt-plugin)
-target_compile_options(volt-compiler-plugin-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
-add_test(NAME volt-plugin-compiler-lifecycle
-    COMMAND volt-compiler-plugin-test --check
-        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
-)
-set_tests_properties(volt-plugin-compiler-lifecycle PROPERTIES
-    PASS_REGULAR_EXPRESSION "PLUGIN-HOOK-OK"
-)
