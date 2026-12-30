@@ -21,6 +21,7 @@
 #include "../../volt-lang/ir/lowering.hpp"
 #include "../../volt-lang/ir/optimizer.hpp"
 #include "../../volt-lang/plugin/plugin.hpp"
+#include "../../volt-lang/plugin/plugin_loader.hpp"
 #include "../../volt-lang/frontend/parser.hpp"
 #include "../../volt-lang/sema/basic_semantic.hpp"
 
@@ -1263,6 +1264,7 @@ std::string jsonEscape(std::string_view value) {
 
 int main(int argc, char** argv) {
     std::string inputPath;
+    std::vector<std::string> pluginPaths;
 #ifdef XZUFF_CHECKER_MODE
     bool json = false;
     if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
@@ -1273,16 +1275,29 @@ int main(int argc, char** argv) {
         std::cout << "Volt Checker 0.2.0-dev\n";
         return 0;
     }
-    int sourceArg = 1;
-    if (argc > 1 && std::string_view(argv[1]) == "--json") {
-        json = true;
-        sourceArg = 2;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--json") {
+            json = true;
+        } else if (arg == "--plugin") {
+            if (i + 1 >= argc) {
+                std::cerr << "volt-check: --plugin requires a module path\n";
+                return 2;
+            }
+            pluginPaths.emplace_back(argv[++i]);
+        } else if (arg.starts_with("--plugin=")) {
+            pluginPaths.emplace_back(arg.substr(9));
+        } else if (inputPath.empty()) {
+            inputPath = std::string(arg);
+        } else {
+            std::cerr << "Usage: volt-check [--json] [--plugin <module>] <input.xl>\n";
+            return 2;
+        }
     }
-    if (argc != sourceArg + 1) {
-        std::cerr << "Usage: volt-check [--json] <input.xl>\n";
+    if (inputPath.empty()) {
+        std::cerr << "Usage: volt-check [--json] [--plugin <module>] <input.xl>\n";
         return 2;
     }
-    inputPath = argv[sourceArg];
 #else
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") return selfTest();
     if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
@@ -1296,6 +1311,7 @@ int main(int argc, char** argv) {
                   << "  --emit=exl                Emit a Gravity Kernel .exl executable\n"
                   << "  --check <input.xl>        Validate source without code generation\n"
                   << "  -o <output.exl>           Set output file\n"
+                  << "  --plugin <module>         Load a trusted native plugin module\n"
                   << "Current frontend subset: @main with compile-time i32 arithmetic expressions.\n";
         return 0;
     }
@@ -1327,6 +1343,14 @@ int main(int argc, char** argv) {
                 return 2;
             }
             outputPath = argv[++i];
+        } else if (arg == "--plugin") {
+            if (i + 1 >= argc) {
+                std::cerr << "volt-compiler: --plugin requires a module path\n";
+                return 2;
+            }
+            pluginPaths.emplace_back(argv[++i]);
+        } else if (arg.starts_with("--plugin=")) {
+            pluginPaths.emplace_back(arg.substr(9));
         } else if (arg == "--target") {
             if (i + 1 >= argc) {
                 std::cerr << "volt-compiler: --target requires a target triple\n";
@@ -1387,6 +1411,11 @@ int main(int argc, char** argv) {
         pluginContext.target = "validation-only";
 #endif
         auto& pluginRegistry = volt::plugin::Registry::global();
+        for (const auto& pluginPath : pluginPaths) {
+            std::string pluginError;
+            if (!volt::plugin::load_dynamic_plugin(pluginRegistry, pluginPath, pluginError))
+                throw std::runtime_error("cannot load plugin '" + pluginPath + "': " + pluginError);
+        }
         pluginRegistry.freeze();
         const auto dispatchPlugins = [&](volt::plugin::Event event) {
             const std::size_t firstDiagnostic = pluginContext.diagnostics.size();

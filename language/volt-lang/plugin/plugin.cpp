@@ -1,8 +1,6 @@
 #include "plugin.hpp"
-
 #include <exception>
 #include <utility>
-
 namespace volt::plugin {
 void Context::report(Severity severity, std::string code, std::string message) {
     diagnostics.push_back(Diagnostic{severity, std::move(code), std::move(message)});
@@ -24,6 +22,22 @@ RegistrationResult Registry::register_plugin(Plugin& plugin) {
         if (registered->descriptor().name == info.name)
             return RegistrationResult::DuplicateName;
     plugins_.push_back(&plugin);
+    return RegistrationResult::Registered;
+}
+RegistrationResult Registry::register_plugin(std::shared_ptr<Plugin> plugin) {
+    if (!plugin) return RegistrationResult::InvalidName;
+    const Descriptor info = plugin->descriptor();
+    if (info.name.empty()) return RegistrationResult::InvalidName;
+    if (info.required_api.major != host_api_version.major ||
+        info.required_api.minor > host_api_version.minor)
+        return RegistrationResult::IncompatibleApi;
+    std::lock_guard lock(mutex_);
+    if (frozen_) return RegistrationResult::RegistryFrozen;
+    for (const Plugin* registered : plugins_)
+        if (registered->descriptor().name == info.name)
+            return RegistrationResult::DuplicateName;
+    plugins_.push_back(plugin.get());
+    owned_plugins_.push_back(std::move(plugin));
     return RegistrationResult::Registered;
 }
 void Registry::freeze() {

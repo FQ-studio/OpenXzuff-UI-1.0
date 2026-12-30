@@ -390,3 +390,30 @@ add_executable(volt-ir-cfg-test language/volt-lang/ir/cfg_test.cpp)
 target_link_libraries(volt-ir-cfg-test PRIVATE volt-ir-cfg)
 target_compile_options(volt-ir-cfg-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-control-flow-ir COMMAND volt-ir-cfg-test)
+
+
+# Native dynamic plugin loading over the versioned C ABI.
+add_library(volt-plugin-loader language/volt-lang/plugin/plugin_loader.cpp)
+target_include_directories(volt-plugin-loader PUBLIC language/volt-lang/plugin)
+target_link_libraries(volt-plugin-loader PUBLIC volt-plugin-abi ${CMAKE_DL_LIBS})
+target_compile_options(volt-plugin-loader PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_library(volt-plugin-test-module MODULE language/volt-lang/plugin/plugin_dynamic_probe.cpp)
+target_include_directories(volt-plugin-test-module PRIVATE language/volt-lang/plugin)
+target_compile_options(volt-plugin-test-module PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-plugin-dynamic-test language/volt-lang/plugin/plugin_dynamic_test.cpp)
+target_link_libraries(volt-plugin-dynamic-test PRIVATE volt-plugin-loader)
+target_compile_options(volt-plugin-dynamic-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-plugin-dynamic-loader
+    COMMAND volt-plugin-dynamic-test $<TARGET_FILE:volt-plugin-test-module>)
+
+target_link_libraries(volt-compiler PRIVATE volt-plugin-loader)
+target_link_libraries(volt-check PRIVATE volt-plugin-loader)
+target_link_libraries(volt-compiler-plugin-test PRIVATE volt-plugin-loader)
+
+add_test(NAME volt-compiler-dynamic-plugin
+    COMMAND volt-compiler --check --plugin $<TARGET_FILE:volt-plugin-test-module>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl)
+set_tests_properties(volt-compiler-dynamic-plugin PROPERTIES
+    PASS_REGULAR_EXPRESSION "DYN001")

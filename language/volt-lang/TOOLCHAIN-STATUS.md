@@ -112,3 +112,13 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
+
+
+## Native dynamic plugin loading milestone
+
+- Added a platform loader for native modules (POSIX `dlopen/dlsym/dlclose`; Windows `LoadLibrary/GetProcAddress/FreeLibrary`).
+- Added registry-owned plugin lifetime so a loaded module remains mapped while the registered plugin can receive events.
+- The C ABI adapter is destroyed before its module handle, ensuring the plugin shutdown callback runs while module code is still loaded.
+- Added compiler and Coder Checker `--plugin` options, including repeatable module paths.
+- Added a real shared-module integration test that loads the module, dispatches `AfterParse`, and verifies the plugin diagnostic.
+- Security boundary: dynamic loading is for trusted in-process modules only. Sandboxing and signature/provenance verification remain unimplemented.

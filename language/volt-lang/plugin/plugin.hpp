@@ -1,12 +1,11 @@
 #pragma once
-
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
-
 namespace volt::plugin {
 struct ApiVersion { std::uint16_t major; std::uint16_t minor; };
 inline constexpr ApiVersion host_api_version{1, 0};
@@ -34,6 +33,7 @@ public:
     Registry(const Registry&) = delete;
     Registry& operator=(const Registry&) = delete;
     RegistrationResult register_plugin(Plugin& plugin);
+    RegistrationResult register_plugin(std::shared_ptr<Plugin> plugin);
     void freeze();
     [[nodiscard]] bool frozen() const;
     [[nodiscard]] std::size_t size() const;
@@ -42,6 +42,7 @@ public:
 private:
     mutable std::mutex mutex_;
     std::vector<Plugin*> plugins_;
+    std::vector<std::shared_ptr<Plugin>> owned_plugins_;
     bool frozen_ = false;
 };
 [[nodiscard]] std::string_view event_name(Event event) noexcept;
