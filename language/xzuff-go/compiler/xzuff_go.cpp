@@ -1031,20 +1031,21 @@ std::string jsonEscape(std::string_view value) {
     std::string escaped;
     for (unsigned char ch : value) {
         switch (ch) {
-        case '"': escaped += "\""; break;
-        case '\\': escaped += "\"; break;
-        case '\n': escaped += "\n"; break;
+        case '"': escaped += "\\\""; break;
+        case '\\': escaped += "\\\\"; break;
+        case '\n': escaped += "\\n"; break;
         case '\r': escaped += "\\r"; break;
         case '\t': escaped += "\\t"; break;
         default:
             if (ch < 0x20U) {
-                constexpr char hex[] = "0123456789abcdef";
+                constexpr char digits[] = "0123456789abcdef";
                 escaped += "\\u00";
-                escaped.push_back(hex[(ch >> 4U) & 0xFU]);
-                escaped.push_back(hex[ch & 0xFU]);
+                escaped += digits[(ch >> 4U) & 0x0fU];
+                escaped += digits[ch & 0x0fU];
             } else {
                 escaped.push_back(static_cast<char>(ch));
             }
+            break;
         }
     }
     return escaped;
