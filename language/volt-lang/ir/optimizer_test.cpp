@@ -52,6 +52,16 @@ int main() {
     assert(safe.stats.constantsFolded == 0);
     assert(safe.function.instructions[2].op == Op::Add);
 
+    Function narrowOverflow{"narrow-overflow", {
+        {Op::Constant, 1, Type::I8, 0, 0, 120},
+        {Op::Constant, 2, Type::I8, 0, 0, 10},
+        {Op::Add, 3, Type::I8, 1, 2, 0},
+        {Op::Return, 0, Type::I8, 3, 0, 0}
+    }};
+    auto narrowSafe = optimize(narrowOverflow);
+    assert(narrowSafe.stats.constantsFolded == 0);
+    assert(narrowSafe.function.instructions[2].op == Op::Add);
+
     Function divideZero{"divide-zero", {
         {Op::Constant, 1, Type::I32, 0, 0, 10},
         {Op::Constant, 2, Type::I32, 0, 0, 0},
