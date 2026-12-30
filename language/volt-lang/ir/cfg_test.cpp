@@ -63,13 +63,13 @@ int main() {
     comparisonBuilder.setInsertPoint(compareEntry);
     const ValueId left = comparisonBuilder.constant(Type::I32, 7);
     const ValueId right = comparisonBuilder.constant(Type::I32, 9);
-    const ValueId less = comparisonBuilder.compare(Op::CompareLess, left, right);
+    const ValueId less = comparisonBuilder.compare(volt::ir::cfg::Op::CompareLess, left, right);
     comparisonBuilder.returnValue(Type::I1, less);
     const auto comparisonFunction = comparisonBuilder.finish();
     if (!verify(comparisonFunction).valid())
         return fail("i32 comparison operands with i1 result verify");
 
-    Function mismatchedComparison = comparisonFunction;
+    volt::ir::cfg::Function mismatchedComparison = comparisonFunction;
     mismatchedComparison.blocks.front().instructions.back().rhs = less;
     if (!hasCode(verify(mismatchedComparison), "VCFG018"))
         return fail("comparison rejects mismatched operand types");
@@ -84,7 +84,7 @@ int main() {
     if (!rejectedWideConstant)
         return fail("builder rejects constants outside their declared integer width");
 
-    Function malformedConstant = comparisonFunction;
+    volt::ir::cfg::Function malformedConstant = comparisonFunction;
     malformedConstant.blocks.front().instructions.front().immediate = 128;
     malformedConstant.blocks.front().instructions.front().type = Type::I8;
     if (!hasCode(verify(malformedConstant), "VCFG025"))
