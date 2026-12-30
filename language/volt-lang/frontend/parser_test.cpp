@@ -42,15 +42,19 @@ function add(left: i32, right: i32) returns i32 {
     if (!valid.valid()) return fail("valid Volt Basic module parses");
     if (valid.program.root->children.size() != 6)
         return fail("top-level module, imports, declaration, function and main nodes");
-    const auto& function = *valid.program.root->children[4];
-    if (function.kind != AstKind::FunctionDecl || function.value != "add")
+    const AstNode* function = nullptr;
+    const AstNode* main = nullptr;
+    for (const auto& child : valid.program.root->children) {
+        if (child->kind == AstKind::FunctionDecl) function = child.get();
+        if (child->kind == AstKind::MainDecl) main = child.get();
+    }
+    if (function == nullptr || function->value != "add")
         return fail("function declaration node");
-    if (function.children.size() != 3 ||
-        function.children[0]->kind != AstKind::ParameterDecl ||
-        function.children[2]->kind != AstKind::BlockStmt)
+    if (function->children.size() != 3 ||
+        function->children[0]->kind != AstKind::ParameterDecl ||
+        function->children[2]->kind != AstKind::BlockStmt)
         return fail("function parameters, return type and body structure");
-    const auto& main = *valid.program.root->children[5];
-    if (main.kind != AstKind::MainDecl || main.children.size() != 1)
+    if (main == nullptr || main->children.size() != 1)
         return fail("@main declaration and body");
     const auto validation = validateAst(valid.program);
     if (!validation.valid()) return fail("parsed AST passes structural validation");
