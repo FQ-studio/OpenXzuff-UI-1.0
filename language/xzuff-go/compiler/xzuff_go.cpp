@@ -19,6 +19,8 @@
 #include "../../volt-lang/ir/lowering.hpp"
 #include "../../volt-lang/ir/optimizer.hpp"
 #include "../../volt-lang/plugin/plugin.hpp"
+#include "../../volt-lang/frontend/parser.hpp"
+#include "../../volt-lang/sema/basic_semantic.hpp"
 
 namespace {
 
@@ -1192,6 +1194,75 @@ int main(int argc, char** argv) {
                 }
             }
         };
+#ifdef XZUFF_CHECKER_MODE
+        const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
+            (source.find("module ") != std::string::npos ||
+             source.find("import ") != std::string::npos ||
+             source.find("function ") != std::string::npos ||
+             source.find("constant ") != std::string::npos ||
+             source.find("variable ") != std::string::npos ||
+             source.find("if ") != std::string::npos ||
+             source.find("while ") != std::string::npos);
+        if (extendedBasicSource) {
+            volt::frontend::BasicParser basicParser(volt::frontend::Lexer(source).scan());
+            auto parsed = basicParser.parse();
+            if (!parsed.valid()) {
+                if (json) {
+                    std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
+                              << "\\",\\"diagnostics\\":[";
+                    for (std::size_t i = 0; i < parsed.diagnostics.size(); ++i) {
+                        if (i != 0) std::cout << ",";
+                        const auto& diagnostic = parsed.diagnostics[i];
+                        std::cout << "{\\"code\\":\\"" << jsonEscape(diagnostic.code)
+                                  << "\\",\\"message\\":\\"" << jsonEscape(diagnostic.message)
+                                  << "\\",\\"line\\":" << diagnostic.span.beginLine
+                                  << ",\\"column\\":" << diagnostic.span.beginColumn << "}";
+                    }
+                    std::cout << "]}\\n";
+                } else {
+                    for (const auto& diagnostic : parsed.diagnostics) {
+                        std::cerr << "Volt Lang check: FAIL (" << inputPath << "): "
+                                  << diagnostic.code << ": " << diagnostic.message << '\\n';
+                    }
+                }
+                return 1;
+            }
+            dispatchPlugins(volt::plugin::Event::AfterParse);
+            volt::sema::BasicSemanticAnalyzer analyzer;
+            auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
+            dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+            if (json) {
+                std::cout << "{\\"ok\\":" << (semantic.valid() ? "true" : "false")
+                          << ",\\"file\\":\\"" << jsonEscape(inputPath)
+                          << "\\",\\"diagnostics\\":[";
+                for (std::size_t i = 0; i < semantic.diagnostics.size(); ++i) {
+                    if (i != 0) std::cout << ",";
+                    const auto& diagnostic = semantic.diagnostics[i];
+                    const char* severity = diagnostic.severity == volt::sema::Diagnostic::Severity::Error
+                        ? "error"
+                        : (diagnostic.severity == volt::sema::Diagnostic::Severity::Warning ? "warning" : "note");
+                    std::cout << "{\\"severity\\":\\"" << severity
+                              << "\\",\\"code\\":\\"" << jsonEscape(diagnostic.code)
+                              << "\\",\\"message\\":\\"" << jsonEscape(diagnostic.message)
+                              << "\\",\\"line\\":" << diagnostic.location.line
+                              << ",\\"column\\":" << diagnostic.location.column << "}";
+                }
+                std::cout << "]}\\n";
+            } else {
+                for (const auto& diagnostic : semantic.diagnostics) {
+                    const bool error = diagnostic.severity == volt::sema::Diagnostic::Severity::Error;
+                    std::ostream& stream = error ? std::cerr : std::cout;
+                    stream << "Volt Lang " << (error ? "error" : "warning") << " ["
+                           << diagnostic.code << "]: " << diagnostic.message
+                           << " at line " << diagnostic.location.line
+                           << ", column " << diagnostic.location.column << '\\n';
+                }
+                std::cout << "Volt Lang check: " << (semantic.valid() ? "PASS" : "FAIL")
+                          << " (" << inputPath << ")\\n";
+            }
+            return semantic.valid() ? 0 : 1;
+        }
+#endif
         Parser parser(Lexer(source).scan());
         auto parsedExpression = parser.parseMainReturn();
         dispatchPlugins(volt::plugin::Event::AfterParse);

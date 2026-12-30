@@ -346,3 +346,15 @@ add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
 target_compile_options(volt-basic-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-basic-semantic-analysis COMMAND volt-basic-sema-test)
+
+
+# End-to-end Coder Checker coverage for parsed and semantically checked Volt Basic modules.
+target_link_libraries(volt-check PRIVATE volt-basic-sema)
+
+add_test(NAME volt-check-basic-module
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_module.xl
+)
+add_test(NAME volt-check-basic-rejects-immutable
+    COMMAND volt-check --json ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_immutable_error.xl
+)
+set_tests_properties(volt-check-basic-rejects-immutable PROPERTIES WILL_FAIL TRUE)
