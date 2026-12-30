@@ -487,7 +487,7 @@ std::unique_ptr<AstExpression> lowerBasicExpression(
         std::string(volt::frontend::astKindName(node.kind)) + "' is not supported by the current RV64 backend");
 }
 
-std::unique_ptr<AstExpression> lowerBasicProgram(const volt::frontend::AstProgram& program) {
+[[maybe_unused]] std::unique_ptr<AstExpression> lowerBasicProgram(const volt::frontend::AstProgram& program) {
     using volt::frontend::AstKind;
     if (program.root == nullptr || program.root->kind != AstKind::Program)
         throw std::runtime_error("VLOWER035: Basic source has no valid Program AST");
