@@ -104,3 +104,11 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Optional plugin shutdown callbacks are invoked once when the adapter is destroyed.
 - Added adapter tests for descriptor validation, event mapping, diagnostic forwarding, callback failure and shutdown lifecycle.
 - Dynamic shared-library loading, plugin sandboxing and provenance/signature verification remain unimplemented.
+
+
+## Control-flow IR milestone
+
+- Added `volt::ir::cfg` with basic blocks, explicit terminators, conditional branches, comparisons and SSA phi nodes.
+- Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
+- Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
+- RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.

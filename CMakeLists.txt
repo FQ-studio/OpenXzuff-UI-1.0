@@ -379,3 +379,14 @@ add_executable(volt-plugin-abi-test language/volt-lang/plugin/plugin_abi_test.cp
 target_link_libraries(volt-plugin-abi-test PRIVATE volt-plugin-abi)
 target_compile_options(volt-plugin-abi-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-plugin-c-abi-adapter COMMAND volt-plugin-abi-test)
+
+
+# Control-flow graph IR with SSA phi nodes, dominance verification and deterministic formatting.
+add_library(volt-ir-cfg language/volt-lang/ir/cfg.cpp)
+target_include_directories(volt-ir-cfg PUBLIC language/volt-lang/ir)
+target_link_libraries(volt-ir-cfg PUBLIC volt-ir)
+target_compile_options(volt-ir-cfg PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-ir-cfg-test language/volt-lang/ir/cfg_test.cpp)
+target_link_libraries(volt-ir-cfg-test PRIVATE volt-ir-cfg)
+target_compile_options(volt-ir-cfg-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-control-flow-ir COMMAND volt-ir-cfg-test)

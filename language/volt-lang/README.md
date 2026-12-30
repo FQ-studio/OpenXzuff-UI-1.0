@@ -82,3 +82,13 @@ Volt Compiler and Coder Checker include a versioned in-process plugin host. The 
 The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions. The semantic pass validates built-in scalar types, scopes, function calls, return types, mutability and boolean conditions. Coder Checker uses this pipeline for Basic source files.
 
 The current compiler backend is still narrower than the parser and semantic checker: support for parsing and checking a construct is not a claim that RV64 code generation supports it.
+
+
+## Control-flow graph IR milestone
+
+- Added a separate CFG-based SSA IR model with explicit basic blocks and branch/conditional-branch/return terminators.
+- Added integer arithmetic, comparisons and phi instructions.
+- Added verification for unique SSA definitions, typed operands, block reachability, branch targets, terminators, phi predecessor sets and dominance.
+- Added a checked CFG builder and deterministic textual formatter.
+- Added diamond-control-flow regression tests, including malformed branch, phi and terminator rejection.
+- Backend boundary: the current RV64 code generator still consumes the existing linear entry-point IR; CFG IR construction and verification do not yet imply CFG machine-code emission.
