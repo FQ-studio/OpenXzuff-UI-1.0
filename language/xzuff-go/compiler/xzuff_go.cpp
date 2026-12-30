@@ -471,11 +471,10 @@ VoltIrModule lowerToTypedIr(const VoltAstModule& module) {
 
     // The production compiler now consumes the shared AST -> typed IR pipeline.
     const auto sharedFunction = volt::ir::lowerAst(module.frontendAst, "main");
-    const auto optimized = volt::ir::optimize(sharedFunction);
 
     VoltIrModule ir;
     std::unordered_map<std::uint32_t, std::uint32_t> valueIndices;
-    for (const auto& instruction : optimized.function.instructions) {
+    for (const auto& instruction : sharedFunction.instructions) {
         if (instruction.op == volt::ir::Op::Return) {
             if (instruction.lhs == 0)
                 throw std::runtime_error("the current RV64 entry ABI requires an i32 return value");
