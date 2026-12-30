@@ -1331,12 +1331,9 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
         if (arg == "--check") {
+            // --check is a mode switch; the source remains a positional argument.
+            // This permits options such as --plugin to appear before the source.
             checkOnly = true;
-            if (i + 1 >= argc || !inputPath.empty()) {
-                std::cerr << "volt-compiler: --check requires exactly one input.xl\n";
-                return 2;
-            }
-            inputPath = argv[++i];
         } else if (arg == "-o") {
             if (i + 1 >= argc || !outputPath.empty()) {
                 std::cerr << "volt-compiler: -o requires one output path\n";
