@@ -16,6 +16,8 @@
 #include "../../volt-lang/frontend/lexer.hpp"
 #include "../../volt-lang/frontend/ast.hpp"
 #include "../../volt-lang/frontend/ast_validation.hpp"
+#include "../../volt-lang/ir/lowering.hpp"
+#include "../../volt-lang/ir/optimizer.hpp"
 
 namespace {
 
@@ -466,8 +468,70 @@ std::int32_t evaluateIr(const VoltIrModule& module) {
 
 VoltIrModule lowerToTypedIr(const VoltAstModule& module) {
     typeCheck(module);
+
+    // The production compiler now consumes the shared AST -> typed IR pipeline.
+    const auto sharedFunction = volt::ir::lowerAst(module.frontendAst, "main");
+    const auto optimized = volt::ir::optimize(sharedFunction);
+
     VoltIrModule ir;
-    ir.returnValue = lowerExpressionToIr(*module.main.returnExpression, ir);
+    std::unordered_map<std::uint32_t, std::uint32_t> valueIndices;
+    for (const auto& instruction : optimized.function.instructions) {
+        if (instruction.op == volt::ir::Op::Return) {
+            if (instruction.lhs == 0)
+                throw std::runtime_error("the current RV64 entry ABI requires an i32 return value");
+            const auto found = valueIndices.find(instruction.lhs);
+            if (found == valueIndices.end())
+                throw std::runtime_error("shared IR return references an unknown value");
+            ir.returnValue = found->second;
+            continue;
+        }
+
+        IrInstruction lowered{};
+        lowered.type = VoltType::I32;
+        if (instruction.op == volt::ir::Op::Constant) {
+            lowered.opcode = IrOpcode::ConstantI32;
+            lowered.immediate = static_cast<std::int32_t>(instruction.immediate);
+        } else {
+            const auto lhs = valueIndices.find(instruction.lhs);
+            if (lhs == valueIndices.end())
+                throw std::runtime_error("shared IR left operand is not available during lowering");
+            lowered.lhs = lhs->second;
+            switch (instruction.op) {
+            case volt::ir::Op::Negate:
+                lowered.opcode = IrOpcode::NegateI32;
+                break;
+            case volt::ir::Op::Add:
+                lowered.opcode = IrOpcode::AddI32;
+                break;
+            case volt::ir::Op::Subtract:
+                lowered.opcode = IrOpcode::SubtractI32;
+                break;
+            case volt::ir::Op::Multiply:
+                lowered.opcode = IrOpcode::MultiplyI32;
+                break;
+            case volt::ir::Op::Divide:
+                lowered.opcode = IrOpcode::DivideI32;
+                break;
+            case volt::ir::Op::Constant:
+            case volt::ir::Op::Return:
+                throw std::runtime_error("unexpected shared IR opcode during RV64 lowering");
+            }
+            if (instruction.op == volt::ir::Op::Add ||
+                instruction.op == volt::ir::Op::Subtract ||
+                instruction.op == volt::ir::Op::Multiply ||
+                instruction.op == volt::ir::Op::Divide) {
+                const auto rhs = valueIndices.find(instruction.rhs);
+                if (rhs == valueIndices.end())
+                    throw std::runtime_error("shared IR right operand is not available during lowering");
+                lowered.rhs = rhs->second;
+            }
+        }
+
+        const auto index = static_cast<std::uint32_t>(ir.instructions.size());
+        ir.instructions.push_back(lowered);
+        valueIndices.emplace(instruction.result, index);
+    }
+
     ir.foldedReturn = evaluateIr(ir);
     return ir;
 }
