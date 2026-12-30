@@ -250,3 +250,13 @@ add_executable(volt-ir-test language/volt-lang/ir/ir_test.cpp)
 target_link_libraries(volt-ir-test PRIVATE volt-ir)
 target_compile_options(volt-ir-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-typed-ir-verifier COMMAND volt-ir-test)
+
+# Volt typed-IR optimization pipeline and regression coverage.
+add_library(volt-ir-optimizer language/volt-lang/ir/optimizer.cpp)
+target_include_directories(volt-ir-optimizer PUBLIC language/volt-lang/ir)
+target_link_libraries(volt-ir-optimizer PUBLIC volt-ir)
+target_compile_options(volt-ir-optimizer PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-ir-optimizer-test language/volt-lang/ir/optimizer_test.cpp)
+target_link_libraries(volt-ir-optimizer-test PRIVATE volt-ir-optimizer)
+target_compile_options(volt-ir-optimizer-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-typed-ir-optimization COMMAND volt-ir-optimizer-test)
