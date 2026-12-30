@@ -163,6 +163,14 @@ private:
                 report("VMOD006", "invalid imported module name '" + imported + "'", path);
                 continue;
             }
+            if (std::find(options_.built_in_modules.begin(),
+                          options_.built_in_modules.end(), imported) != options_.built_in_modules.end()) {
+                if (!names_.contains(imported)) {
+                    names_[imported] = "<builtin>";
+                    result_.modules.push_back({imported, {}, {}});
+                }
+                continue;
+            }
             const auto importedPath = locate(imported, path);
             if (importedPath.empty()) {
                 report("VMOD007", "cannot find imported module '" + imported + "'", path);

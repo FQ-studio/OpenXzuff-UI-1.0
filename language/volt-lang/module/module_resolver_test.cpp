@@ -38,6 +38,12 @@ void testResolvesTransitiveImports(const fs::path& root) {
     require(result.valid(), "valid transitive module graph must resolve");
     require(result.modules.size() == 3, "all three modules must be recorded");
 }
+void testResolvesBuiltinModule(const fs::path& root) {
+    write(root / "builtin.xl", "module builtin; import System.Console; @main { return 0; }");
+    const auto entry = parse("module builtin; import System.Console; @main { return 0; }");
+    const auto result = volt::module::resolveModules(root / "builtin.xl", entry.program);
+    require(result.valid(), "built-in System.Console module must resolve without a source file");
+}
 void testRejectsMissingImport(const fs::path& root) {
     write(root / "missing.xl", "module missing; import absent.module; @main { return 0; }");
     const auto entry = parse("module missing; import absent.module; @main { return 0; }");
@@ -77,6 +83,7 @@ int main() {
         fs::remove_all(root);
         fs::create_directories(root);
         testResolvesTransitiveImports(root / "valid");
+        testResolvesBuiltinModule(root / "builtin");
         testRejectsMissingImport(root / "missing");
         testRejectsNameMismatch(root / "mismatch");
         testRejectsImportCycle(root / "cycle");

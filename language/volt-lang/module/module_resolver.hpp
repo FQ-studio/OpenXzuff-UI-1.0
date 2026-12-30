@@ -11,6 +11,7 @@ namespace volt::module {
 
 struct ResolverOptions {
     std::vector<std::filesystem::path> search_paths;
+    std::vector<std::string> built_in_modules{"System.Console"};
     std::size_t maximum_modules = 1024;
 };
 
