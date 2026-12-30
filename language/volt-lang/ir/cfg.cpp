@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <deque>
 #include <iterator>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <unordered_set>
@@ -12,6 +13,19 @@ namespace {
 bool integer(Type type) noexcept {
     return type == Type::I1 || type == Type::I8 || type == Type::I16 ||
            type == Type::I32 || type == Type::I64;
+}
+bool fitsIntegerConstant(Type type, std::int64_t value) noexcept {
+    switch (type) {
+    case Type::I1: return value >= 0 && value <= 1;
+    case Type::I8: return value >= std::numeric_limits<std::int8_t>::min() &&
+                         value <= std::numeric_limits<std::int8_t>::max();
+    case Type::I16: return value >= std::numeric_limits<std::int16_t>::min() &&
+                          value <= std::numeric_limits<std::int16_t>::max();
+    case Type::I32: return value >= std::numeric_limits<std::int32_t>::min() &&
+                          value <= std::numeric_limits<std::int32_t>::max();
+    case Type::I64: return true;
+    default: return false;
+    }
 }
 void report(Verification& out, const char* code, const char* message,
             BlockId block, std::size_t instruction = 0) {
@@ -109,6 +123,8 @@ Verification verify(const Function& function) {
             case Op::Constant:
                 if (!ins.incoming.empty() || ins.lhs != 0 || ins.rhs != 0)
                     report(out, "VCFG011", "constant has unexpected operands", block.id, i);
+                if (!fitsIntegerConstant(ins.type, ins.immediate))
+                    report(out, "VCFG025", "constant value is invalid or outside its integer type range", block.id, i);
                 break;
             case Op::Negate:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
@@ -197,13 +213,16 @@ Verification verify(const Function& function) {
                 }
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
+            } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareLess) {
+                const auto lhs = definitions.find(ins.lhs);
+                const Type operandType = lhs == definitions.end() ? Type::Invalid : lhs->second.type;
+                checkUse(ins.lhs, operandType, block.id, i, false);
+                checkUse(ins.rhs, operandType, block.id, i, false);
             } else {
                 if (ins.op != Op::Constant) checkUse(ins.lhs, ins.type, block.id, i, false);
-                if (ins.op == Op::Add || ins.op == Op::Subtract || ins.op == Op::Multiply ||
-                    ins.op == Op::Divide || ins.op == Op::CompareEqual || ins.op == Op::CompareLess)
-                    checkUse(ins.rhs, ins.op == Op::CompareEqual || ins.op == Op::CompareLess
-                        ? definitions.contains(ins.lhs) ? definitions.at(ins.lhs).type : Type::Invalid
-                        : ins.type, block.id, i, false);
+                if (ins.op == Op::Add || ins.op == Op::Subtract ||
+                    ins.op == Op::Multiply || ins.op == Op::Divide)
+                    checkUse(ins.rhs, ins.type, block.id, i, false);
             }
         }
         const auto& term = block.terminator;
@@ -298,7 +317,8 @@ ValueId Builder::define(Instruction instruction) {
     return id;
 }
 ValueId Builder::constant(Type type, std::int64_t value) {
-    if (type == Type::Invalid) throw std::invalid_argument("CFG builder: constant type is invalid");
+    if (!fitsIntegerConstant(type, value))
+        throw std::invalid_argument("CFG builder: constant value is invalid or outside its integer type range");
     Instruction ins; ins.op = Op::Constant; ins.type = type; ins.immediate = value;
     return define(std::move(ins));
 }
