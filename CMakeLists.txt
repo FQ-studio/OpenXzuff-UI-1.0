@@ -311,7 +311,7 @@ add_executable(volt-compiler-plugin-test
     language/xzuff-go/compiler/xzuff_go.cpp
     language/volt-lang/plugin/plugin_probe.cpp
 )
-target_link_libraries(volt-compiler-plugin-test PRIVATE volt-sema volt-ir-lowering volt-plugin volt-basic-sema)
+target_link_libraries(volt-compiler-plugin-test PRIVATE volt-sema volt-ir-lowering volt-plugin volt-basic-sema volt-module-resolver)
 target_compile_options(volt-compiler-plugin-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-plugin-compiler-lifecycle
     COMMAND volt-compiler-plugin-test --check

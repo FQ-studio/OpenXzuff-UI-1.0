@@ -1468,13 +1468,13 @@ int main(int argc, char** argv) {
             if (!moduleGraph.valid()) {
                 const auto& diagnostic = moduleGraph.diagnostics.front();
                 if (json) {
-                    std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
-                              << "\",\"diagnostics\":[{\"code\":\""
-                              << jsonEscape(diagnostic.code) << "\",\"message\":\""
-                              << jsonEscape(diagnostic.message) << "\"}]}\n";
+                    std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
+                              << "\\",\\"diagnostics\\":[{\\"code\\":\\""
+                              << jsonEscape(diagnostic.code) << "\\",\\"message\\":\\""
+                              << jsonEscape(diagnostic.message) << "\\"}]}\\n";
                 } else {
                     std::cerr << "Volt module error [" << diagnostic.code << "]: "
-                              << diagnostic.message << " (" << diagnostic.source.string() << ")\n";
+                              << diagnostic.message << " (" << diagnostic.source.string() << ")\\n";
                 }
                 return 1;
             }
