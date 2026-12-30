@@ -20,6 +20,7 @@ struct SourceSpan {
 
 enum class AstKind {
     Program,
+    ModuleDecl,
     ImportDecl,
     MainDecl,
     GameDecl,
@@ -30,6 +31,13 @@ enum class AstKind {
     ParameterDecl,
     BlockStmt,
     ReturnStmt,
+    ConstantDecl,
+    VariableDecl,
+    AssignmentStmt,
+    IfStmt,
+    WhileStmt,
+    BreakStmt,
+    ContinueStmt,
     LetStmt,
     ExprStmt,
     IdentifierExpr,
@@ -68,10 +76,8 @@ public:
         nodes_.push_back(std::move(node));
         return reference;
     }
-
     std::size_t size() const noexcept { return nodes_.size(); }
     void clear() noexcept { nodes_.clear(); }
-
 private:
     std::vector<std::unique_ptr<AstNode>> nodes_;
 };
@@ -89,29 +95,37 @@ struct AstProgram {
 
 inline const char* astKindName(AstKind kind) noexcept {
     switch (kind) {
-        case AstKind::Program: return "Program";
-        case AstKind::ModuleDecl: return "ModuleDecl";\n        case AstKind::ImportDecl: return "ImportDecl";
-        case AstKind::MainDecl: return "MainDecl";
-        case AstKind::GameDecl: return "GameDecl";
-        case AstKind::SceneDecl: return "SceneDecl";
-        case AstKind::NodeDecl: return "NodeDecl";
-        case AstKind::PropertyDecl: return "PropertyDecl";
-        case AstKind::FunctionDecl: return "FunctionDecl";
-        case AstKind::ParameterDecl: return "ParameterDecl";
-        case AstKind::BlockStmt: return "BlockStmt";
-        case AstKind::ReturnStmt: return "ReturnStmt";\n        case AstKind::ConstantDecl: return "ConstantDecl";\n        case AstKind::VariableDecl: return "VariableDecl";\n        case AstKind::AssignmentStmt: return "AssignmentStmt";\n        case AstKind::IfStmt: return "IfStmt";\n        case AstKind::WhileStmt: return "WhileStmt";\n        case AstKind::BreakStmt: return "BreakStmt";\n        case AstKind::ContinueStmt: return "ContinueStmt";
-        case AstKind::LetStmt: return "LetStmt";
-        case AstKind::ExprStmt: return "ExprStmt";
-        case AstKind::IdentifierExpr: return "IdentifierExpr";
-        case AstKind::LiteralExpr: return "LiteralExpr";
-        case AstKind::UnaryExpr: return "UnaryExpr";
-        case AstKind::BinaryExpr: return "BinaryExpr";
-        case AstKind::CallExpr: return "CallExpr";
-        case AstKind::MemberExpr: return "MemberExpr";
-        case AstKind::IndexExpr: return "IndexExpr";
-        case AstKind::ArrayExpr: return "ArrayExpr";
-        case AstKind::ObjectExpr: return "ObjectExpr";
-        case AstKind::Error: return "Error";
+    case AstKind::Program: return "Program";
+    case AstKind::ModuleDecl: return "ModuleDecl";
+    case AstKind::ImportDecl: return "ImportDecl";
+    case AstKind::MainDecl: return "MainDecl";
+    case AstKind::GameDecl: return "GameDecl";
+    case AstKind::SceneDecl: return "SceneDecl";
+    case AstKind::NodeDecl: return "NodeDecl";
+    case AstKind::PropertyDecl: return "PropertyDecl";
+    case AstKind::FunctionDecl: return "FunctionDecl";
+    case AstKind::ParameterDecl: return "ParameterDecl";
+    case AstKind::BlockStmt: return "BlockStmt";
+    case AstKind::ReturnStmt: return "ReturnStmt";
+    case AstKind::ConstantDecl: return "ConstantDecl";
+    case AstKind::VariableDecl: return "VariableDecl";
+    case AstKind::AssignmentStmt: return "AssignmentStmt";
+    case AstKind::IfStmt: return "IfStmt";
+    case AstKind::WhileStmt: return "WhileStmt";
+    case AstKind::BreakStmt: return "BreakStmt";
+    case AstKind::ContinueStmt: return "ContinueStmt";
+    case AstKind::LetStmt: return "LetStmt";
+    case AstKind::ExprStmt: return "ExprStmt";
+    case AstKind::IdentifierExpr: return "IdentifierExpr";
+    case AstKind::LiteralExpr: return "LiteralExpr";
+    case AstKind::UnaryExpr: return "UnaryExpr";
+    case AstKind::BinaryExpr: return "BinaryExpr";
+    case AstKind::CallExpr: return "CallExpr";
+    case AstKind::MemberExpr: return "MemberExpr";
+    case AstKind::IndexExpr: return "IndexExpr";
+    case AstKind::ArrayExpr: return "ArrayExpr";
+    case AstKind::ObjectExpr: return "ObjectExpr";
+    case AstKind::Error: return "Error";
     }
     return "Unknown";
 }

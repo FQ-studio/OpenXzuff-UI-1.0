@@ -1,4 +1,5 @@
 #include "parser.hpp"
+#include "ast_validation.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -59,11 +60,11 @@ std::unique_ptr<AstNode> BasicParser::parseImport() {
     const Token start = expect("import", "import declaration");
     auto node = std::make_unique<AstNode>(AstKind::ImportDecl, tokenSpan(start), parseQualifiedName());
     if (match("as")) {
-        node->append(std::make_unique<AstNode>(AstKind::IdentifierExpr, tokenSpan(tokens_[position_ - 1]),
-                                               current().text));
         if (current().text == "<end>") fail("expected import alias after 'as'");
-        node->children.back()->value = current().text;
+        const Token alias = current();
         ++position_;
+        node->append(std::make_unique<AstNode>(
+            AstKind::IdentifierExpr, tokenSpan(alias), alias.text));
     }
     expect(";", "';' after import declaration");
     return node;
@@ -292,14 +293,6 @@ std::string BasicParser::parseQualifiedName() {
 std::string BasicParser::parseTypeName() {
     if (current().text == "<end>") fail("expected type name");
     return parseQualifiedName();
-}
-
-SourceSpan BasicParser::spanFrom(const Token& start) const {
-    SourceSpan span = tokenSpan(start);
-    const Token& end = tokens_[std::min(position_, tokens_.size() - 1)];
-    span.endLine = end.line;
-    span.endColumn = end.column;
-    return span;
 }
 
 const Token& BasicParser::current() const {

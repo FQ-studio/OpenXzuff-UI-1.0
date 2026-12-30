@@ -40,7 +40,7 @@ function add(left: i32, right: i32) returns i32 {
 }
 )");
     if (!valid.valid()) return fail("valid Volt Basic module parses");
-    if (valid.program.root->children.size() != 5)
+    if (valid.program.root->children.size() != 6)
         return fail("top-level module, imports, declaration, function and main nodes");
     const auto& function = *valid.program.root->children[3];
     if (function.kind != AstKind::FunctionDecl || function.value != "add")
