@@ -1466,48 +1466,15 @@ int main(int argc, char** argv) {
             }
             const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
             if (!moduleGraph.valid()) {
-                if (json) {
-                    std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
-                              << "\\",\\"diagnostics\\":[";
-                    for (std::size_t i = 0; i < moduleGraph.diagnostics.size(); ++i) {
-                        if (i != 0) std::cout << ",";
-                        const auto& diagnostic = moduleGraph.diagnostics[i];
-                        std::cout << "{\\"severity\\":\\"error\\",\\"code\\":\\""
-                                  << jsonEscape(diagnostic.code) << "\\",\\"message\\":\\""
-                                  << jsonEscape(diagnostic.message) << "\\",\\"line\\":"
-                                  << diagnostic.line << ",\\"column\\":" << diagnostic.column << "}";
-                    }
-                    std::cout << "]}\\n";
-                } else {
-                    for (const auto& diagnostic : moduleGraph.diagnostics)
-                        std::cerr << "Volt module error [" << diagnostic.code << "]: "
-                                  << diagnostic.message << " (" << diagnostic.source.string() << ")\\n";
-                }
-                return 1;
-            }
-            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
-            if (!moduleGraph.valid()) {
                 const auto& diagnostic = moduleGraph.diagnostics.front();
-                throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
-            }
-            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
-            if (!moduleGraph.valid()) {
                 if (json) {
                     std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
-                              << "\\",\\"diagnostics\\":[";
-                    for (std::size_t i = 0; i < moduleGraph.diagnostics.size(); ++i) {
-                        if (i != 0) std::cout << ",";
-                        const auto& diagnostic = moduleGraph.diagnostics[i];
-                        std::cout << "{\\"severity\\":\\"error\\",\\"code\\":\\""
-                                  << jsonEscape(diagnostic.code) << "\\",\\"message\\":\\""
-                                  << jsonEscape(diagnostic.message) << "\\",\\"line\\":"
-                                  << diagnostic.line << ",\\"column\\":" << diagnostic.column << "}";
-                    }
-                    std::cout << "]}\\n";
+                              << "\\",\\"diagnostics\\":[{\\"code\\":\\""
+                              << jsonEscape(diagnostic.code) << "\\",\\"message\\":\\""
+                              << jsonEscape(diagnostic.message) << "\\"}]}\\n";
                 } else {
-                    for (const auto& diagnostic : moduleGraph.diagnostics)
-                        std::cerr << "Volt module error [" << diagnostic.code << "]: "
-                                  << diagnostic.message << " (" << diagnostic.source.string() << ")\\n";
+                    std::cerr << "Volt module error [" << diagnostic.code << "]: "
+                              << diagnostic.message << " (" << diagnostic.source.string() << ")\\n";
                 }
                 return 1;
             }
