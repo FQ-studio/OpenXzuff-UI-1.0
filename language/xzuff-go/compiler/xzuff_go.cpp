@@ -1031,8 +1031,8 @@ std::string jsonEscape(std::string_view value) {
     std::string escaped;
     for (unsigned char ch : value) {
         switch (ch) {
-        case '"': escaped += "\\\""; break;
-        case '\\': escaped += "\\\\"; break;
+        case '"': escaped += "\""; break;
+        case '\\': escaped += "\\"; break;
         case '\n': escaped += "\n"; break;
         case '\r': escaped += "\\r"; break;
         case '\t': escaped += "\\t"; break;
@@ -1218,11 +1218,11 @@ int main(int argc, char** argv) {
                                   << "\\",\\"line\\":" << diagnostic.span.beginLine
                                   << ",\\"column\\":" << diagnostic.span.beginColumn << "}";
                     }
-                    std::cout << "]}\\n";
+                    std::cout << "]}\n";
                 } else {
                     for (const auto& diagnostic : parsed.diagnostics) {
                         std::cerr << "Volt Lang check: FAIL (" << inputPath << "): "
-                                  << diagnostic.code << ": " << diagnostic.message << '\\n';
+                                  << diagnostic.code << ": " << diagnostic.message << '\n';
                     }
                 }
                 return 1;
@@ -1247,7 +1247,7 @@ int main(int argc, char** argv) {
                               << "\\",\\"line\\":" << diagnostic.location.line
                               << ",\\"column\\":" << diagnostic.location.column << "}";
                 }
-                std::cout << "]}\\n";
+                std::cout << "]}\n";
             } else {
                 for (const auto& diagnostic : semantic.diagnostics) {
                     const bool error = diagnostic.severity == volt::sema::Diagnostic::Severity::Error;
@@ -1255,10 +1255,10 @@ int main(int argc, char** argv) {
                     stream << "Volt Lang " << (error ? "error" : "warning") << " ["
                            << diagnostic.code << "]: " << diagnostic.message
                            << " at line " << diagnostic.location.line
-                           << ", column " << diagnostic.location.column << '\\n';
+                           << ", column " << diagnostic.location.column << '\n';
                 }
                 std::cout << "Volt Lang check: " << (semantic.valid() ? "PASS" : "FAIL")
-                          << " (" << inputPath << ")\\n";
+                          << " (" << inputPath << ")\n";
             }
             return semantic.valid() ? 0 : 1;
         }
