@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 #include <unordered_set>
@@ -131,16 +132,17 @@ Verification verify(const Function& function) {
         }
     }
 
+    const std::set<BlockId> reachableOrdered(reachable.begin(), reachable.end());
     std::unordered_map<BlockId, std::set<BlockId>> dominators;
     for (BlockId id : reachable) {
-        dominators[id] = id == function.entry ? std::set<BlockId>{id} : reachable;
+        dominators[id] = id == function.entry ? std::set<BlockId>{id} : reachableOrdered;
     }
     bool changed = true;
     while (changed) {
         changed = false;
         for (BlockId id : reachable) {
             if (id == function.entry) continue;
-            std::set<BlockId> next = reachable;
+            std::set<BlockId> next = reachableOrdered;
             const auto predIt = predecessors.find(id);
             if (predIt == predecessors.end() || predIt->second.empty()) next.clear();
             else {
@@ -264,8 +266,6 @@ BlockId Builder::createBlock() {
     return id;
 }
 void Builder::setInsertPoint(BlockId block) {
-    (void)std::find_if(function_.blocks.begin(), function_.blocks.end(),
-        [block](const BasicBlock& item) { return item.id == block; });
     if (std::none_of(function_.blocks.begin(), function_.blocks.end(),
         [block](const BasicBlock& item) { return item.id == block; }))
         throw std::invalid_argument("CFG builder: insertion block does not exist");
