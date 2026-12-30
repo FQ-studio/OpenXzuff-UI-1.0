@@ -15,6 +15,7 @@
 #include "../../volt-lang/sema/semantic.hpp"
 #include "../../volt-lang/frontend/lexer.hpp"
 #include "../../volt-lang/frontend/ast.hpp"
+#include "../../volt-lang/frontend/ast_validation.hpp"
 
 namespace {
 
@@ -306,6 +307,11 @@ VoltAstModule buildAstForSupportedMain(std::unique_ptr<AstExpression> expression
     block->append(std::move(result));
     main->append(std::move(block));
     program.append(std::move(main));
+    const auto validation = volt::frontend::validateAst(module.frontendAst);
+    if (!validation.valid()) {
+        const auto& diagnostic = validation.diagnostics.front();
+        throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+    }
     return module;
 }
 
