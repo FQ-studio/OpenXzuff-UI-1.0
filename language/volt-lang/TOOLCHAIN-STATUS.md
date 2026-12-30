@@ -71,3 +71,14 @@ The current frontend is not a complete implementation of Volt Lang. Arithmetic e
 12. **Conformance:** comprehensive positive/negative tests, reproducible builds, cross-compilation and real RV64 hardware validation.
 
 Clang/GCC comparability is a long-term quality target measured by language coverage, correctness, generated-code quality, diagnostics, optimization, portability and ecosystem support—not by naming or command count.
+
+
+## Plugin host milestone
+
+- Added the C++20 standard-library-only plugin SDK under `language/volt-lang/plugin`.
+- Versioned host API 1.0 with deterministic registration order, duplicate-name rejection, API compatibility checks, and a registry freeze point.
+- Compiler and Coder Checker dispatch plugin lifecycle events after parsing, after semantic analysis, before and after typed-IR lowering, and around code generation in compiler mode.
+- Structured plugin diagnostics support Note, Warning and Error; plugin exceptions are contained and converted into host diagnostics.
+- Host contract tests cover registration, API mismatch, duplicate names, dispatch order, diagnostics, exception containment and registry freezing.
+- A separate end-to-end compiler integration test registers a static test plugin and verifies that the production compiler dispatches its `AfterParse` event.
+- Scope limitation: this is a trusted in-process C++ plugin API. Dynamic shared-library loading, a stable cross-toolchain binary ABI, plugin sandboxing and signature verification are not implemented.
