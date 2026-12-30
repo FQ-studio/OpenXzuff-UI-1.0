@@ -366,3 +366,5 @@ add_test(NAME volt-compiler-basic-inline
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_compile.xl
         -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
 )
+
+target_link_libraries(volt-compiler PRIVATE volt-basic-sema)
