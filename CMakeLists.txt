@@ -243,13 +243,23 @@ target_compile_options(volt-ast-validation-test PRIVATE $<$<CXX_COMPILER_ID:GNU,
 add_test(NAME volt-shared-frontend-ast-validation COMMAND volt-ast-validation-test)
 
 # Volt typed intermediate representation and structural verifier.
-add_library(volt-ir language/volt-lang/ir/ir.cpp)
+add_library(volt-ir
+    language/volt-lang/ir/ir.cpp
+    language/volt-lang/ir/builder.cpp
+    language/volt-lang/ir/format.cpp
+)
 target_include_directories(volt-ir PUBLIC language/volt-lang/ir)
 target_compile_options(volt-ir PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_executable(volt-ir-test language/volt-lang/ir/ir_test.cpp)
 target_link_libraries(volt-ir-test PRIVATE volt-ir)
 target_compile_options(volt-ir-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-typed-ir-verifier COMMAND volt-ir-test)
+
+# Typed IR builder and deterministic diagnostic formatter.
+add_executable(volt-ir-builder-test language/volt-lang/ir/builder_test.cpp)
+target_link_libraries(volt-ir-builder-test PRIVATE volt-ir)
+target_compile_options(volt-ir-builder-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-typed-ir-builder-format COMMAND volt-ir-builder-test)
 
 # Volt typed-IR optimization pipeline and regression coverage.
 add_library(volt-ir-optimizer language/volt-lang/ir/optimizer.cpp)

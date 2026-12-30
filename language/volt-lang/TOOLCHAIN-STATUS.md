@@ -23,6 +23,8 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Explicit expression-tree AST nodes for integer literals, unary negation, addition, subtraction, multiplication and division.
 - Semantic `i32` checks for the entry point and expression tree.
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
+- Type-checked IR construction API with monotonic SSA value IDs, operand validation, explicit return termination and verified function finalization.
+- Deterministic textual IR formatter for constants, arithmetic operations and value/void returns, with regression tests for construction failures and output stability.
 - IR structural verifier checks instruction types, definition-before-use ordering and the return-value reference.
 - Constant IR evaluator performs signed `i32` overflow and division-by-zero checks; current source expressions remain compile-time constants.
 - Verified typed-IR optimizer with common subexpression elimination (including commutative add/multiply matching), dead code elimination from the return-value dependency graph, and signed `i32` constant folding. The optimizer verifies IR before and after each complete pass pipeline.

@@ -58,6 +58,8 @@ The current compiler milestone is deliberately limited:
 - Lexer and parser for the implemented `@main` entry-point subset.
 - Expression-tree AST, `i32` entry-point/type checks, typed operation IR and IR verification for compile-time integer expressions.
 - RV64IM instruction selection for integer constants, unary negation, addition, subtraction, multiplication and division; arithmetic is emitted as machine instructions rather than replaced by a folded constant.
+- Typed IR builder with checked SSA value construction, type-safe operands and explicit function termination.
+- Deterministic textual IR formatter for debugging and diagnostics.
 - Typed-IR optimization pipeline: common subexpression elimination (CSE), dead code elimination (DCE) and constant folding, with verification before and after optimization.
 - Linear-scan register allocation uses live intervals and reuses registers after last use.
 - Stack spilling/reloading handles register pressure using an aligned stack frame; the current spill-frame limit is 2032 bytes.
