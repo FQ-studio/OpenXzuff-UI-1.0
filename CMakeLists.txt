@@ -322,6 +322,20 @@ set_tests_properties(volt-plugin-compiler-lifecycle PROPERTIES
 )
 
 
+# Volt module graph resolver: secure path lookup, transitive imports and cycle detection.
+add_library(volt-module-resolver language/volt-lang/module/module_resolver.cpp)
+target_include_directories(volt-module-resolver PUBLIC
+    language/volt-lang/module
+    language/volt-lang/frontend
+)
+target_link_libraries(volt-module-resolver PUBLIC volt-basic-frontend)
+target_compile_options(volt-module-resolver PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-module-resolver-test language/volt-lang/module/module_resolver_test.cpp)
+target_link_libraries(volt-module-resolver-test PRIVATE volt-module-resolver)
+target_compile_options(volt-module-resolver-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-module-resolution-and-import-graph COMMAND volt-module-resolver-test)
+
 # Volt Basic shared parser for module, declaration, function, control-flow and expression syntax.
 add_library(volt-basic-frontend language/volt-lang/frontend/parser.cpp)
 target_include_directories(volt-basic-frontend PUBLIC language/volt-lang/frontend)
@@ -349,7 +363,7 @@ add_test(NAME volt-basic-semantic-analysis COMMAND volt-basic-sema-test)
 
 
 # End-to-end Coder Checker coverage for parsed and semantically checked Volt Basic modules.
-target_link_libraries(volt-check PRIVATE volt-basic-sema)
+target_link_libraries(volt-check PRIVATE volt-basic-sema volt-module-resolver)
 
 add_test(NAME volt-check-basic-module
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_module.xl
@@ -367,7 +381,7 @@ add_test(NAME volt-compiler-basic-inline
         -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
 )
 
-target_link_libraries(volt-compiler PRIVATE volt-basic-sema)
+target_link_libraries(volt-compiler PRIVATE volt-basic-sema volt-module-resolver)
 
 
 # Versioned C-compatible plugin boundary and adapter into the C++ host registry.

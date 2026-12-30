@@ -24,6 +24,7 @@
 #include "../../volt-lang/plugin/plugin_loader.hpp"
 #include "../../volt-lang/frontend/parser.hpp"
 #include "../../volt-lang/sema/basic_semantic.hpp"
+#include "../../volt-lang/module/module_resolver.hpp"
 
 namespace {
 
@@ -1463,6 +1464,53 @@ int main(int argc, char** argv) {
                 }
                 return 1;
             }
+            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
+            if (!moduleGraph.valid()) {
+                if (json) {
+                    std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
+                              << "\\",\\"diagnostics\\":[";
+                    for (std::size_t i = 0; i < moduleGraph.diagnostics.size(); ++i) {
+                        if (i != 0) std::cout << ",";
+                        const auto& diagnostic = moduleGraph.diagnostics[i];
+                        std::cout << "{\\"severity\\":\\"error\\",\\"code\\":\\""
+                                  << jsonEscape(diagnostic.code) << "\\",\\"message\\":\\""
+                                  << jsonEscape(diagnostic.message) << "\\",\\"line\\":"
+                                  << diagnostic.line << ",\\"column\\":" << diagnostic.column << "}";
+                    }
+                    std::cout << "]}\\n";
+                } else {
+                    for (const auto& diagnostic : moduleGraph.diagnostics)
+                        std::cerr << "Volt module error [" << diagnostic.code << "]: "
+                                  << diagnostic.message << " (" << diagnostic.source.string() << ")\\n";
+                }
+                return 1;
+            }
+            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
+            if (!moduleGraph.valid()) {
+                const auto& diagnostic = moduleGraph.diagnostics.front();
+                throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+            }
+            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
+            if (!moduleGraph.valid()) {
+                if (json) {
+                    std::cout << "{\\"ok\\":false,\\"file\\":\\"" << jsonEscape(inputPath)
+                              << "\\",\\"diagnostics\\":[";
+                    for (std::size_t i = 0; i < moduleGraph.diagnostics.size(); ++i) {
+                        if (i != 0) std::cout << ",";
+                        const auto& diagnostic = moduleGraph.diagnostics[i];
+                        std::cout << "{\\"severity\\":\\"error\\",\\"code\\":\\""
+                                  << jsonEscape(diagnostic.code) << "\\",\\"message\\":\\""
+                                  << jsonEscape(diagnostic.message) << "\\",\\"line\\":"
+                                  << diagnostic.line << ",\\"column\\":" << diagnostic.column << "}";
+                    }
+                    std::cout << "]}\\n";
+                } else {
+                    for (const auto& diagnostic : moduleGraph.diagnostics)
+                        std::cerr << "Volt module error [" << diagnostic.code << "]: "
+                                  << diagnostic.message << " (" << diagnostic.source.string() << ")\\n";
+                }
+                return 1;
+            }
             dispatchPlugins(volt::plugin::Event::AfterParse);
             volt::sema::BasicSemanticAnalyzer analyzer;
             auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
@@ -1515,6 +1563,11 @@ int main(int argc, char** argv) {
             auto parsed = basicParser.parse();
             if (!parsed.valid()) {
                 const auto& diagnostic = parsed.diagnostics.front();
+                throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+            }
+            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
+            if (!moduleGraph.valid()) {
+                const auto& diagnostic = moduleGraph.diagnostics.front();
                 throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
             }
             dispatchPlugins(volt::plugin::Event::AfterParse);
