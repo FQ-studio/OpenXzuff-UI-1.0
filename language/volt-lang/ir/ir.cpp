@@ -57,7 +57,7 @@ Verification verify(const Function& function) {
 
         switch (ins.op) {
         case Op::Constant:
-            if (ins.result == 0 || !ins.type || ins.type == Type::Invalid) {
+            if (ins.result == 0 || ins.type == Type::Invalid) {
                 report(out, "VIR006", "constant requires a nonzero result and valid type", i);
             } else if (definitions.contains(ins.result)) {
                 report(out, "VIR007", "SSA result is defined more than once", i);
