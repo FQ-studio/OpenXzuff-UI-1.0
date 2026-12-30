@@ -950,7 +950,7 @@ int selfTest() {
         sharedRoot->children[0]->children[0]->children[0]->children[0]->children.size() != 2 ||
         sharedRoot->children[0]->children[0]->children[0]->children[0]->children[0]->value != "19" ||
         sharedRoot->children[0]->children[0]->children[0]->children[0]->children[1]->value != "23") {
-        std::cerr << "FAIL: Volt Basic parser lowering creates the expected shared AST structure\\n";
+        std::cerr << "FAIL: Volt Basic parser lowering creates the expected shared AST structure\n";
         return 1;
     }
     Parser locationParser(Lexer("@main { return 19 + 23; }").scan());
@@ -960,7 +960,7 @@ int selfTest() {
     if (!locationBinary || locationBinary->kind != volt::frontend::AstKind::BinaryExpr ||
         locationBinary->span.beginLine != 1 || locationBinary->span.beginColumn != 19 ||
         locationBinary->span.endColumn != 20) {
-        std::cerr << "FAIL: Volt Basic AST preserves operator source locations\\n";
+        std::cerr << "FAIL: Volt Basic AST preserves operator source locations\n";
         return 1;
     }
     bool parserDiagnosticVerified = false;
@@ -972,7 +972,7 @@ int selfTest() {
                                    diagnostic.line == 1 && diagnostic.column == 20;
     }
     if (!parserDiagnosticVerified) {
-        std::cerr << "FAIL: parser emits stable diagnostic code and source location\\n";
+        std::cerr << "FAIL: parser emits stable diagnostic code and source location\n";
         return 1;
     }
     VoltIrModule optimizerFixture;
@@ -1006,7 +1006,7 @@ int selfTest() {
         optimizerFixture.instructions.size() != 1 ||
         optimizerFixture.instructions[0].opcode != IrOpcode::ConstantI32 ||
         optimizerFixture.foldedReturn != 7) {
-        std::cerr << "FAIL: Volt optimizer CSE, DCE and constant folding\\n";
+        std::cerr << "FAIL: Volt optimizer CSE, DCE and constant folding\n";
         return 1;
     }
     const auto zero = emitReturn(0);
@@ -1041,7 +1041,7 @@ int selfTest() {
         0x73, 0x00, 0x00, 0x00  // ecall
     };
     if (maximum != expectedMaximum) {
-        std::cerr << "FAIL: RV64 instruction encoding for INT32_MAX\\n";
+        std::cerr << "FAIL: RV64 instruction encoding for INT32_MAX\n";
         return 1;
     }
     std::cout << "Volt Lang compiler unit self-test: PASS\n";
@@ -1058,7 +1058,7 @@ std::string jsonEscape(std::string_view value) {
         switch (ch) {
         case '"': escaped += "\\\""; break;
         case '\\': escaped += "\\\\"; break;
-        case '\n': escaped += "\\n"; break;
+        case '\n': escaped += "\n"; break;
         case '\r': escaped += "\\r"; break;
         case '\t': escaped += "\\t"; break;
         default:
@@ -1212,7 +1212,7 @@ int main(int argc, char** argv) {
                     ? "error"
                     : (diagnostic.severity == volt::plugin::Severity::Warning ? "warning" : "note");
                 std::cerr << "Volt plugin " << severity << " [" << diagnostic.code
-                          << "]: " << diagnostic.message << '\\n';
+                          << "]: " << diagnostic.message << '\n';
                 if (diagnostic.severity == volt::plugin::Severity::Error) {
                     throw std::runtime_error("plugin rejected compilation at " +
                                              std::string(volt::plugin::event_name(event)));
@@ -1266,7 +1266,7 @@ int main(int argc, char** argv) {
                       << "\",\"diagnostics\":[{\"code\":\"" << diagnostic.code
                       << "\",\"message\":\"" << jsonEscape(diagnostic.what())
                       << "\",\"line\":" << diagnostic.line
-                      << ",\"column\":" << diagnostic.column << "}]}\\n";
+                      << ",\"column\":" << diagnostic.column << "}]}\n";
         } else {
             std::cerr << "Volt Lang check: FAIL (" << inputPath << "): "
                       << diagnostic.code << ": " << diagnostic.what()
@@ -1281,7 +1281,7 @@ int main(int argc, char** argv) {
 #ifdef XZUFF_CHECKER_MODE
         if (json) {
             std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
-                      << "\",\"diagnostics\":[{\"message\":\"" << jsonEscape(error.what()) << "\"}]}\\n";
+                      << "\",\"diagnostics\":[{\"message\":\"" << jsonEscape(error.what()) << "\"}]}\n";
         } else {
             std::cerr << "Volt Lang check: FAIL (" << inputPath << "): " << error.what() << '\n';
         }

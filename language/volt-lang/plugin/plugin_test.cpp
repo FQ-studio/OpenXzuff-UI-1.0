@@ -54,7 +54,7 @@ public:
     void on_event(volt::plugin::Event, volt::plugin::Context&) override {}
 };
 int fail(const char* message) {
-    std::cerr << "FAIL: " << message << '\\n';
+    std::cerr << "FAIL: " << message << '\n';
     return 1;
 }
 } // namespace
@@ -106,6 +106,6 @@ int main() {
     if (!registry.frozen()) return fail("registry freeze state");
     if (registry.register_plugin(rejecting) != RegistrationResult::RegistryFrozen)
         return fail("frozen registry rejects late registration");
-    std::cout << "Volt plugin host tests: PASS\\n";
+    std::cout << "Volt plugin host tests: PASS\n";
     return 0;
 }
