@@ -270,3 +270,18 @@ add_executable(volt-ir-optimizer-test language/volt-lang/ir/optimizer_test.cpp)
 target_link_libraries(volt-ir-optimizer-test PRIVATE volt-ir-optimizer)
 target_compile_options(volt-ir-optimizer-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-typed-ir-optimization COMMAND volt-ir-optimizer-test)
+
+
+# Shared frontend AST to verified typed-IR lowering bridge.
+add_library(volt-ir-lowering language/volt-lang/ir/lowering.cpp)
+target_include_directories(volt-ir-lowering PUBLIC
+    language/volt-lang/ir
+    language/volt-lang/frontend
+)
+target_link_libraries(volt-ir-lowering PUBLIC volt-ir)
+target_compile_options(volt-ir-lowering PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-ir-lowering-test language/volt-lang/ir/lowering_test.cpp)
+target_link_libraries(volt-ir-lowering-test PRIVATE volt-ir-lowering volt-ir-optimizer)
+target_compile_options(volt-ir-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-typed-ir-ast-lowering COMMAND volt-ir-lowering-test)
