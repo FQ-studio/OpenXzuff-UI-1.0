@@ -21,7 +21,9 @@ const VoltPluginDescriptorV1 descriptor{
 }
 extern "C" const VoltPluginDescriptorV1* volt_plugin_entry_v1(
     std::uint16_t hostMajor, std::uint16_t hostMinor) {
-    if (hostMajor != VOLT_PLUGIN_ABI_V1_MAJOR || hostMinor < VOLT_PLUGIN_ABI_V1_MINOR)
-        return nullptr;
+    // This probe requires ABI 1.0. The minor baseline is zero, so every
+    // non-negative uint16_t host minor version is compatible.
+    (void)hostMinor;
+    if (hostMajor != VOLT_PLUGIN_ABI_V1_MAJOR) return nullptr;
     return &descriptor;
 }
