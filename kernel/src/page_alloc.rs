@@ -196,7 +196,7 @@ impl PageAllocator {
         let page = self.free_stack[index];
         self.free_len -= 1;
         self.free_stack[index] = self.free_stack[self.free_len];
-        Some(page)
+        self.mark_allocated(page, PageOwner::Legacy, PageKind::Data)
     }
 
     pub fn free(&mut self, addr: usize) -> Result<(), AllocError> {
