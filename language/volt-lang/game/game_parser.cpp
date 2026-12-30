@@ -10,6 +10,7 @@
 #include <vector>
 #include "../frontend/lexer.hpp"
 #include "../frontend/ast.hpp"
+#include "../frontend/ast_validation.hpp"
 
 namespace {
 using Token = volt::frontend::Token;
@@ -42,6 +43,11 @@ public:
         if (startScene_.empty()) fail("game declaration is missing 'startScene'");
         if (!scenes_.contains(startScene_)) fail("startScene '" + startScene_ + "' does not name a declared scene");
         if (sceneCount_ == 0) fail("Game source must declare at least one scene");
+        const auto validation = volt::frontend::validateAst(ast_);
+        if (!validation.valid()) {
+            const auto& diagnostic = validation.diagnostics.front();
+            throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+        }
     }
 
     const volt::frontend::AstProgram& ast() const { return ast_; }
