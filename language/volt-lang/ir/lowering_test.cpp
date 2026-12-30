@@ -73,7 +73,9 @@ void testVoidReturn() {
 }
 
 void testRejectsMalformedAst() {
-    auto program = makeProgram(binary("+", literal("1"), nullptr));
+    auto malformed = std::make_unique<AstNode>(AstKind::BinaryExpr, volt::frontend::SourceSpan{}, "+");
+    malformed->append(literal("1"));
+    auto program = makeProgram(std::move(malformed));
     bool rejected = false;
     try { (void)volt::ir::lowerAst(program); }
     catch (const std::exception&) { rejected = true; }
