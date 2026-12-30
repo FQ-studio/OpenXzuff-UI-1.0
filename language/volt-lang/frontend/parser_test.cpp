@@ -53,7 +53,7 @@ function add(left: i32, right: i32) returns i32 {
     if (function->children.size() != 4 ||
         function->children[0]->kind != AstKind::ParameterDecl ||
         function->children[1]->kind != AstKind::ParameterDecl ||
-        function->children[2]->kind != AstKind::IdentifierExpr ||
+        function->children[2]->kind != AstKind::TypeExpr ||
         function->children[3]->kind != AstKind::BlockStmt)
         return fail("function parameters, return type and body structure");
     if (main == nullptr || main->children.size() != 1)
