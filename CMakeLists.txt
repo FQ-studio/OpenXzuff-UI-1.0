@@ -241,3 +241,12 @@ add_executable(volt-ast-validation-test language/volt-lang/frontend/ast_validati
 target_include_directories(volt-ast-validation-test PRIVATE language/volt-lang/frontend)
 target_compile_options(volt-ast-validation-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-shared-frontend-ast-validation COMMAND volt-ast-validation-test)
+
+# Volt typed intermediate representation and structural verifier.
+add_library(volt-ir language/volt-lang/ir/ir.cpp)
+target_include_directories(volt-ir PUBLIC language/volt-lang/ir)
+target_compile_options(volt-ir PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-ir-test language/volt-lang/ir/ir_test.cpp)
+target_link_libraries(volt-ir-test PRIVATE volt-ir)
+target_compile_options(volt-ir-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-typed-ir-verifier COMMAND volt-ir-test)
