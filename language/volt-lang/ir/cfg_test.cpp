@@ -67,8 +67,8 @@ int main() {
     if (!hasCode(verify(unknownTerminator), "VCFG026"))
         return fail("unknown terminator kinds are rejected");
 
-    volt::ir::cfg::Function unknownOpcode = comparisonFunction;
-    unknownOpcode.blocks.front().instructions.front().op = static_cast<Op>(255);
+    volt::ir::cfg::Function unknownOpcode = function;
+    unknownOpcode.blocks.front().instructions.front().op = static_cast<volt::ir::cfg::Op>(255);
     if (!hasCode(verify(unknownOpcode), "VCFG027"))
         return fail("unknown instruction opcodes are rejected");
 
