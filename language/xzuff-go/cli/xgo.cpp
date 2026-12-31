@@ -148,6 +148,7 @@ int main(int argc, char** argv) {
     const fs::path compiler = tools / "volt-compiler";
     const fs::path gameChecker = tools / "volt-game-check";
     const fs::path projectChecker = tools / "volt-project-check";
+    const fs::path projectRunner = tools / "volt-project-run";
     const fs::path root = fs::current_path();
 
     if (command == "game") {
@@ -331,6 +332,7 @@ int main(int argc, char** argv) {
             std::cerr << "volt run: no source checker executable is available\n";
             return 1;
         }
+        const fs::path source = projectSource(root);
         const fs::path tests = root / "tests";
         if (!fs::is_directory(tests)) {
             std::cerr << "volt run: tests directory not found\n";
@@ -354,8 +356,19 @@ int main(int argc, char** argv) {
             std::cerr << "volt run: no .xl or .vl test files found in tests/\n";
             return 1;
         }
+        if (source.extension() == ".vl") {
+            if (!fs::is_regular_file(projectRunner)) {
+                std::cerr << "volt run: project runner executable not found: " << projectRunner << '\n';
+                return 1;
+            }
+            std::cout << "volt run: executing the supported @code print statements\n";
+            if (invoke(projectRunner, {source}) != 0) {
+                std::cerr << "volt run: project runner failed\n";
+                return 1;
+            }
+        }
         std::cout << "volt run: PASS (" << count
-                  << " source smoke test(s)); no build was performed\n";
+                  << " source smoke test(s)); native .exl build was not performed\n";
         return 0;
     }
 
