@@ -23,6 +23,9 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Explicit expression-tree AST nodes for integer literals, unary negation, addition, subtraction, multiplication and division.
 - Semantic `i32` checks for the entry point and expression tree.
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
+- Type-checked IR construction API with monotonic SSA value IDs, operand validation, explicit return termination and verified function finalization.
+- Deterministic textual IR formatter for constants, arithmetic operations and value/void returns, with regression tests for construction failures and output stability.
+- Shared frontend-AST to typed-IR lowering bridge for the currently represented `@main`/block/return shape, integer literals, unary signs and `+`, `-`, `*`, `/`; lowering validates AST structure and returns only verifier-approved IR. The production `volt-compiler` and `volt-check` now consume this shared lowering before RV64 code generation; backend optimization remains a separate pass.
 - IR structural verifier checks instruction types, definition-before-use ordering and the return-value reference.
 - Constant IR evaluator performs signed `i32` overflow and division-by-zero checks; current source expressions remain compile-time constants.
 - Verified typed-IR optimizer with common subexpression elimination (including commutative add/multiply matching), dead code elimination from the return-value dependency graph, and signed `i32` constant folding. The optimizer verifies IR before and after each complete pass pipeline.
@@ -68,3 +71,55 @@ The current frontend is not a complete implementation of Volt Lang. Arithmetic e
 12. **Conformance:** comprehensive positive/negative tests, reproducible builds, cross-compilation and real RV64 hardware validation.
 
 Clang/GCC comparability is a long-term quality target measured by language coverage, correctness, generated-code quality, diagnostics, optimization, portability and ecosystem support—not by naming or command count.
+
+
+## Plugin host milestone
+
+- Added the C++20 standard-library-only plugin SDK under `language/volt-lang/plugin`.
+- Versioned host API 1.0 with deterministic registration order, duplicate-name rejection, API compatibility checks, and a registry freeze point.
+- Compiler and Coder Checker dispatch plugin lifecycle events after parsing, after semantic analysis, before and after typed-IR lowering, and around code generation in compiler mode.
+- Structured plugin diagnostics support Note, Warning and Error; plugin exceptions are contained and converted into host diagnostics.
+- Host contract tests cover registration, API mismatch, duplicate names, dispatch order, diagnostics, exception containment and registry freezing.
+- End-to-end compiler plugin lifecycle coverage is being added to ensure a statically linked test plugin receives real compiler events.
+- Scope limitation: this is a trusted in-process C++ plugin API. Dynamic shared-library loading, a stable cross-toolchain binary ABI, plugin sandboxing and signature verification are not implemented.
+
+
+## Volt Basic frontend and semantic-analysis milestone
+
+- Added shared AST node kinds for modules, imports, typed declarations, assignments, conditionals, loops, functions, parameters, and type expressions.
+- Added `BasicParser` over the shared lexer. It parses module/import declarations, constants, variables, typed functions, `@main`, blocks, returns, assignments, `if/else`, `while`, unary/binary expressions, calls, member access and array syntax.
+- Added typed semantic analysis for built-in scalar types, lexical scopes, declarations, immutable constants, assignment compatibility, function signatures and arguments, return values, and boolean control-flow conditions.
+- Imported member calls are currently accepted with an explicit warning because external module resolution and imported API signature loading are not implemented.
+- Integrated the extended parser and semantic pass into Coder Checker for Basic sources. The existing narrow parser remains active for the address-alias source form and legacy expression-only path.
+- Added parser, semantic-analysis, and Coder Checker end-to-end regression tests.
+- Latest Volt Toolchain CI on commit `c3be7a4`: 54/54 CTest tests passed. VisionFive 2 Kernel Readiness also passed. Runtime/OS/3D validation remains in progress.
+- The compiler backend still emits only the existing supported RV64 entry/return subset. Parsing and checking a function, mutable local, conditional, loop, or imported call does not imply that the RV64 backend can yet generate executable code for it.
+
+
+## Versioned C plugin ABI milestone
+
+- Added a C-compatible version 1.0 plugin descriptor and host callback table using fixed-width integers, opaque context pointers, pointer/length strings and function pointers.
+- Added a C++ adapter that registers C ABI descriptors through the existing deterministic plugin registry.
+- Host diagnostics are copied into the compiler context; invalid severities, malformed strings and nonzero callback status become structured host errors.
+- Optional plugin shutdown callbacks are invoked once when the adapter is destroyed.
+- Added adapter tests for descriptor validation, event mapping, diagnostic forwarding, callback failure and shutdown lifecycle.
+- Dynamic shared-library loading, plugin sandboxing and provenance/signature verification remain unimplemented.
+
+
+## Control-flow IR milestone
+
+- Added `volt::ir::cfg` with basic blocks, explicit terminators, conditional branches, comparisons and SSA phi nodes.
+- Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
+- Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
+- RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
+
+
+## Native dynamic plugin loading milestone
+
+- Added a platform loader for native modules (POSIX `dlopen/dlsym/dlclose`; Windows `LoadLibrary/GetProcAddress/FreeLibrary`).
+- Added registry-owned plugin lifetime so a loaded module remains mapped while the registered plugin can receive events.
+- The C ABI adapter is destroyed before its module handle, ensuring the plugin shutdown callback runs while module code is still loaded.
+- Added compiler and Coder Checker `--plugin` options, including repeatable module paths.
+- Added a real shared-module integration test that loads multiple modules, dispatches `AfterParse`, and verifies both a normal plugin diagnostic and containment of a deliberately thrown C ABI callback exception (`VPLUGABI005`).
+- The C ABI adapter reports standard callback exceptions as `VPLUGABI005`, non-standard callback exceptions as `VPLUGABI006`, and nonzero callback return statuses as `VPLUGABI004`. Shutdown callbacks are required not to throw; the host swallows shutdown exceptions during noexcept teardown.
+- Security boundary: dynamic loading is for trusted in-process modules only. Sandboxing and signature/provenance verification remain unimplemented.

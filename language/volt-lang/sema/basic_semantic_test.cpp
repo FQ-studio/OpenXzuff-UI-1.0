@@ -1,0 +1,102 @@
+#include "basic_semantic.hpp"
+#include "../frontend/lexer.hpp"
+#include "../frontend/parser.hpp"
+
+#include <iostream>
+#include <string>
+#include <utility>
+
+namespace {
+volt::sema::BasicSemanticResult analyze(std::string source) {
+    volt::frontend::Lexer lexer(std::move(source));
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    if (!parsed.valid()) {
+        volt::sema::BasicSemanticResult result;
+        result.diagnostics.push_back({volt::sema::Diagnostic::Severity::Error,
+            "TESTPARSE", "test source failed to parse", {}});
+        return result;
+    }
+    volt::sema::BasicSemanticAnalyzer analyzer;
+    return analyzer.analyze(parsed.program);
+}
+int fail(const char* message) {
+    std::cerr << "FAIL: " << message << '\n';
+    return 1;
+}
+bool hasCode(const volt::sema::BasicSemanticResult& result, const std::string& code) {
+    for (const auto& diagnostic : result.diagnostics)
+        if (diagnostic.code == code) return true;
+    return false;
+}
+}
+int main() {
+    const auto valid = analyze(R"(module Demo;
+import System.Console;
+constant limit: i32 = 10;
+function add(left: i32, right: i32) returns i32 {
+    return left + right;
+}
+@main {
+    constant answer: i32 = add(20, 22);
+    variable current: i32 = answer;
+    if current >= limit {
+        Console.write("ready");
+    } else {
+        current = current + 1;
+    }
+    while current < 50 {
+        current = current + 1;
+    }
+    return current;
+}
+)");
+    if (!valid.valid() || !hasCode(valid, "VSEMA201"))
+        return fail("valid local declarations, function calls and control flow are accepted with external API warning");
+
+    const auto immutable = analyze(R"(@main {
+    constant score: i32 = 1;
+    score = 2;
+    return score;
+})");
+    if (immutable.valid() || !hasCode(immutable, "VSEMA004"))
+        return fail("constant assignment is rejected");
+
+    const auto unknown = analyze(R"(@main {
+    return missingValue;
+})");
+    if (unknown.valid() || !hasCode(unknown, "VSEMA120"))
+        return fail("unknown identifiers are rejected");
+
+    const auto badCondition = analyze(R"(@main {
+    if 42 {
+        return 1;
+    }
+    return 0;
+})");
+    if (badCondition.valid() || !hasCode(badCondition, "VSEMA113"))
+        return fail("non-bool conditions are rejected");
+
+    const auto badCall = analyze(R"(function add(left: i32, right: i32) returns i32 {
+    return left + right;
+}
+@main {
+    return add(1);
+})");
+    if (badCall.valid() || !hasCode(badCall, "VSEMA131"))
+        return fail("wrong function argument count is rejected");
+
+    const auto badReturn = analyze(R"(function makeFlag() returns bool {
+    return 1;
+}
+@main { return 0; })");
+    if (badReturn.valid() || !hasCode(badReturn, "VSEMA108"))
+        return fail("return type mismatch is rejected");
+
+    const auto noMain = analyze("constant limit: i32 = 5;");
+    if (noMain.valid() || !hasCode(noMain, "VSEMA103"))
+        return fail("executable module requires exactly one @main");
+
+    std::cout << "Volt Basic semantic tests: PASS\n";
+    return 0;
+}
