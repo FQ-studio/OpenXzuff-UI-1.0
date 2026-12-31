@@ -167,7 +167,6 @@ private:
             (void)take(";");
         }
         if (!sawType) fail("VHW019", "chip declaration requires type: CHIP");
-        if (chip.uses.empty()) fail("VHW020", "chip declaration must use at least one component");
         return chip;
     }
 
@@ -205,9 +204,11 @@ Validation validate(const std::vector<Program>& programs) {
         imported = imported || program.imports_hardware;
         if (!sourceNames.insert(program.source_name).second)
             report(out, "VHW023", "duplicate source unit '" + program.source_name + "'");
+        std::unordered_set<std::string> localIncludes;
         for (const auto& include : program.includes) {
-            if (!includedNames.insert(include).second)
-                report(out, "VHW024", "duplicate include '" + include + "'");
+            if (!localIncludes.insert(include).second)
+                report(out, "VHW024", "duplicate include '" + include + "' in '" + program.source_name + "'");
+            includedNames.insert(include);
         }
         for (const auto& component : program.components) {
             if (!components.emplace(component.name, &component).second)
