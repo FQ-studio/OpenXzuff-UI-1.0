@@ -114,6 +114,13 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
 
 
+## Constant Basic if/else compiler integration milestone
+
+- The production compiler now consumes the shared Basic AST-to-CFG lowering path for the bounded single-`if/else` entry-point form.
+- The compiler verifies the generated CFG, evaluates its supported constant condition, selects the proven returning arm, and lowers that arm through the existing typed linear IR and RV64IM backend.
+- End-to-end fixtures validate both true and false constant conditions and inspect the emitted Gravity `.exl` executable exit status.
+- This is compile-time branch selection, not runtime CFG machine-code generation. Runtime conditions, mutable data flow across branches, phi lowering, nested control flow and loops remain unsupported by the RV64 backend.
+
 ## Volt project main.vl syntax milestone
 
 - Added the accepted project source structure: `@main` with imports for `volt_lang`, `volt.ai`, `volt.hardware`, and `volt.game`, followed by `export at <path>.xl`; then `@code` with string-literal `print(...)` statements.

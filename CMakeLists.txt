@@ -403,6 +403,30 @@ add_executable(volt-ir-cfg-lowering-test language/volt-lang/ir/cfg_lowering_test
 target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering)
 target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-basic-if-else-cfg-lowering COMMAND volt-ir-cfg-lowering-test)
+target_link_libraries(volt-compiler PRIVATE volt-ir-cfg-lowering)
+target_link_libraries(volt-check PRIVATE volt-ir-cfg-lowering)
+target_link_libraries(volt-compiler-plugin-test PRIVATE volt-ir-cfg-lowering)
+
+# End-to-end compilation of constant Basic if/else through verified CFG lowering.
+add_test(NAME volt-compile-basic-if-else-true
+    COMMAND volt-compiler --target rv64-unknown-gravity --emit=exl
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_true.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/basic_if_else_true.exl
+)
+add_test(NAME volt-basic-if-else-true-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_if_else_true.exl 42)
+set_tests_properties(volt-basic-if-else-true-executable-validation PROPERTIES
+    DEPENDS volt-compile-basic-if-else-true)
+
+add_test(NAME volt-compile-basic-if-else-false
+    COMMAND volt-compiler --target rv64-unknown-gravity --emit=exl
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_false.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/basic_if_else_false.exl
+)
+add_test(NAME volt-basic-if-else-false-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_if_else_false.exl 42)
+set_tests_properties(volt-basic-if-else-false-executable-validation PROPERTIES
+    DEPENDS volt-compile-basic-if-else-false)
 
 add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)

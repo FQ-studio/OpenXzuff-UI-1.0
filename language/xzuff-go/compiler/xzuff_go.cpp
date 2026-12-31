@@ -19,6 +19,8 @@
 #include "../../volt-lang/frontend/ast.hpp"
 #include "../../volt-lang/frontend/ast_validation.hpp"
 #include "../../volt-lang/ir/lowering.hpp"
+#include "../../volt-lang/ir/cfg.hpp"
+#include "../../volt-lang/ir/cfg_lowering.hpp"
 #include "../../volt-lang/ir/optimizer.hpp"
 #include "../../volt-lang/plugin/plugin.hpp"
 #include "../../volt-lang/plugin/plugin_loader.hpp"
@@ -571,6 +573,61 @@ std::unique_ptr<AstExpression> lowerBasicExpression(
             if (statement.children.size() != 1)
                 throw std::runtime_error("VLOWER047: @main must return one i32 expression");
             return lowerBasicExpression(*statement.children.front(), environment, functions, callStack);
+        }
+        if (statement.kind == AstKind::IfStmt) {
+            if (i + 1 != block.children.size())
+                throw std::runtime_error("VLOWER049: constant if/else must be the final @main statement");
+            if (program.root->children.size() != 1 || program.root->children.front()->kind != AstKind::MainDecl)
+                throw std::runtime_error("VLOWER050: constant if/else lowering currently requires a single @main declaration");
+
+            // Build and verify the shared CFG first. The current RV64 entry ABI
+            // can then compile a constant condition by selecting its proven arm.
+            const auto cfgFunction = volt::ir::cfg::lowerIfElseAst(program);
+            const auto cfgVerification = volt::ir::cfg::verify(cfgFunction);
+            if (!cfgVerification.valid())
+                throw std::runtime_error("VCFGLOW016: generated if/else CFG failed verification");
+
+            const auto entry = std::find_if(cfgFunction.blocks.begin(), cfgFunction.blocks.end(),
+                [&](const auto& candidate) { return candidate.id == cfgFunction.entry; });
+            if (entry == cfgFunction.blocks.end() ||
+                entry->terminator.kind != volt::ir::cfg::TerminatorKind::ConditionalBranch)
+                throw std::runtime_error("VCFGLOW017: expected a verified conditional entry block");
+
+            std::unordered_map<volt::ir::cfg::ValueId, std::int64_t> conditionValues;
+            for (const auto& instruction : entry->instructions) {
+                if (instruction.op == volt::ir::cfg::Op::Constant) {
+                    conditionValues.emplace(instruction.result, instruction.immediate);
+                } else if (instruction.op == volt::ir::cfg::Op::CompareLess ||
+                           instruction.op == volt::ir::cfg::Op::CompareEqual) {
+                    const auto lhs = conditionValues.find(instruction.lhs);
+                    const auto rhs = conditionValues.find(instruction.rhs);
+                    if (lhs == conditionValues.end() || rhs == conditionValues.end())
+                        throw std::runtime_error("VCFGLOW018: if condition is not a constant comparison");
+                    const bool result = instruction.op == volt::ir::cfg::Op::CompareLess
+                        ? lhs->second < rhs->second : lhs->second == rhs->second;
+                    conditionValues.emplace(instruction.result, result ? 1 : 0);
+                } else {
+                    throw std::runtime_error("VCFGLOW019: unsupported instruction in constant if condition");
+                }
+            }
+            const auto condition = conditionValues.find(entry->terminator.condition);
+            if (condition == conditionValues.end())
+                throw std::runtime_error("VCFGLOW020: conditional branch value is undefined");
+            const bool takeThen = condition->second != 0;
+            const auto chosenBlockId = takeThen ? entry->terminator.true_target : entry->terminator.false_target;
+            const auto chosenBlock = std::find_if(cfgFunction.blocks.begin(), cfgFunction.blocks.end(),
+                [&](const auto& candidate) { return candidate.id == chosenBlockId; });
+            if (chosenBlock == cfgFunction.blocks.end() ||
+                chosenBlock->terminator.kind != volt::ir::cfg::TerminatorKind::Return)
+                throw std::runtime_error("VCFGLOW021: selected if/else arm does not return");
+
+            const auto& chosenAstArm = *statement.children[takeThen ? 1U : 2U];
+            if (chosenAstArm.kind != AstKind::BlockStmt || chosenAstArm.children.size() != 1 ||
+                chosenAstArm.children.front()->kind != AstKind::ReturnStmt ||
+                chosenAstArm.children.front()->children.size() != 1)
+                throw std::runtime_error("VCFGLOW022: selected if/else arm must contain one i32 return");
+            return lowerBasicExpression(
+                *chosenAstArm.children.front()->children.front(), environment, functions, callStack);
         }
         throw std::runtime_error("VLOWER048: control-flow or statement kind '" +
             std::string(volt::frontend::astKindName(statement.kind)) +
