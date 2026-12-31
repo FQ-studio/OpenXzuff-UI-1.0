@@ -107,7 +107,7 @@ private:
         }
         if (path.empty() || path.find("..") != std::string::npos ||
             path.find('\0') != std::string::npos ||
-            path.size() < 4 || path.substr(path.size() - 4) != ".xl")
+            path.size() < 3 || path.substr(path.size() - 3) != ".xl")
             fail("VPRJ015", "export destination must be a safe .xl path");
         return path;
     }
