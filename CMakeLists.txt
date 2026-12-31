@@ -416,11 +416,19 @@ add_library(volt-plugin-test-module MODULE language/volt-lang/plugin/plugin_dyna
 target_include_directories(volt-plugin-test-module PRIVATE language/volt-lang/plugin)
 target_compile_options(volt-plugin-test-module PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 
+# A second native module deliberately throws from its C ABI event callback.
+# The host must contain the exception and surface a stable diagnostic.
+add_library(volt-plugin-throw-test-module MODULE language/volt-lang/plugin/plugin_dynamic_throw_probe.cpp)
+target_include_directories(volt-plugin-throw-test-module PRIVATE language/volt-lang/plugin)
+target_compile_options(volt-plugin-throw-test-module PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
 add_executable(volt-plugin-dynamic-test language/volt-lang/plugin/plugin_dynamic_test.cpp)
 target_link_libraries(volt-plugin-dynamic-test PRIVATE volt-plugin-loader)
 target_compile_options(volt-plugin-dynamic-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-plugin-dynamic-loader
-    COMMAND volt-plugin-dynamic-test $<TARGET_FILE:volt-plugin-test-module>)
+    COMMAND volt-plugin-dynamic-test
+        $<TARGET_FILE:volt-plugin-test-module>
+        $<TARGET_FILE:volt-plugin-throw-test-module>)
 
 target_link_libraries(volt-compiler PRIVATE volt-plugin-loader)
 target_link_libraries(volt-check PRIVATE volt-plugin-loader)

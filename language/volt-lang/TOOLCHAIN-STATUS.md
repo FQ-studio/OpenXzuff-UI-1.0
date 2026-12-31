@@ -120,5 +120,6 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added registry-owned plugin lifetime so a loaded module remains mapped while the registered plugin can receive events.
 - The C ABI adapter is destroyed before its module handle, ensuring the plugin shutdown callback runs while module code is still loaded.
 - Added compiler and Coder Checker `--plugin` options, including repeatable module paths.
-- Added a real shared-module integration test that loads the module, dispatches `AfterParse`, and verifies the plugin diagnostic.
+- Added a real shared-module integration test that loads multiple modules, dispatches `AfterParse`, and verifies both a normal plugin diagnostic and containment of a deliberately thrown C ABI callback exception (`VPLUGABI005`).
+- The C ABI adapter reports standard callback exceptions as `VPLUGABI005`, non-standard callback exceptions as `VPLUGABI006`, and nonzero callback return statuses as `VPLUGABI004`. Shutdown callbacks are required not to throw; the host swallows shutdown exceptions during noexcept teardown.
 - Security boundary: dynamic loading is for trusted in-process modules only. Sandboxing and signature/provenance verification remain unimplemented.
