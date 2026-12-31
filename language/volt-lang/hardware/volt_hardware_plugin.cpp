@@ -37,8 +37,8 @@ const VoltPluginDescriptorV1 descriptor{
 
 extern "C" const VoltPluginDescriptorV1*
 volt_plugin_entry_v1(std::uint16_t host_api_major, std::uint16_t host_api_minor) {
-    if (host_api_major != VOLT_PLUGIN_ABI_V1_MAJOR ||
-        host_api_minor < VOLT_PLUGIN_ABI_V1_MINOR) {
+    (void)host_api_minor;
+    if (host_api_major != VOLT_PLUGIN_ABI_V1_MAJOR) {
         return nullptr;
     }
     return &descriptor;
