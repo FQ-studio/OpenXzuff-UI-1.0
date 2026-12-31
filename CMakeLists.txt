@@ -438,6 +438,17 @@ add_test(NAME volt-basic-if-else-arithmetic-condition-executable-validation
 set_tests_properties(volt-basic-if-else-arithmetic-condition-executable-validation PROPERTIES
     DEPENDS volt-compile-basic-if-else-arithmetic-condition)
 
+# Both independent checker paths must accept the same constant if/else programs.
+add_test(NAME volt-check-basic-if-else-true
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_true.xl)
+add_test(NAME volt-check-basic-if-else-false
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_false.xl)
+add_test(NAME volt-check-basic-if-else-arithmetic-condition
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_arithmetic_condition.xl)
+add_test(NAME volt-compiler-check-basic-if-else-arithmetic-condition
+    COMMAND volt-compiler --check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_arithmetic_condition.xl)
+
 add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
 target_compile_options(volt-basic-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
