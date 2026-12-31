@@ -114,6 +114,13 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
 
 
+## Volt Hardware parser milestone
+
+- Added a syntax parser for the preserved `.vl` declarations: `import volt_hardware`, `include`, `make` RAM/STORAGE components, the documented Capacity/width/clock fields, the STORAGE capacity formula, and `chip` / `use` composition.
+- Added cross-file validation for missing included source units, duplicate component/chip declarations, unresolved component references, duplicate uses and the required Hardware import.
+- The parser preserves the author's tokens and declared units. It does not infer pins, buses, protocols, timing constraints or memory behavior.
+- SystemVerilog `.sv` generation is intentionally not claimed: the preserved specification does not yet define enough electrical/RTL semantics for a meaningful synthesizable implementation.
+
 ## Basic AST-to-CFG lowering milestone
 
 - Added a bounded lowering path for one `@main` containing one `if/else` statement with a verified conditional branch and two returning blocks.
