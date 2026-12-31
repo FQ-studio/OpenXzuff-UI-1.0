@@ -34,7 +34,7 @@ bool lex(const std::string& src, std::vector<Token>& out, std::string& error) {
             out.push_back({src.substr(start,i-start),line});
             continue;
         }
-        if(c=='{' || c=='}' || c==':' || c==';' || c==',' || c=='=') {
+        if(c=='{' || c=='}' || c==':' || c==';' || c==',' || c=='=' || c=='-') {
             out.push_back({std::string(1,c),line}); ++i; continue;
         }
         error="VHW101: unexpected character at line "+std::to_string(line);
