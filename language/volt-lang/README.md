@@ -74,7 +74,7 @@ This is a working compiler foundation, **not** Clang/GCC feature parity. Volt Ba
 
 ## Volt plugin SDK
 
-Volt Compiler and Coder Checker include a versioned in-process plugin host. The SDK and lifecycle contract are documented in [plugin/README.md](plugin/README.md). The host currently supports statically linked trusted C++ plugins, version checks, deterministic event dispatch and structured diagnostics. It does not yet load arbitrary `.so` or DLL files.
+Volt Compiler and Coder Checker include a versioned in-process plugin host with a C ABI v1 adapter and native shared-library loader. The SDK and lifecycle contract are documented in [plugin/README.md](plugin/README.md). Both tools accept repeatable `--plugin <module-path>` options. Dynamic modules execute with compiler-process privileges: the loader is not a sandbox, and signature/provenance verification is not implemented.
 
 
 ## Volt Basic parser and semantic analysis

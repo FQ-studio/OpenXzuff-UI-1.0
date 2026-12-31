@@ -75,13 +75,12 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 
 ## Plugin host milestone
 
-- Added the C++20 standard-library-only plugin SDK under `language/volt-lang/plugin`.
-- Versioned host API 1.0 with deterministic registration order, duplicate-name rejection, API compatibility checks, and a registry freeze point.
-- Compiler and Coder Checker dispatch plugin lifecycle events after parsing, after semantic analysis, before and after typed-IR lowering, and around code generation in compiler mode.
-- Structured plugin diagnostics support Note, Warning and Error; plugin exceptions are contained and converted into host diagnostics.
-- Host contract tests cover registration, API mismatch, duplicate names, dispatch order, diagnostics, exception containment and registry freezing.
-- End-to-end compiler plugin lifecycle coverage is being added to ensure a statically linked test plugin receives real compiler events.
-- Scope limitation: this is a trusted in-process C++ plugin API. Dynamic shared-library loading, a stable cross-toolchain binary ABI, plugin sandboxing and signature verification are not implemented.
+- Added the C++20 plugin SDK under `language/volt-lang/plugin`, with deterministic registration order, duplicate-name rejection, API compatibility checks and registry freezing.
+- Compiler and Coder Checker dispatch lifecycle events after parsing and semantic analysis, before and after lowering, and around compiler code generation.
+- Added a versioned C ABI v1 descriptor and callback table, a C++ adapter, and a native module loader (`dlopen/dlsym` on POSIX; `LoadLibrary/GetProcAddress` on Windows).
+- Both `volt-compiler` and `volt-check` accept repeatable `--plugin <module-path>` options. Loaded module ownership is retained for the registered plugin lifetime.
+- Host, C ABI adapter, dynamic module, compiler and checker integration tests cover lifecycle dispatch, diagnostics, API mismatch, callback failures, exception containment and module teardown.
+- Security boundary: plugins execute in-process with compiler privileges. Sandboxing and cryptographic signature/provenance verification are not implemented; only load trusted modules.
 
 
 ## Volt Basic frontend and semantic-analysis milestone
@@ -103,7 +102,8 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Host diagnostics are copied into the compiler context; invalid severities, malformed strings and nonzero callback status become structured host errors.
 - Optional plugin shutdown callbacks are invoked once when the adapter is destroyed.
 - Added adapter tests for descriptor validation, event mapping, diagnostic forwarding, callback failure and shutdown lifecycle.
-- Dynamic shared-library loading, plugin sandboxing and provenance/signature verification remain unimplemented.
+- Native shared-library loading is implemented through the platform loader and exposed by repeatable compiler/checker `--plugin` options.
+- Security limitation: plugins execute in-process with compiler privileges; sandboxing and provenance/signature verification remain unimplemented.
 
 
 ## Control-flow IR milestone
@@ -113,6 +113,14 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
 
+
+## Basic AST-to-CFG lowering milestone
+
+- Added a bounded lowering path for one `@main` containing one `if/else` statement with a verified conditional branch and two returning blocks.
+- Conditions currently support boolean literals and integer-literal `<` / `==` comparisons.
+- Both return arms support constant-only signed `i32` expressions: literals, unary `+` / `-`, and binary `+`, `-`, `*`, `/`.
+- The lowering validates signed `i32` overflow and division by zero before emitting the CFG; the resulting function is finalized through the checked CFG builder.
+- This is not general Basic code generation: mutable variables, runtime expressions, nested control flow, loops, function calls and CFG-to-RV64 instruction selection remain outside this milestone.
 
 ## Native dynamic plugin loading milestone
 
