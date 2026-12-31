@@ -1,36 +1,36 @@
 # volt.hardware — official Volt Lang plugin
 
-**Plugin identity:** `volt.hardware`  
+**Plugin identity:** volt.hardware  
 **Plugin ABI:** Volt Plugin C ABI v1  
-**Hardware source extension:** `.vl`  
-**RTL target contract:** SystemVerilog `.sv` only
+**Hardware source extension:** .vl  
+**RTL output:** SystemVerilog .sv only
 
-This is a separately loadable official Volt plugin, built as a native module and
-loaded through the existing versioned Volt plugin host:
+The plugin is a separately loadable native Volt plugin:
 
 ```sh
 volt-compiler --plugin ./volt-hardware-plugin.so --check program.xl
 ```
 
-The plugin currently implements the ABI entry point and lifecycle handshake. It
-reports `VHW001` after parsing to make successful loading observable in CI.
+The ABI module currently proves dynamic loading and lifecycle dispatch. The dedicated hardware frontend is exposed by the volt-hardware-check executable:
+
+```sh
+volt-hardware-check design.vl --emit-sv design.sv
+```
+
+## Implemented frontend scope
+
+- Tokenizes the preserved .vl hardware syntax.
+- Parses import volt_hardware, include blocks, make and chip declarations.
+- Extracts component type and chip use references.
+- Rejects malformed declarations, missing component types, duplicate names, duplicate use entries and unresolved component references.
+- Emits deterministic SystemVerilog hierarchy with explicit black-box component declarations and chip-level instances.
+
+The emitted black-box modules are structural placeholders, not functional RAM, storage, CPU or GPU implementations. They deliberately contain no invented ports, clocks, protocols, timing behavior or memory semantics. The emitter therefore proves parsing, reference validation and .sv hierarchy generation, not synthesizable functional IP.
 
 ## Preserved author syntax
 
-The syntax contract is recorded in
-[HARDWARE-SYNTAX-REFERENCE.md](../HARDWARE-SYNTAX-REFERENCE.md). It includes
-`import volt_hardware`, `include { ... }`, `chip`, `make`, and `use`.
-Names and capitalization in that document are authoritative.
+See HARDWARE-SYNTAX-REFERENCE.md for the authoritative syntax and capitalization, including import volt_hardware, include, chip, make and use.
 
-## Deliberate implementation boundary
+## Remaining production requirements
 
-This first integration does **not** claim to parse hardware declarations or
-generate RTL. The current plugin event ABI does not expose source text or a
-hardware AST, so emitting RTL from the callback would require inventing
-information or bypassing the compiler's frontend contract. The plugin therefore
-only proves its ABI registration and lifecycle integration.
-
-Next implementation work must add a dedicated hardware AST/parser, semantic
-checks for duplicate declarations and unresolved `use` references, and a
-SystemVerilog emitter. It must reject underspecified designs rather than invent
-ports, bus protocols, timing, or memory behavior. No `.v` output is permitted.
+The next implementation increments must add explicit port/interface declarations, width and clock-domain semantics, memory behavior, hardware AST integration with the compiler plugin event contract, synthesizability checks, simulation and verification hooks, and synthesis-tool integration. Do not claim CPU/GPU RTL is complete until those behaviors are implemented and validated.
