@@ -1,3 +1,7 @@
+function invalid(value: i32) returns i32 {
+    return value + true;
+}
+
 @main {
-    return 1 + true;
+    return invalid(1);
 }
