@@ -63,6 +63,18 @@ add_test(NAME volt-game-check-rejects-2d-node-in-3d
 )
 set_tests_properties(volt-game-check-rejects-2d-node-in-3d PROPERTIES WILL_FAIL TRUE)
 
+# Volt Lang Hardware syntax parser and cross-file declaration validator.
+add_library(volt-hardware-frontend language/volt-lang/hardware/hardware_parser.cpp)
+target_include_directories(volt-hardware-frontend PUBLIC
+    language/volt-lang/hardware
+    language/volt-lang/frontend
+)
+target_compile_options(volt-hardware-frontend PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-hardware-test language/volt-lang/hardware/hardware_parser_test.cpp)
+target_link_libraries(volt-hardware-test PRIVATE volt-hardware-frontend)
+target_compile_options(volt-hardware-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-hardware-parser-cross-file-validation COMMAND volt-hardware-test)
+
 add_executable(volt-check language/xzuff-go/compiler/xzuff_go.cpp)
 target_compile_definitions(volt-check PRIVATE XZUFF_CHECKER_MODE=1)
 target_compile_options(volt-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
