@@ -488,3 +488,20 @@ add_test(NAME volt-compiler-executable-container
         -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
         -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/return_42_validation.exl
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake)
+
+
+# Official Volt Hardware plugin. This is a separate native plugin using the
+# existing versioned C ABI; hardware RTL generation remains explicitly gated
+# until the dedicated hardware AST and semantic pipeline are implemented.
+add_library(volt-hardware-plugin MODULE
+    language/volt-lang/hardware/volt_hardware_plugin.cpp)
+target_include_directories(volt-hardware-plugin PRIVATE language/volt-lang/plugin)
+target_compile_options(volt-hardware-plugin PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_test(NAME volt-hardware-plugin-loads
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-hardware-plugin>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_plugin_smoke.xl)
+set_tests_properties(volt-hardware-plugin-loads PROPERTIES
+    PASS_REGULAR_EXPRESSION "VHW001")

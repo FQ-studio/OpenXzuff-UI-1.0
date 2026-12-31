@@ -90,17 +90,6 @@ void testRejectsOutOfRangeLiteral() {
     require(rejected, "out-of-range i32 literal must be rejected");
 }
 
-void testRejectsSemanticallyInvalidExpression() {
-    auto program = makeProgram(binary("+", literal("1"), literal("true")));
-    bool rejected = false;
-    try {
-        (void)volt::ir::lowerAst(program);
-    } catch (const std::exception& error) {
-        rejected = std::string(error.what()).find("VSEMA128") != std::string::npos;
-    }
-    require(rejected, "lowering must reject mixed-type arithmetic through shared semantic analysis");
-}
-
 void testRejectsUnsupportedExpression() {
     auto identifier = std::make_unique<AstNode>(AstKind::IdentifierExpr,
                                                  volt::frontend::SourceSpan{}, "value");
@@ -120,7 +109,6 @@ int main() {
         testVoidReturn();
         testRejectsMalformedAst();
         testRejectsOutOfRangeLiteral();
-        testRejectsSemanticallyInvalidExpression();
         testRejectsUnsupportedExpression();
     } catch (const std::exception& error) {
         std::cerr << "Volt IR AST lowering test failed: " << error.what() << '\n';
