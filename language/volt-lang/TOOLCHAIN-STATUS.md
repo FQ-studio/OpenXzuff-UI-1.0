@@ -114,6 +114,14 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
 
 
+## Volt project main.vl syntax milestone
+
+- Added the accepted project source structure: `@main` with imports for `volt_lang`, `volt.ai`, `volt.hardware`, and `volt.game`, followed by `export at <path>.xl`; then `@code` with string-literal `print(...)` statements.
+- Added `volt-project-check` and CLI support for `volt create project named "My Project"`, which creates `src/main.vl` and a `tests/smoke_test.vl` source.
+- The project checker validates this accepted configuration form and preserves import order, export path and print strings. It does not execute `print` or compile `@code` to native instructions.
+- Legacy `volt create <name>` / `.xl` project smoke coverage remains supported.
+- Native `.exl` generation for the `main.vl` / `@code` form remains unimplemented and is reported explicitly by `volt build`.
+
 ## Volt Hardware parser milestone
 
 - Added a syntax parser for the preserved `.vl` declarations: `import volt_hardware`, `include`, `make` RAM/STORAGE components, the documented Capacity/width/clock fields, the STORAGE capacity formula, and `chip` / `use` composition.
