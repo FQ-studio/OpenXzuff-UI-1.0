@@ -77,6 +77,10 @@ This is a working compiler foundation, **not** Clang/GCC feature parity. Volt Ba
 Volt Compiler and Coder Checker include a versioned in-process plugin host with a C ABI v1 adapter and native shared-library loader. The SDK and lifecycle contract are documented in [plugin/README.md](plugin/README.md). Both tools accept repeatable `--plugin <module-path>` options. Dynamic modules execute with compiler-process privileges: the loader is not a sandbox, and signature/provenance verification is not implemented.
 
 
+## Volt Hardware syntax parser
+
+The preserved Hardware declarations in [HARDWARE-SYNTAX-REFERENCE.md](HARDWARE-SYNTAX-REFERENCE.md) now have an initial `.vl` parser and cross-file validator for `import volt_hardware`, `include`, RAM/STORAGE `make` declarations, and `chip` / `use` composition. This is syntax and reference validation only. It does not generate SystemVerilog or invent pin maps, bus protocols, timing constraints, or memory behavior; those semantics must be specified before RTL generation can be implemented correctly.
+
 ## Volt Basic parser and semantic analysis
 
 The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions. The semantic pass validates built-in scalar types, scopes, function calls, return types, mutability and boolean conditions. Coder Checker uses this pipeline for Basic source files.
