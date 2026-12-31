@@ -53,6 +53,23 @@ int main() {
         require(arithmeticText.find("neg i32") != std::string::npos,
                 "else arm must lower unary negation");
 
+        auto arithmeticCondition = parse(
+            "@main { if (1 + 2) == 3 { return 42; } else { return 0; } }");
+        require(arithmeticCondition.valid(), "arithmetic condition fixture must parse");
+        const auto conditionCfg = volt::ir::cfg::lowerIfElseAst(arithmeticCondition.program);
+        require(volt::ir::cfg::verify(conditionCfg).valid(),
+                "arithmetic comparison condition CFG must verify");
+        const auto conditionText = volt::ir::cfg::format(conditionCfg);
+        require(conditionText.find("add i32") != std::string::npos &&
+                conditionText.find("icmp.eq") != std::string::npos,
+                "arithmetic condition must lower its operands before comparison");
+
+        auto overflowCondition = parse(
+            "@main { if (2147483647 + 1) < 3 { return 1; } else { return 0; } }");
+        require(overflowCondition.valid(), "overflow condition fixture must parse");
+        require(rejectedByLowering(overflowCondition.program),
+                "overflow in a constant condition must be rejected");
+
         auto divideByZero = parse(
             "@main { if true { return 10 / (3 - 3); } else { return 0; } }");
         require(divideByZero.valid(), "division-by-zero fixture must parse");
