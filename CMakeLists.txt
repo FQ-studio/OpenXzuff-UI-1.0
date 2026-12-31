@@ -357,6 +357,25 @@ target_link_libraries(volt-basic-sema PUBLIC volt-sema volt-basic-frontend)
 target_compile_options(volt-basic-sema PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 target_link_libraries(volt-ir-lowering PUBLIC volt-basic-sema)
 
+# Volt Basic AST to CFG lowering for the supported if/else return subset.
+add_library(volt-ir-cfg-lowering language/volt-lang/ir/cfg_lowering.cpp)
+target_include_directories(volt-ir-cfg-lowering PUBLIC
+    language/volt-lang/ir
+    language/volt-lang/frontend
+    language/volt-lang/sema
+)
+target_link_libraries(volt-ir-cfg-lowering PUBLIC
+    volt-ir-cfg
+    volt-basic-frontend
+    volt-basic-sema
+)
+target_compile_options(volt-ir-cfg-lowering PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-ir-cfg-lowering-test language/volt-lang/ir/cfg_lowering_test.cpp)
+target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering)
+target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-basic-if-else-cfg-lowering COMMAND volt-ir-cfg-lowering-test)
+
 add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
 target_compile_options(volt-basic-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
@@ -420,25 +439,6 @@ add_executable(volt-ir-cfg-test language/volt-lang/ir/cfg_test.cpp)
 target_link_libraries(volt-ir-cfg-test PRIVATE volt-ir-cfg)
 target_compile_options(volt-ir-cfg-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-control-flow-ir COMMAND volt-ir-cfg-test)
-
-# Volt Basic AST to CFG lowering for the supported if/else return subset.
-add_library(volt-ir-cfg-lowering language/volt-lang/ir/cfg_lowering.cpp)
-target_include_directories(volt-ir-cfg-lowering PUBLIC
-    language/volt-lang/ir
-    language/volt-lang/frontend
-    language/volt-lang/sema
-)
-target_link_libraries(volt-ir-cfg-lowering PUBLIC
-    volt-ir-cfg
-    volt-basic-frontend
-    volt-basic-sema
-)
-target_compile_options(volt-ir-cfg-lowering PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
-
-add_executable(volt-ir-cfg-lowering-test language/volt-lang/ir/cfg_lowering_test.cpp)
-target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering)
-target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
-add_test(NAME volt-basic-if-else-cfg-lowering COMMAND volt-ir-cfg-lowering-test)
 
 
 # Native dynamic plugin loading over the versioned C ABI.
