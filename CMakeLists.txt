@@ -374,6 +374,16 @@ add_test(NAME volt-check-basic-rejects-immutable
 )
 set_tests_properties(volt-check-basic-rejects-immutable PROPERTIES WILL_FAIL TRUE)
 
+# The production compiler and Coder Checker must reject the same invalid Basic
+# expression and preserve the stable semantic diagnostic across both paths.
+add_test(NAME volt-basic-semantic-e2e-rejects-mixed-types
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT_COMPILER=$<TARGET_FILE:volt-compiler>
+        -DVOLT_CHECK=$<TARGET_FILE:volt-check>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_semantic_invalid.xl
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_semantic_e2e.cmake
+)
+
 
 # Compile a Basic module with global constants, local mutable values and pure function inlining.
 add_test(NAME volt-compiler-basic-inline
@@ -381,6 +391,11 @@ add_test(NAME volt-compiler-basic-inline
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_compile.xl
         -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
 )
+
+add_test(NAME volt-compiler-basic-inline-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl 42)
+set_tests_properties(volt-compiler-basic-inline-executable-validation PROPERTIES
+    DEPENDS volt-compiler-basic-inline)
 
 target_link_libraries(volt-compiler PRIVATE volt-basic-sema volt-module-resolver)
 
