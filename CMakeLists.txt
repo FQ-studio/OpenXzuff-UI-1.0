@@ -75,6 +75,22 @@ target_link_libraries(volt-hardware-test PRIVATE volt-hardware-frontend)
 target_compile_options(volt-hardware-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-hardware-parser-cross-file-validation COMMAND volt-hardware-test)
 
+# Accepted Volt project main.vl syntax and project source checker.
+add_library(volt-project-source language/volt-lang/project/project_source.cpp)
+target_include_directories(volt-project-source PUBLIC
+    language/volt-lang/project
+    language/volt-lang/frontend
+)
+target_compile_options(volt-project-source PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-project-check language/volt-lang/project/project_check.cpp)
+target_link_libraries(volt-project-check PRIVATE volt-project-source)
+target_compile_options(volt-project-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-project-source-test language/volt-lang/project/project_source_test.cpp)
+target_link_libraries(volt-project-source-test PRIVATE volt-project-source)
+target_compile_options(volt-project-source-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-project-main-vl-syntax COMMAND volt-project-source-test)
+add_dependencies(volt volt-project-check)
+
 add_executable(volt-check language/xzuff-go/compiler/xzuff_go.cpp)
 target_compile_definitions(volt-check PRIVATE XZUFF_CHECKER_MODE=1)
 target_compile_options(volt-check PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
