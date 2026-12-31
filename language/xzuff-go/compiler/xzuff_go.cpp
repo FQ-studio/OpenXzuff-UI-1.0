@@ -597,18 +597,38 @@ std::unique_ptr<AstExpression> lowerBasicExpression(
             for (const auto& instruction : entry->instructions) {
                 if (instruction.op == volt::ir::cfg::Op::Constant) {
                     conditionValues.emplace(instruction.result, instruction.immediate);
-                } else if (instruction.op == volt::ir::cfg::Op::CompareLess ||
-                           instruction.op == volt::ir::cfg::Op::CompareEqual) {
-                    const auto lhs = conditionValues.find(instruction.lhs);
-                    const auto rhs = conditionValues.find(instruction.rhs);
-                    if (lhs == conditionValues.end() || rhs == conditionValues.end())
-                        throw std::runtime_error("VCFGLOW018: if condition is not a constant comparison");
-                    const bool result = instruction.op == volt::ir::cfg::Op::CompareLess
-                        ? lhs->second < rhs->second : lhs->second == rhs->second;
-                    conditionValues.emplace(instruction.result, result ? 1 : 0);
-                } else {
+                    continue;
+                }
+                const auto lhs = conditionValues.find(instruction.lhs);
+                if (lhs == conditionValues.end())
+                    throw std::runtime_error("VCFGLOW018: if condition uses an undefined constant operand");
+                if (instruction.op == volt::ir::cfg::Op::Negate) {
+                    conditionValues.emplace(instruction.result, -lhs->second);
+                    continue;
+                }
+                const auto rhs = conditionValues.find(instruction.rhs);
+                if (rhs == conditionValues.end())
+                    throw std::runtime_error("VCFGLOW018: if condition uses an undefined constant operand");
+                std::int64_t result = 0;
+                switch (instruction.op) {
+                case volt::ir::cfg::Op::Add: result = lhs->second + rhs->second; break;
+                case volt::ir::cfg::Op::Subtract: result = lhs->second - rhs->second; break;
+                case volt::ir::cfg::Op::Multiply: result = lhs->second * rhs->second; break;
+                case volt::ir::cfg::Op::Divide:
+                    if (rhs->second == 0)
+                        throw std::runtime_error("VCFGLOW013: division by zero in constant if condition");
+                    result = lhs->second / rhs->second;
+                    break;
+                case volt::ir::cfg::Op::CompareLess:
+                    result = lhs->second < rhs->second ? 1 : 0;
+                    break;
+                case volt::ir::cfg::Op::CompareEqual:
+                    result = lhs->second == rhs->second ? 1 : 0;
+                    break;
+                default:
                     throw std::runtime_error("VCFGLOW019: unsupported instruction in constant if condition");
                 }
+                conditionValues.emplace(instruction.result, result);
             }
             const auto condition = conditionValues.find(entry->terminator.condition);
             if (condition == conditionValues.end())
