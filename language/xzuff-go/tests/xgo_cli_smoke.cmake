@@ -87,6 +87,9 @@ execute_process(COMMAND "${VOLT}" run WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}
 if(NOT accepted_run_result EQUAL 0)
   message(FATAL_ERROR "accepted main.vl smoke test failed\n${accepted_run_out}\n${accepted_run_err}")
 endif()
+if(NOT "${accepted_run_out}" MATCHES "Hello World")
+  message(FATAL_ERROR "volt run did not execute main.vl print statement\n${accepted_run_out}\n${accepted_run_err}")
+endif()
 execute_process(COMMAND "${VOLT}" build WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}"
   RESULT_VARIABLE accepted_build_result OUTPUT_VARIABLE accepted_build_out ERROR_VARIABLE accepted_build_err)
 if(accepted_build_result EQUAL 0 OR NOT "${accepted_build_err}" MATCHES "code generation is not implemented")
