@@ -77,6 +77,10 @@ This is a working compiler foundation, **not** Clang/GCC feature parity. Volt Ba
 Volt Compiler and Coder Checker include a versioned in-process plugin host with a C ABI v1 adapter and native shared-library loader. The SDK and lifecycle contract are documented in [plugin/README.md](plugin/README.md). Both tools accept repeatable `--plugin <module-path>` options. Dynamic modules execute with compiler-process privileges: the loader is not a sandbox, and signature/provenance verification is not implemented.
 
 
+## Volt project source syntax
+
+The project CLI supports the accepted `volt create project named "My Project"` form and creates `src/main.vl` with the preserved `@main` imports/export and `@code { print("Hello World") }` structure. `volt check` and `volt run` validate this project syntax. The current project checker does not execute `@code`, and `volt build` reports that native `.exl` code generation for this form is still pending.
+
 ## Volt Hardware syntax parser
 
 The preserved Hardware declarations in [HARDWARE-SYNTAX-REFERENCE.md](HARDWARE-SYNTAX-REFERENCE.md) now have an initial `.vl` parser and cross-file validator for `import volt_hardware`, `include`, RAM/STORAGE `make` declarations, and `chip` / `use` composition. This is syntax and reference validation only. It does not generate SystemVerilog or invent pin maps, bus protocols, timing constraints, or memory behavior; those semantics must be specified before RTL generation can be implemented correctly.

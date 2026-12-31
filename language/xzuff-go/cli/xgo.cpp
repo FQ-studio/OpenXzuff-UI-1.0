@@ -37,15 +37,18 @@ int invoke(const fs::path& executable, const std::vector<fs::path>& args) {
 }
 
 bool validName(std::string_view name) {
-    if (name.empty() || name == "." || name == "..") return false;
+    if (name.empty() || name == "." || name == ".." ||
+        name.front() == ' ' || name.back() == ' ') return false;
     for (unsigned char c : name) {
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+              (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ')) return false;
     }
     return true;
 }
 
 fs::path projectSource(const fs::path& root) {
+    const fs::path accepted = root / "src" / "main.vl";
+    if (fs::is_regular_file(accepted)) return accepted;
     const fs::path modern = root / "src" / "main.xl";
     if (fs::is_regular_file(modern)) return modern;
     return {};
@@ -93,7 +96,15 @@ bool isGameSource(const fs::path& path) {
     return false;
 }
 
-int checkSource(const fs::path& source, const fs::path& checker, const fs::path& gameChecker) {
+int checkSource(const fs::path& source, const fs::path& checker,
+                const fs::path& gameChecker, const fs::path& projectChecker) {
+    if (source.extension() == ".vl") {
+        if (!fs::is_regular_file(projectChecker)) {
+            std::cerr << "volt: project source checker executable not found: " << projectChecker << '\n';
+            return 1;
+        }
+        return invoke(projectChecker, {source});
+    }
     if (isGameSource(source)) {
         if (!fs::is_regular_file(gameChecker)) {
             std::cerr << "volt: Game checker executable not found: " << gameChecker << '\n';
@@ -107,7 +118,8 @@ int checkSource(const fs::path& source, const fs::path& checker, const fs::path&
 int usage(bool toError = true) {
     auto& out = toError ? std::cerr : std::cout;
     out << "Volt Lang CLI\n"
-        << "  volt create <nama_projek>\n"
+        << "  volt create project named \"My Project\"\n"
+        << "  volt create <nama_projek>  (legacy .xl project form)\n"
         << "  volt check\n"
         << "  volt run\n"
         << "  volt build\n"
@@ -120,7 +132,7 @@ int requireProject(const fs::path& root, std::string_view command) {
     if (hasProject(root)) return 0;
     std::cerr << "volt " << command
               << ": current directory is not a Volt Lang project "
-                 "(expected volt.project and src/main.xl)\n";
+                 "(expected volt.project and src/main.vl or src/main.xl)\n";
     return 1;
 }
 }
@@ -135,6 +147,7 @@ int main(int argc, char** argv) {
     const fs::path checker = tools / "volt-check";
     const fs::path compiler = tools / "volt-compiler";
     const fs::path gameChecker = tools / "volt-game-check";
+    const fs::path projectChecker = tools / "volt-project-check";
     const fs::path root = fs::current_path();
 
     if (command == "game") {
@@ -158,8 +171,13 @@ int main(int argc, char** argv) {
     }
 
     if (command == "create") {
-        if (argc != 3 || !validName(argv[2])) return usage();
-        const fs::path target = (root / argv[2]).lexically_normal();
+        const bool acceptedForm = argc == 5 &&
+            std::string_view(argv[2]) == "project" &&
+            std::string_view(argv[3]) == "named" && validName(argv[4]);
+        const bool legacyForm = argc == 3 && validName(argv[2]);
+        if (!acceptedForm && !legacyForm) return usage();
+        const std::string name = acceptedForm ? argv[4] : argv[2];
+        const fs::path target = (root / name).lexically_normal();
         if (target.parent_path() != root) {
             std::cerr << "volt create: project must be created directly inside the current directory\n";
             return 1;
@@ -176,31 +194,64 @@ int main(int argc, char** argv) {
             std::cerr << "volt create: cannot create project: " << ec.message() << '\n';
             return 1;
         }
+        const std::string sourcePath = acceptedForm ? "src/main.vl" : "src/main.xl";
         {
             std::ofstream manifest(target / "volt.project");
-            manifest << "name = \"" << argv[2] << "\"\n"
-                     << "source = \"src/main.xl\"\n"
+            manifest << "name = \"" << name << "\"\n"
+                     << "source = \"" << sourcePath << "\"\n"
                      << "tests = \"tests\"\n";
             if (!manifest) {
                 std::cerr << "volt create: failed writing project manifest\n";
                 return 1;
             }
         }
-        {
-            std::ofstream source(target / "src" / "main.xl");
-            source << "@main\n";
-            if (!source) {
-                std::cerr << "volt create: failed writing starter source\n";
-                return 1;
+        if (acceptedForm) {
+            std::string exportName;
+            for (char ch : name) exportName.push_back(ch == ' ' ? '_' : ch);
+            const std::string templateSource =
+                "@main {\n"
+                "    import volt_lang;\n"
+                "    import volt.ai;\n"
+                "    import volt.hardware;\n"
+                "    import volt.game;\n"
+                "    export at storage/emulated/0/volt_lang/project/" + exportName + ".xl\n"
+                "}\n"
+                "@code {\n"
+                "    print(\"Hello World\")\n"
+                "}\n";
+            {
+                std::ofstream source(target / "src" / "main.vl");
+                source << templateSource;
+                if (!source) {
+                    std::cerr << "volt create: failed writing main.vl\n";
+                    return 1;
+                }
             }
-        }
-        {
-            std::ofstream test(target / "tests" / "smoke_test.xl");
-            test << "// Source smoke test; this milestone checks syntax only.\n"
-                 << "@main\n";
-            if (!test) {
-                std::cerr << "volt create: failed writing smoke test\n";
-                return 1;
+            {
+                std::ofstream test(target / "tests" / "smoke_test.vl");
+                test << templateSource;
+                if (!test) {
+                    std::cerr << "volt create: failed writing project smoke test\n";
+                    return 1;
+                }
+            }
+        } else {
+            {
+                std::ofstream source(target / "src" / "main.xl");
+                source << "@main\n";
+                if (!source) {
+                    std::cerr << "volt create: failed writing starter source\n";
+                    return 1;
+                }
+            }
+            {
+                std::ofstream test(target / "tests" / "smoke_test.xl");
+                test << "// Source smoke test; this milestone checks syntax only.\n"
+                     << "@main\n";
+                if (!test) {
+                    std::cerr << "volt create: failed writing smoke test\n";
+                    return 1;
+                }
             }
         }
         std::cout << "Created Volt Lang project: " << target << '\n';
@@ -211,15 +262,20 @@ int main(int argc, char** argv) {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
         const fs::path source = projectSource(root);
-        if (!fs::is_regular_file(checker) &&
+        if (source.extension() == ".vl" && !fs::is_regular_file(projectChecker)) {
+            std::cerr << "volt check: project source checker executable not found in " << tools << '\n';
+            return 1;
+        }
+        if (source.extension() != ".vl" && !fs::is_regular_file(checker) &&
             !(isGameSource(source) && fs::is_regular_file(gameChecker))) {
             std::cerr << "volt check: no suitable source checker executable found in " << tools << '\n';
             return 1;
         }
         const bool gameSource = isGameSource(source);
-        std::cout << (gameSource ? "Volt Lang Game Checker: checking src/main.xl\n"
+        std::cout << (source.extension() == ".vl" ? "Volt Project Source Checker: checking src/main.vl\n" :
+                      gameSource ? "Volt Lang Game Checker: checking src/main.xl\n"
                                  : "Coder Checker: checking src/main.xl\n");
-        const int result = checkSource(source, checker, gameChecker);
+        const int result = checkSource(source, checker, gameChecker, projectChecker);
         if (result != 0) {
             std::cerr << "volt check: FAIL (checker exit " << result << ")\n";
             return result == 2 ? 1 : result;
@@ -231,13 +287,21 @@ int main(int argc, char** argv) {
     if (command == "build") {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
+        const fs::path source = projectSource(root);
+        if (source.extension() == ".vl") {
+            if (checkSource(source, checker, gameChecker, projectChecker) != 0) {
+                std::cerr << "volt build: stopped because project source validation failed\n";
+                return 1;
+            }
+            std::cerr << "volt build: main.vl project syntax is valid, but @code native .exl code generation is not implemented yet\n";
+            return 1;
+        }
         if (!fs::is_regular_file(checker) || !fs::is_regular_file(compiler)) {
             std::cerr << "volt build: compiler or Coder Checker executable is missing from " << tools << '\n';
             return 1;
         }
-        const fs::path source = projectSource(root);
         std::cout << "volt build: running the matching source checker first\n";
-        if (checkSource(source, checker, gameChecker) != 0) {
+        if (checkSource(source, checker, gameChecker, projectChecker) != 0) {
             std::cerr << "volt build: stopped because source validation failed\n";
             return 1;
         }
@@ -263,8 +327,8 @@ int main(int argc, char** argv) {
     if (command == "run") {
         if (argc != 2) return usage();
         if (requireProject(root, command) != 0) return 1;
-        if (!fs::is_regular_file(checker)) {
-            std::cerr << "volt run: Coder Checker executable not found: " << checker << '\n';
+        if (!fs::is_regular_file(checker) && !fs::is_regular_file(projectChecker)) {
+            std::cerr << "volt run: no source checker executable is available\n";
             return 1;
         }
         const fs::path tests = root / "tests";
@@ -274,10 +338,11 @@ int main(int argc, char** argv) {
         }
         std::size_t count = 0;
         for (const auto& entry : fs::directory_iterator(tests)) {
-            if (!entry.is_regular_file() || (entry.path().extension() != ".xl")) continue;
+            if (!entry.is_regular_file() ||
+                (entry.path().extension() != ".xl" && entry.path().extension() != ".vl")) continue;
             ++count;
             std::cout << "[TEST] " << entry.path().filename().string() << '\n';
-            const int result = checkSource(entry.path(), checker, gameChecker);
+            const int result = checkSource(entry.path(), checker, gameChecker, projectChecker);
             if (result != 0) {
                 std::cerr << "[FAIL] " << entry.path().filename().string()
                           << " (checker exit " << result << ")\n";
@@ -286,7 +351,7 @@ int main(int argc, char** argv) {
             std::cout << "[PASS] " << entry.path().filename().string() << '\n';
         }
         if (count == 0) {
-            std::cerr << "volt run: no .xl test files found in tests/\n";
+            std::cerr << "volt run: no .xl or .vl test files found in tests/\n";
             return 1;
         }
         std::cout << "volt run: PASS (" << count

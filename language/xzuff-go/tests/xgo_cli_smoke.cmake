@@ -64,5 +64,35 @@ if(legacy_result EQUAL 0)
 endif()
 file(REMOVE_RECURSE "${LEGACY_DIR}")
 
-message(STATUS "volt CLI smoke test: PASS (.xl create/check/run/build; .xgo rejected)")
+# The accepted project syntax uses "volt create project named" and main.vl.
+set(ACCEPTED_PROJECT_DIR "${PROJECT_PARENT}/My Project")
+file(REMOVE_RECURSE "${ACCEPTED_PROJECT_DIR}")
+execute_process(
+  COMMAND "${VOLT}" create project named "My Project"
+  WORKING_DIRECTORY "${PROJECT_PARENT}"
+  RESULT_VARIABLE accepted_create_result OUTPUT_VARIABLE accepted_create_out ERROR_VARIABLE accepted_create_err)
+if(NOT accepted_create_result EQUAL 0)
+  message(FATAL_ERROR "accepted project create syntax failed (${accepted_create_result})\n${accepted_create_out}\n${accepted_create_err}")
+endif()
+if(NOT EXISTS "${ACCEPTED_PROJECT_DIR}/src/main.vl")
+  message(FATAL_ERROR "accepted project create syntax did not write src/main.vl")
+endif()
+execute_process(COMMAND "${VOLT}" check WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}"
+  RESULT_VARIABLE accepted_check_result OUTPUT_VARIABLE accepted_check_out ERROR_VARIABLE accepted_check_err)
+if(NOT accepted_check_result EQUAL 0)
+  message(FATAL_ERROR "accepted main.vl syntax check failed\n${accepted_check_out}\n${accepted_check_err}")
+endif()
+execute_process(COMMAND "${VOLT}" run WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}"
+  RESULT_VARIABLE accepted_run_result OUTPUT_VARIABLE accepted_run_out ERROR_VARIABLE accepted_run_err)
+if(NOT accepted_run_result EQUAL 0)
+  message(FATAL_ERROR "accepted main.vl smoke test failed\n${accepted_run_out}\n${accepted_run_err}")
+endif()
+execute_process(COMMAND "${VOLT}" build WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}"
+  RESULT_VARIABLE accepted_build_result OUTPUT_VARIABLE accepted_build_out ERROR_VARIABLE accepted_build_err)
+if(accepted_build_result EQUAL 0 OR NOT "${accepted_build_err}" MATCHES "code generation is not implemented")
+  message(FATAL_ERROR "main.vl build must report the known codegen boundary\n${accepted_build_out}\n${accepted_build_err}")
+endif()
+file(REMOVE_RECURSE "${ACCEPTED_PROJECT_DIR}")
+
+message(STATUS "volt CLI smoke test: PASS (.xl legacy and accepted main.vl project syntax; native @code codegen remains pending)")
 file(REMOVE_RECURSE "${WORK_DIR}")
