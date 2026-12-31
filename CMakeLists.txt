@@ -505,3 +505,19 @@ add_test(NAME volt-hardware-plugin-loads
         ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_plugin_smoke.xl)
 set_tests_properties(volt-hardware-plugin-loads PROPERTIES
     PASS_REGULAR_EXPRESSION "VHW001")
+
+
+# Initial volt.hardware frontend: tokenization, declaration parsing, name resolution,
+# and deterministic SystemVerilog black-box hierarchy emission.
+add_executable(volt-hardware-check language/volt-lang/hardware/volt_hardware_frontend.cpp)
+target_compile_options(volt-hardware-check PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-hardware-frontend-valid
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_design.vl
+        --emit-sv ${CMAKE_CURRENT_BINARY_DIR}/valid_hardware_design.sv)
+add_test(NAME volt-hardware-frontend-rejects-unresolved-use
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/unresolved_use.vl)
+set_tests_properties(volt-hardware-frontend-rejects-unresolved-use PROPERTIES
+    WILL_FAIL TRUE)
