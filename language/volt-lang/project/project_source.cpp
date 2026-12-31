@@ -44,8 +44,10 @@ public:
             }
         }
         if (!sawExport) fail("VPRJ006", "@main requires an 'export at' destination");
-        if (!seenImports.contains("volt_lang"))
-            fail("VPRJ007", "@main must import volt_lang");
+        for (const auto* required : {"volt_lang", "volt.ai", "volt.hardware", "volt.game"}) {
+            if (!seenImports.contains(required))
+                fail("VPRJ007", std::string("@main must import required library '") + required + "'");
+        }
 
         expect("@", "project @code block");
         expect("code", "@code declaration");
