@@ -39,7 +39,7 @@ The C ABI and native loader do not provide a sandbox. A plugin executes with the
 
 Build a shared module that exports `volt_plugin_entry_v1` with C linkage and returns a static `VoltPluginDescriptorV1`. The compiler accepts repeatable `--plugin <module-path>` options; Coder Checker accepts the same option. Plugins load before the registry is frozen and receive the normal lifecycle events.
 
-The registry owns dynamically loaded adapters and keeps their native modules mapped until registry destruction. The adapter invokes the plugin shutdown callback before the module is unloaded. Callbacks are synchronous; they must not retain the host API pointer or host context after returning.
+The registry owns dynamically loaded adapters and keeps their native modules mapped until registry destruction. The adapter invokes the plugin shutdown callback before the module is unloaded. Callbacks are synchronous; they must not retain the host API pointer or host context after returning. C ABI callbacks must not throw exceptions; the host defensively contains callback exceptions and reports an error, while shutdown exceptions are swallowed during noexcept teardown.
 
 Example:
 

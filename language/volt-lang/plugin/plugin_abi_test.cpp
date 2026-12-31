@@ -20,7 +20,11 @@ std::int32_t probeEvent(void* opaque, std::uint32_t event, const VoltPluginHostA
     return 0;
 }
 std::int32_t failingEvent(void*, std::uint32_t, const VoltPluginHostApiV1*) { return 7; }
+std::int32_t throwingEvent(void*, std::uint32_t, const VoltPluginHostApiV1*) {
+    throw std::runtime_error("intentional ABI callback exception");
+}
 void shutdownProbe(void* opaque) { ++static_cast<ProbeState*>(opaque)->shutdowns; }
+void throwingShutdown(void*) { throw std::runtime_error("intentional shutdown exception"); }
 int fail(const char* message) { std::cerr << "FAIL: " << message << '\n'; return 1; }
 VoltPluginDescriptorV1 makeDescriptor(ProbeState& state) {
     return {static_cast<std::uint32_t>(sizeof(VoltPluginDescriptorV1)),
@@ -59,6 +63,17 @@ int main() {
     failing.on_event(Event::AfterParse, failureContext);
     if (!failureContext.has_errors() || failureContext.diagnostics.back().code != "VPLUGABI004")
         return fail("nonzero callback status becomes a host error");
+    auto throwing = makeDescriptor(failingState);
+    throwing.name = {"throwing-probe", 14};
+    throwing.on_event = &throwingEvent;
+    CAbiPlugin throwingAdapter(&throwing);
+    Context throwingContext;
+    throwingAdapter.on_event(Event::AfterParse, throwingContext);
+    if (!throwingContext.has_errors() || throwingContext.diagnostics.back().code != "VPLUGABI005")
+        return fail("C ABI callback exceptions are contained and diagnosed");
+    auto throwingShutdownDescriptor = makeDescriptor(failingState);
+    throwingShutdownDescriptor.shutdown = &throwingShutdown;
+    { CAbiPlugin shutdownAdapter(&throwingShutdownDescriptor); }
     bool rejected = false;
     auto incompatible = makeDescriptor(state);
     incompatible.required_api_major = 2;

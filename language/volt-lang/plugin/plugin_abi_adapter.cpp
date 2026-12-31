@@ -40,8 +40,15 @@ CAbiPlugin::CAbiPlugin(const VoltPluginDescriptorV1* descriptor) : descriptor_(d
         throw std::invalid_argument("Volt plugin ABI requires an event callback");
 }
 CAbiPlugin::~CAbiPlugin() {
-    if (descriptor_ != nullptr && descriptor_->shutdown != nullptr)
-        descriptor_->shutdown(descriptor_->plugin_context);
+    if (descriptor_ != nullptr && descriptor_->shutdown != nullptr) {
+        // A C ABI callback must not throw. Contain violations here because
+        // destructors are noexcept and module teardown must not terminate host.
+        try {
+            descriptor_->shutdown(descriptor_->plugin_context);
+        } catch (...) {
+            // No Context is available during destruction; teardown is best-effort.
+        }
+    }
 }
 Descriptor CAbiPlugin::descriptor() const noexcept {
     return {name_, {descriptor_->required_api_major, descriptor_->required_api_minor}};
@@ -79,8 +86,19 @@ void CAbiPlugin::on_event(Event event, Context& context) {
         VOLT_PLUGIN_ABI_V1_MAJOR, VOLT_PLUGIN_ABI_V1_MINOR,
         &dispatch, &CAbiPlugin::report
     };
-    const std::int32_t status = descriptor_->on_event(
-        descriptor_->plugin_context, eventValue(event), &host);
+    std::int32_t status = 0;
+    try {
+        status = descriptor_->on_event(
+            descriptor_->plugin_context, eventValue(event), &host);
+    } catch (const std::exception& exception) {
+        context.report(Severity::Error, "VPLUGABI005",
+            name_ + " threw from its C ABI event callback: " + exception.what());
+        return;
+    } catch (...) {
+        context.report(Severity::Error, "VPLUGABI006",
+            name_ + " threw a non-standard exception from its C ABI event callback");
+        return;
+    }
     if (status != 0) {
         context.report(Severity::Error, "VPLUGABI004",
             name_ + " returned failure status " + std::to_string(status) +
