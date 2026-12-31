@@ -114,6 +114,14 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
 
 
+## Basic AST-to-CFG lowering milestone
+
+- Added a bounded lowering path for one `@main` containing one `if/else` statement with a verified conditional branch and two returning blocks.
+- Conditions currently support boolean literals and integer-literal `<` / `==` comparisons.
+- Both return arms support constant-only signed `i32` expressions: literals, unary `+` / `-`, and binary `+`, `-`, `*`, `/`.
+- The lowering validates signed `i32` overflow and division by zero before emitting the CFG; the resulting function is finalized through the checked CFG builder.
+- This is not general Basic code generation: mutable variables, runtime expressions, nested control flow, loops, function calls and CFG-to-RV64 instruction selection remain outside this milestone.
+
 ## Native dynamic plugin loading milestone
 
 - Added a platform loader for native modules (POSIX `dlopen/dlsym/dlclose`; Windows `LoadLibrary/GetProcAddress/FreeLibrary`).
