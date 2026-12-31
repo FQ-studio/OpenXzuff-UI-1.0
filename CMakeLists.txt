@@ -404,6 +404,8 @@ target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering)
 target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-basic-if-else-cfg-lowering COMMAND volt-ir-cfg-lowering-test)
 target_link_libraries(volt-compiler PRIVATE volt-ir-cfg-lowering)
+target_link_libraries(volt-check PRIVATE volt-ir-cfg-lowering)
+target_link_libraries(volt-compiler-plugin-test PRIVATE volt-ir-cfg-lowering)
 
 # End-to-end compilation of constant Basic if/else through verified CFG lowering.
 add_test(NAME volt-compile-basic-if-else-true
