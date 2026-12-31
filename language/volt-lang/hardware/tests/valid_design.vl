@@ -1,0 +1,18 @@
+import volt_hardware;
+make LPVDR_1 {
+    type: RAM
+    Capacity: 32GB
+    width: 8bit
+    clock: 10GHz
+}
+make FQ_TS {
+    type: STORAGE
+    Capacity: 1TB {
+        1-bit storage = multiply 8T
+    }
+}
+chip FQ_Chip {
+    type: CHIP
+    use LPVDR_1
+    use FQ_TS
+}
