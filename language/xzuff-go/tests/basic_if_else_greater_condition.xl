@@ -1,0 +1,7 @@
+@main {
+    if 3 > 2 {
+        return 40 + 2;
+    } else {
+        return 0;
+    }
+}

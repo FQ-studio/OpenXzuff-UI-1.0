@@ -4,6 +4,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 volt::frontend::ParseResult parse(const std::string& source) {
@@ -63,6 +65,21 @@ int main() {
         require(conditionText.find("add i32") != std::string::npos &&
                 conditionText.find("icmp.eq") != std::string::npos,
                 "arithmetic condition must lower its operands before comparison");
+
+        const std::vector<std::pair<std::string, std::string>> comparisonFixtures{
+            {"1 != 2", "icmp.ne"}, {"2 <= 2", "icmp.le"},
+            {"3 > 2", "icmp.gt"}, {"3 >= 3", "icmp.ge"}
+        };
+        for (const auto& [condition, opcode] : comparisonFixtures) {
+            auto fixture = parse("@main { if " + condition +
+                " { return 1; } else { return 0; } }");
+            require(fixture.valid(), "relational comparison fixture must parse");
+            const auto lowered = volt::ir::cfg::lowerIfElseAst(fixture.program);
+            require(volt::ir::cfg::verify(lowered).valid(),
+                    "relational comparison CFG must verify");
+            require(volt::ir::cfg::format(lowered).find(opcode) != std::string::npos,
+                    "relational comparison must retain its distinct CFG opcode");
+        }
 
         auto overflowCondition = parse(
             "@main { if (2147483647 + 1) < 3 { return 1; } else { return 0; } }");

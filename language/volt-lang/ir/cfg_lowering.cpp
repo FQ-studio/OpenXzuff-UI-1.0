@@ -98,15 +98,23 @@ ValueId lowerCondition(const AstNode& node, Builder& builder) {
         (node.value == "true" || node.value == "false"))
         return builder.constant(Type::I1, node.value == "true" ? 1 : 0);
 
-    if (node.kind != AstKind::BinaryExpr || node.children.size() != 2 ||
-        (node.value != "<" && node.value != "=="))
-        throw std::invalid_argument("VCFGLOW002: condition supports bool literals and i32 '<' or '==' comparisons");
+    if (node.kind != AstKind::BinaryExpr || node.children.size() != 2)
+        throw std::invalid_argument("VCFGLOW002: condition supports bool literals and signed i32 comparisons");
+
+    Op comparison = Op::CompareEqual;
+    if (node.value == "==") comparison = Op::CompareEqual;
+    else if (node.value == "!=") comparison = Op::CompareNotEqual;
+    else if (node.value == "<") comparison = Op::CompareLess;
+    else if (node.value == "<=") comparison = Op::CompareLessEqual;
+    else if (node.value == ">") comparison = Op::CompareGreater;
+    else if (node.value == ">=") comparison = Op::CompareGreaterEqual;
+    else throw std::invalid_argument("VCFGLOW002: unsupported condition operator '" + node.value + "'");
 
     (void)evaluateI32(*node.children[0]);
     (void)evaluateI32(*node.children[1]);
     const ValueId lhs = lowerI32Expression(*node.children[0], builder);
     const ValueId rhs = lowerI32Expression(*node.children[1], builder);
-    return builder.compare(node.value == "<" ? Op::CompareLess : Op::CompareEqual, lhs, rhs);
+    return builder.compare(comparison, lhs, rhs);
 }
 
 void lowerReturnArm(const AstNode& block, Builder& builder) {

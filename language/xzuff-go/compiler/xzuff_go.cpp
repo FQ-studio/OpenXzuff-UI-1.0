@@ -625,6 +625,18 @@ std::unique_ptr<AstExpression> lowerBasicExpression(
                 case volt::ir::cfg::Op::CompareEqual:
                     result = lhs->second == rhs->second ? 1 : 0;
                     break;
+                case volt::ir::cfg::Op::CompareNotEqual:
+                    result = lhs->second != rhs->second ? 1 : 0;
+                    break;
+                case volt::ir::cfg::Op::CompareLessEqual:
+                    result = lhs->second <= rhs->second ? 1 : 0;
+                    break;
+                case volt::ir::cfg::Op::CompareGreater:
+                    result = lhs->second > rhs->second ? 1 : 0;
+                    break;
+                case volt::ir::cfg::Op::CompareGreaterEqual:
+                    result = lhs->second >= rhs->second ? 1 : 0;
+                    break;
                 default:
                     throw std::runtime_error("VCFGLOW019: unsupported instruction in constant if condition");
                 }

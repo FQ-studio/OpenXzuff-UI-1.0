@@ -449,6 +449,16 @@ add_test(NAME volt-compiler-check-basic-if-else-arithmetic-condition
     COMMAND volt-compiler --check
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_arithmetic_condition.xl)
 
+add_test(NAME volt-compile-basic-if-else-greater-condition
+    COMMAND volt-compiler --target rv64-unknown-gravity --emit=exl
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_if_else_greater_condition.xl
+        -o ${CMAKE_CURRENT_BINARY_DIR}/basic_if_else_greater_condition.exl
+)
+add_test(NAME volt-basic-if-else-greater-condition-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_if_else_greater_condition.exl 42)
+set_tests_properties(volt-basic-if-else-greater-condition-executable-validation PROPERTIES
+    DEPENDS volt-compile-basic-if-else-greater-condition)
+
 add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
 target_compile_options(volt-basic-sema-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)

@@ -13,7 +13,7 @@ using BlockId = std::uint32_t;
 using ValueId = std::uint32_t;
 
 enum class Op : std::uint8_t {
-    Constant, Add, Subtract, Multiply, Divide, Negate, CompareEqual, CompareLess, Phi
+    Constant, Add, Subtract, Multiply, Divide, Negate, CompareEqual, CompareNotEqual, CompareLess, CompareLessEqual, CompareGreater, CompareGreaterEqual, Phi
 };
 enum class TerminatorKind : std::uint8_t { None, Branch, ConditionalBranch, Return, ReturnVoid };
 
