@@ -102,8 +102,10 @@ ValueId lowerCondition(const AstNode& node, Builder& builder) {
         (node.value != "<" && node.value != "=="))
         throw std::invalid_argument("VCFGLOW002: condition supports bool literals and i32 '<' or '==' comparisons");
 
-    const ValueId lhs = builder.constant(Type::I32, integerLiteral(*node.children[0]));
-    const ValueId rhs = builder.constant(Type::I32, integerLiteral(*node.children[1]));
+    (void)evaluateI32(*node.children[0]);
+    (void)evaluateI32(*node.children[1]);
+    const ValueId lhs = lowerI32Expression(*node.children[0], builder);
+    const ValueId rhs = lowerI32Expression(*node.children[1], builder);
     return builder.compare(node.value == "<" ? Op::CompareLess : Op::CompareEqual, lhs, rhs);
 }
 
