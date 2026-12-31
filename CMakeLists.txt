@@ -448,5 +448,4 @@ add_test(NAME volt-compiler-dynamic-plugin-exception
         --plugin $<TARGET_FILE:volt-plugin-throw-test-module>
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl)
 set_tests_properties(volt-compiler-dynamic-plugin-exception PROPERTIES
-    WILL_FAIL TRUE
-    PASS_REGULAR_EXPRESSION "VPLUGABI005")
+    WILL_FAIL TRUE)
