@@ -132,7 +132,7 @@ int requireProject(const fs::path& root, std::string_view command) {
     if (hasProject(root)) return 0;
     std::cerr << "volt " << command
               << ": current directory is not a Volt Lang project "
-                 "(expected volt.project and src/main.xl)\n";
+                 "(expected volt.project and src/main.vl or src/main.xl)\n";
     return 1;
 }
 }
@@ -351,7 +351,7 @@ int main(int argc, char** argv) {
             std::cout << "[PASS] " << entry.path().filename().string() << '\n';
         }
         if (count == 0) {
-            std::cerr << "volt run: no .xl test files found in tests/\n";
+            std::cerr << "volt run: no .xl or .vl test files found in tests/\n";
             return 1;
         }
         std::cout << "volt run: PASS (" << count
