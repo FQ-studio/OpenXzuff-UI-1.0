@@ -2,6 +2,7 @@
 
 #include "builder.hpp"
 #include "../frontend/ast_validation.hpp"
+#include "../sema/basic_semantic.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -86,6 +87,14 @@ Function lowerAst(const frontend::AstProgram& program, std::string functionName)
         throw std::invalid_argument("VLOWER012: current lowering requires one terminal return statement");
 
     const AstNode& ret = *block.children.front();
+    if (!ret.children.empty()) {
+        sema::BasicSemanticAnalyzer analyzer;
+        const auto semantic = analyzer.analyze(program);
+        if (!semantic.valid()) {
+            const auto& diagnostic = semantic.diagnostics.front();
+            throw std::invalid_argument(diagnostic.code + ": " + diagnostic.message);
+        }
+    }
     FunctionBuilder builder(std::move(functionName));
     if (ret.children.empty()) {
         builder.returnVoid();

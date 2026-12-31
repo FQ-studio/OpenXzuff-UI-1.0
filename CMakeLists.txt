@@ -355,6 +355,7 @@ target_include_directories(volt-basic-sema PUBLIC
 )
 target_link_libraries(volt-basic-sema PUBLIC volt-sema volt-basic-frontend)
 target_compile_options(volt-basic-sema PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+target_link_libraries(volt-ir-lowering PUBLIC volt-basic-sema)
 
 add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
