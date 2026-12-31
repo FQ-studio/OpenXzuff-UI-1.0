@@ -139,7 +139,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 ## Basic AST-to-CFG lowering milestone
 
 - Added a bounded lowering path for one `@main` containing one `if/else` statement with a verified conditional branch and two returning blocks.
-- Conditions currently support boolean literals and `<` / `==` comparisons whose operands are constant signed `i32` expressions.
+- Conditions currently support boolean literals and all signed integer comparison operators: `==`, `!=`, `<`, `<=`, `>`, and `>=`, with constant `i32` expression operands.
 - Both return arms support constant-only signed `i32` expressions: literals, unary `+` / `-`, and binary `+`, `-`, `*`, `/`.
 - The lowering validates signed `i32` overflow and division by zero before emitting the CFG; the resulting function is finalized through the checked CFG builder.
 - This is not general Basic code generation: mutable variables, runtime expressions, nested control flow, loops, function calls and CFG-to-RV64 instruction selection remain outside this milestone.
