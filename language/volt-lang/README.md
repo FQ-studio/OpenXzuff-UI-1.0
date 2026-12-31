@@ -83,7 +83,7 @@ Volt Compiler now parses and semantically checks the bounded Basic `if/else` for
 
 ## Volt project source syntax
 
-The project CLI supports the accepted `volt create project named "My Project"` form and creates `src/main.vl` with the preserved `@main` imports/export and `@code { print("Hello World") }` structure. `volt check` and `volt run` validate this project syntax. The current project checker does not execute `@code`, and `volt build` reports that native `.exl` code generation for this form is still pending.
+The project CLI supports the accepted `volt create project named "My Project"` form and creates `src/main.vl` with the preserved `@main` imports/export and `@code { print("Hello World") }` structure. `volt check` validates this project syntax. `volt run` executes the supported string-literal `print(...)` statements through a bounded host runner. This is not native execution; `volt build` still reports that native `.exl` code generation for this form is pending.
 
 ## Volt Hardware syntax parser
 
