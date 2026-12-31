@@ -449,3 +449,41 @@ add_test(NAME volt-compiler-dynamic-plugin-exception
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl)
 set_tests_properties(volt-compiler-dynamic-plugin-exception PROPERTIES
     WILL_FAIL TRUE)
+
+# Cross-stage integration: exercise the dynamic plugin host on the full Basic
+# frontend path in both Volt Compiler and Coder Checker, including failure
+# containment when a native plugin violates the C ABI callback contract.
+add_test(NAME volt-compiler-basic-dynamic-plugin
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-plugin-test-module>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_compile.xl)
+set_tests_properties(volt-compiler-basic-dynamic-plugin PROPERTIES
+    PASS_REGULAR_EXPRESSION "DYN001")
+
+add_test(NAME volt-compiler-basic-dynamic-plugin-exception
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-plugin-throw-test-module>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_compile.xl)
+set_tests_properties(volt-compiler-basic-dynamic-plugin-exception PROPERTIES
+    WILL_FAIL TRUE)
+
+add_test(NAME volt-check-basic-dynamic-plugin
+    COMMAND volt-check --plugin $<TARGET_FILE:volt-plugin-test-module>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_module.xl)
+set_tests_properties(volt-check-basic-dynamic-plugin PROPERTIES
+    PASS_REGULAR_EXPRESSION "DYN001")
+
+add_test(NAME volt-check-basic-dynamic-plugin-exception
+    COMMAND volt-check --plugin $<TARGET_FILE:volt-plugin-throw-test-module>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_module.xl)
+set_tests_properties(volt-check-basic-dynamic-plugin-exception PROPERTIES
+    WILL_FAIL TRUE)
+
+# Validate the emitted Gravity Kernel .exl container, not merely the compiler
+# process exit code: magic, v1 header fields, RV64 architecture, ABI and code.
+add_test(NAME volt-compiler-executable-container
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT=$<TARGET_FILE:volt-compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/return_42_validation.exl
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake)
