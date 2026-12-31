@@ -439,3 +439,14 @@ add_test(NAME volt-compiler-dynamic-plugin
         ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl)
 set_tests_properties(volt-compiler-dynamic-plugin PROPERTIES
     PASS_REGULAR_EXPRESSION "DYN001")
+
+# The real compiler must reject a source when a dynamically loaded C ABI
+# plugin violates the no-exceptions callback contract, without crashing.
+add_test(NAME volt-compiler-dynamic-plugin-exception
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-plugin-test-module>
+        --plugin $<TARGET_FILE:volt-plugin-throw-test-module>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl)
+set_tests_properties(volt-compiler-dynamic-plugin-exception PROPERTIES
+    WILL_FAIL TRUE
+    PASS_REGULAR_EXPRESSION "VPLUGABI005")
