@@ -126,6 +126,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added the accepted project source structure: `@main` with imports for `volt_lang`, `volt.ai`, `volt.hardware`, and `volt.game`, followed by `export at <path>.xl`; then `@code` with string-literal `print(...)` statements.
 - Added `volt-project-check` and CLI support for `volt create project named "My Project"`, which creates `src/main.vl` and a `tests/smoke_test.vl` source.
 - The project checker validates this accepted configuration form and preserves import order, export path and print strings. It does not execute `print` or compile `@code` to native instructions.
+- Project imports are syntax-checked only. Installing and resolving the external `volt.ai`, `volt.hardware`, and `volt.game` libraries from `FQ-studio/Volt-Library` is not implemented; the package manifest and install-directory contract are not yet defined.
 - Legacy `volt create <name>` / `.xl` project smoke coverage remains supported.
 - Native `.exl` generation for the `main.vl` / `@code` form remains unimplemented and is reported explicitly by `volt build`.
 
