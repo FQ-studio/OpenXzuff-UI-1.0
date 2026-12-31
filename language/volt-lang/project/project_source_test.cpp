@@ -34,6 +34,21 @@ int main() {
                 parsed.print_literals.front() == "Hello World",
                 "@code print string must be parsed");
 
+        const auto escaped = volt::project::parseMainSource(
+            R"VOLT(@main {
+              import volt_lang;
+              import volt.ai;
+              import volt.hardware;
+              import volt.game;
+              export at app.xl
+            }
+            @code { print("line\nnext\t\"quoted\"\\tail") }
+            )VOLT");
+        require(escaped.print_literals.size() == 1,
+                "escaped print literal must produce exactly one value");
+        require(escaped.print_literals.front() == "line\nnext\t\"quoted\"\\tail",
+                "newline, tab, quote and backslash escapes must decode consistently");
+
         bool rejected = false;
         try {
             (void)volt::project::parseMainSource(

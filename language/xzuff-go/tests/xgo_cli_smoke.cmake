@@ -90,6 +90,28 @@ endif()
 if(NOT "${accepted_run_out}" MATCHES "Hello World")
   message(FATAL_ERROR "volt run did not execute main.vl print statement\n${accepted_run_out}\n${accepted_run_err}")
 endif()
+
+# Exercise escaped strings through the actual project runner, not only the parser.
+file(WRITE "${ACCEPTED_PROJECT_DIR}/src/main.vl"
+  "@main {\n"
+  "  import volt_lang;\n"
+  "  import volt.ai;\n"
+  "  import volt.hardware;\n"
+  "  import volt.game;\n"
+  "  export at storage/emulated/0/volt_lang/project/My_Project.xl\n"
+  "}\n"
+  "@code { print(\"line\\nnext\\t\\\"quoted\\\"\\\\tail\") }\n")
+execute_process(COMMAND "${VOLT}" run WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}"
+  RESULT_VARIABLE escaped_run_result OUTPUT_VARIABLE escaped_run_out ERROR_VARIABLE escaped_run_err)
+if(NOT escaped_run_result EQUAL 0)
+  message(FATAL_ERROR "escaped main.vl print run failed\n${escaped_run_out}\n${escaped_run_err}")
+endif()
+set(expected_escaped_output "line\nnext\t\"quoted\"\\tail")
+string(FIND "${escaped_run_out}" "${expected_escaped_output}" escaped_output_position)
+if(escaped_output_position EQUAL -1)
+  message(FATAL_ERROR "volt run did not decode escaped string output\n${escaped_run_out}\n${escaped_run_err}")
+endif()
+
 execute_process(COMMAND "${VOLT}" build WORKING_DIRECTORY "${ACCEPTED_PROJECT_DIR}"
   RESULT_VARIABLE accepted_build_result OUTPUT_VARIABLE accepted_build_out ERROR_VARIABLE accepted_build_err)
 if(accepted_build_result EQUAL 0 OR NOT "${accepted_build_err}" MATCHES "code generation is not implemented")
