@@ -96,6 +96,15 @@ void testAllScalarComparisons() {
     require(text.find("rem i32") != std::string::npos, "remainder must lower to CFG");
 }
 
+void testMinimumSignedI32Literal() {
+    auto parsed = parse("@main { variable minimum: i32 = -2147483648; return minimum; }");
+    require(parsed.valid(), "minimum signed i32 source must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "minimum signed i32 CFG must verify");
+    require(volt::ir::cfg::format(function).find("-2147483648") != std::string::npos,
+            "minimum signed i32 must remain an exact constant");
+}
+
 void testShortCircuitBooleanConditions() {
     auto parsed = parse(R"(@main {
         variable value: i32 = 0;
@@ -139,6 +148,7 @@ int main() {
         testNestedLoopTargets();
         testAllScalarComparisons();
         testShortCircuitBooleanConditions();
+        testMinimumSignedI32Literal();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
