@@ -47,6 +47,7 @@ BasicSemanticResult BasicSemanticAnalyzer::analyze(
     imports_.clear();
     options_ = std::move(options);
     mainCount_ = 0;
+    loopDepth_ = 0;
 
     if (program.root == nullptr || program.root->kind != frontend::AstKind::Program) {
         diagnostics_.error("VSEMA100", "semantic analysis requires a Program AST root");
@@ -195,8 +196,15 @@ void BasicSemanticAnalyzer::analyzeStatement(const frontend::AstNode& node, Type
             }
         }
         break;
+    case AstKind::BreakStmt:
+        if (loopDepth_ == 0)
+            reportError("VSEMA138", "'break' may only be used inside a while loop", node);
+        break;
+    case AstKind::ContinueStmt:
+        if (loopDepth_ == 0)
+            reportError("VSEMA139", "'continue' may only be used inside a while loop", node);
+        break;
     case AstKind::IfStmt:
-    case AstKind::WhileStmt:
         if (node.children.size() < 2) {
             reportError("VSEMA112", "malformed control-flow statement", node);
             break;
@@ -205,6 +213,17 @@ void BasicSemanticAnalyzer::analyzeStatement(const frontend::AstNode& node, Type
             reportError("VSEMA113", "control-flow condition must have type bool", *node.children.front());
         analyzeStatement(*node.children[1], returnType);
         if (node.children.size() > 2) analyzeStatement(*node.children[2], returnType);
+        break;
+    case AstKind::WhileStmt:
+        if (node.children.size() != 2) {
+            reportError("VSEMA112", "malformed while statement", node);
+            break;
+        }
+        if (analyzeExpression(*node.children.front()).kind != TypeKind::Bool)
+            reportError("VSEMA113", "control-flow condition must have type bool", *node.children.front());
+        ++loopDepth_;
+        analyzeStatement(*node.children[1], returnType);
+        --loopDepth_;
         break;
     case AstKind::ExprStmt:
         if (!node.children.empty()) (void)analyzeExpression(*node.children.front());

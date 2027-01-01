@@ -138,6 +138,13 @@ std::unique_ptr<AstNode> BasicParser::parseBlock() {
 }
 
 std::unique_ptr<AstNode> BasicParser::parseStatement() {
+    if (current().text == "break" || current().text == "continue") {
+        const Token start = current();
+        const AstKind kind = start.text == "break" ? AstKind::BreakStmt : AstKind::ContinueStmt;
+        ++position_;
+        expect(";", "';' after loop-control statement");
+        return std::make_unique<AstNode>(kind, tokenSpan(start));
+    }
     if (current().text == "{") return parseBlock();
     if (current().text == "constant" || current().text == "variable") return parseDeclaration();
     if (current().text == "return") return parseReturn();

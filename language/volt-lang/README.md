@@ -79,7 +79,7 @@ Volt Compiler and Coder Checker include a versioned in-process plugin host. The 
 
 ## Volt Basic parser and semantic analysis
 
-The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions. The semantic pass validates built-in scalar types, scopes, function calls, return types, mutability and boolean conditions. Coder Checker uses this pipeline for Basic source files.
+The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions, including `break` and `continue` statements. Semantic analysis validates built-in scalar types, scopes, function calls, return types, mutability, boolean conditions, and rejects loop-control statements used outside a `while` loop. Loop-control parsing and semantic validation do not yet imply RV64 code generation support. Coder Checker uses this pipeline for Basic source files.
 
 The current compiler backend is still narrower than the parser and semantic checker: support for parsing and checking a construct is not a claim that RV64 code generation supports it.
 
