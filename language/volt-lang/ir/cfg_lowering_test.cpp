@@ -97,6 +97,16 @@ void testAllScalarComparisons() {
     require(text.find("rem i32") != std::string::npos, "remainder must lower to CFG");
 }
 
+void testBooleanLiteralComparisons() {
+    auto parsed = parse("@main { if true == false { return 1; } if true != false { return 2; } return 0; }");
+    require(parsed.valid(), "boolean comparison sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "boolean comparisons must verify");
+    const auto text = volt::ir::cfg::format(function);
+    require(text.find("icmp.eq") != std::string::npos, "boolean equality must lower to CFG");
+    require(text.find("icmp.ne") != std::string::npos, "boolean inequality must lower to CFG");
+}
+
 void testMinimumSignedI32Literal() {
     auto parsed = parse("@main { variable minimum: i32 = -2147483648; return minimum; }");
     require(parsed.valid(), "minimum signed i32 source must parse");
@@ -150,6 +160,7 @@ int main() {
         testAllScalarComparisons();
         testShortCircuitBooleanConditions();
         testMinimumSignedI32Literal();
+        testBooleanLiteralComparisons();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
