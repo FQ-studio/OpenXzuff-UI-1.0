@@ -64,6 +64,31 @@ void testLoopAndLoopControlCodegen() {
     require(emitted.instructions.size() > 20, "loop CFG must emit arithmetic, branches and edge copies");
 }
 
+void testAllScalarComparisonMachineOps() {
+    auto parsed = parse(R"(@main {
+        variable value: i32 = 1;
+        if value != 0 { value = value + 1; }
+        if value <= 2 { value = value + 1; }
+        if value >= 1 { value = value + 1; }
+        return value;
+    })");
+    require(parsed.valid(), "comparison backend source must parse");
+    const auto cfg = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    const auto emitted = volt::backend::rv64::emitCfg(cfg);
+    require(emitted.valid(), "all scalar comparisons must emit RV64IM");
+    bool xor = false, sltu = false, slt = false, xori = false;
+    for (const auto word : emitted.instructions) {
+        const auto opcode = word & 0x7FU;
+        const auto funct3 = (word >> 12U) & 0x7U;
+        xor |= opcode == 0x33U && funct3 == 4U;
+        sltu |= opcode == 0x33U && funct3 == 3U;
+        slt |= opcode == 0x33U && funct3 == 2U;
+        xori |= opcode == 0x13U && funct3 == 4U;
+    }
+    require(xor && sltu, "not-equal must emit XOR and SLTU");
+    require(slt && xori, "less-equal must emit reversed SLT and XORI");
+}
+
 void testRejectsUnsupportedTypeAndMalformedCfg() {
     volt::ir::cfg::Builder builder("bad_type");
     const auto entry = builder.createBlock();
@@ -112,6 +137,7 @@ int main() {
     try {
         testIfElseAndPhiCodegen();
         testLoopAndLoopControlCodegen();
+        testAllScalarComparisonMachineOps();
         testRejectsUnsupportedTypeAndMalformedCfg();
         testSignedI32ImmediateMaterialization();
         testRejectsI1Arithmetic();
