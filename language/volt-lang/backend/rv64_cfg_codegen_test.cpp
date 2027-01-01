@@ -123,6 +123,15 @@ void testSignedI32ImmediateMaterialization() {
     }
 }
 
+void testMinimumSignedI32Codegen() {
+    auto parsed = parse("@main { return -2147483648; }");
+    require(parsed.valid(), "minimum signed i32 backend source must parse");
+    const auto cfg = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    const auto emitted = volt::backend::rv64::emitCfg(cfg);
+    require(emitted.valid(), "minimum signed i32 must emit RV64IM");
+    require(emitted.instructions.size() >= 5, "minimum signed i32 must be materialized before exit");
+}
+
 void testRejectsI1Arithmetic() {
     volt::ir::cfg::Builder builder("invalid_i1_arithmetic");
     (void)builder.createBlock();
@@ -143,6 +152,7 @@ int main() {
         testAllScalarComparisonMachineOps();
         testRejectsUnsupportedTypeAndMalformedCfg();
         testSignedI32ImmediateMaterialization();
+        testMinimumSignedI32Codegen();
         testRejectsI1Arithmetic();
     } catch (const std::exception& error) {
         std::cerr << "Volt RV64 CFG codegen tests failed: " << error.what() << '\n';
