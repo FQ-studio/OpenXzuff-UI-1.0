@@ -1,0 +1,9 @@
+import volt_hardware;
+make LPVDR_1 {
+    type: RAM
+    type: STORAGE
+}
+chip FQ_Chip {
+    type: CHIP
+    use LPVDR_1
+}
