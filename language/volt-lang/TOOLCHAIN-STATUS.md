@@ -116,7 +116,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added CFG lowering tests for branch merges, loop-carried values, nested loop targets and semantic rejection of invalid loop control.
 - The lowerer intentionally rejects logical operators and comparison forms not yet represented by the CFG opcode set.
 - Added a separate RV64IM CFG code generator for i32/i1 values, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns; unsupported value types and oversized stack frames fail with explicit diagnostics.
-- The CFG code generator is covered by machine-word emission tests, but it is not yet wired into the production `.exl` compiler path; that path still uses the existing linear IR backend.
+- The CFG code generator is covered by machine-word emission tests and is now wired into the production compiler/checker for single-`@main` Basic programs that use runtime locals and supported control flow. The compiler packages emitted RV64IM CFG code into the existing Gravity `.exl` v1 container; constant-expression and multi-declaration/function paths retain the existing linear pipeline.
 
 
 ## Native dynamic plugin loading milestone
