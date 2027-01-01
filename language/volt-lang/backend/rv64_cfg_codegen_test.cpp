@@ -4,6 +4,7 @@
 #include "../frontend/parser.hpp"
 
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -73,6 +74,38 @@ void testRejectsUnsupportedTypeAndMalformedCfg() {
     require(!result.valid(), "unsupported i64 codegen must fail explicitly");
     require(!result.diagnostics.empty(), "unsupported type must include a diagnostic");
 }
+
+void testSignedI32ImmediateMaterialization() {
+    for (const std::int32_t literal : {
+             std::numeric_limits<std::int32_t>::min(),
+             std::numeric_limits<std::int32_t>::max()}) {
+        volt::ir::cfg::Builder builder("signed_immediate");
+        (void)builder.createBlock();
+        const auto value = builder.constant(volt::ir::Type::I32, literal);
+        builder.returnValue(volt::ir::Type::I32, value);
+        const auto emitted = volt::backend::rv64::emitCfg(builder.finish());
+        require(emitted.valid(), "signed i32 boundary constants must emit");
+        bool hasLui = false;
+        bool hasAddi = false;
+        for (const auto word : emitted.instructions) {
+            hasLui |= (word & 0x7FU) == 0x37U;
+            hasAddi |= (word & 0x7FU) == 0x13U;
+        }
+        require(hasLui && hasAddi, "large signed i32 constants must use LUI plus ADDI");
+    }
+}
+
+void testRejectsI1Arithmetic() {
+    volt::ir::cfg::Builder builder("invalid_i1_arithmetic");
+    (void)builder.createBlock();
+    const auto left = builder.constant(volt::ir::Type::I1, 1);
+    const auto right = builder.constant(volt::ir::Type::I1, 0);
+    const auto sum = builder.binary(volt::ir::cfg::Op::Add, volt::ir::Type::I1, left, right);
+    builder.returnValue(volt::ir::Type::I32, builder.constant(volt::ir::Type::I32, 0));
+    (void)sum;
+    const auto emitted = volt::backend::rv64::emitCfg(builder.finish());
+    require(!emitted.valid(), "i1 arithmetic must be rejected rather than miscompiled");
+}
 } // namespace
 
 int main() {
@@ -80,6 +113,8 @@ int main() {
         testIfElseAndPhiCodegen();
         testLoopAndLoopControlCodegen();
         testRejectsUnsupportedTypeAndMalformedCfg();
+        testSignedI32ImmediateMaterialization();
+        testRejectsI1Arithmetic();
     } catch (const std::exception& error) {
         std::cerr << "Volt RV64 CFG codegen tests failed: " << error.what() << '\n';
         return 1;
