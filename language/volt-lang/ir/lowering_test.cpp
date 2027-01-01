@@ -96,6 +96,27 @@ void testLocalVariableAndAssignmentLowering() {
     require(text.find("ret i32") != std::string::npos, "local variable value must be returned");
 }
 
+
+void testNestedBlockScopeLowering() {
+    const std::string source = R"(@main {
+        variable total: i32 = 1;
+        {
+            variable increment: i32 = 4;
+            total = total + increment;
+        }
+        return total;
+    })";
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    require(parsed.valid(), "nested-block source must parse");
+    const auto function = volt::ir::lowerAst(parsed.program);
+    require(volt::ir::verify(function).valid(), "nested-block IR must verify");
+    const std::string text = volt::ir::format(function);
+    require(text.find("add i32") != std::string::npos,
+            "nested block must resolve local values and update an outer SSA value");
+}
+
 void testSemanticGateRejectsInvalidAssignmentBeforeLowering() {
     const std::string source = R"(@main {
         constant score: i32 = 1;
@@ -150,6 +171,7 @@ int main() {
         testUnaryLowering();
         testSemanticGateRejectsVoidEntryReturn();
         testLocalVariableAndAssignmentLowering();
+        testNestedBlockScopeLowering();
         testSemanticGateRejectsInvalidAssignmentBeforeLowering();
         testRejectsMalformedAst();
         testRejectsOutOfRangeLiteral();
