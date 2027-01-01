@@ -1489,7 +1489,9 @@ int main(int argc, char** argv) {
             if (semantic.valid() && parsed.program.root &&
                 parsed.program.root->children.size() == 1 &&
                 parsed.program.root->children.front()->kind == volt::frontend::AstKind::MainDecl) {
+                dispatchPlugins(volt::plugin::Event::BeforeLowering);
                 (void)volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                dispatchPlugins(volt::plugin::Event::AfterLowering);
             }
             if (json) {
                 std::cout << "{\"ok\":" << (semantic.valid() ? "true" : "false")
