@@ -51,7 +51,7 @@ The current frontend is not a complete implementation of Volt Lang. The legacy l
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
 - Full Volt Hardware syntax, register/MMIO semantics, driver ABI and SystemVerilog generation.
 - Full Volt Game syntax integration, 2D/2.5D/3D runtime, renderer, physics and packaging.
-- General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers only the constant-return entry-point subset.
+- General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers the constant-expression entry-point path plus a bounded single-`@main` runtime CFG subset; it does not yet cover general modules/functions or the full Basic language.
 - General RV64 instruction selection, register coalescing, rematerialization, full calling conventions, object files, relocations and linking.
 - Advanced optimization passes such as loop transformations, inlining, vectorization and target-aware instruction scheduling; debug information, formatter, linter, debugger and language server.
 - Self-hosting Volt Compiler implementation in Volt itself.
