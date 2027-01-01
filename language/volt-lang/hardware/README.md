@@ -11,7 +11,7 @@ The plugin is a separately loadable native Volt plugin:
 volt-compiler --plugin ./volt-hardware-plugin.so --check program.xl
 ```
 
-The ABI module currently proves dynamic loading and lifecycle dispatch. The dedicated hardware frontend is exposed by the volt-hardware-check executable:
+The ABI module is dynamically loaded by the compiler and now receives both `AFTER_PARSE` and `AFTER_SEMANTIC_ANALYSIS` lifecycle events. ABI v1 does not expose the parsed hardware AST to plugins, so this confirms lifecycle integration but not hardware declaration semantic analysis. The dedicated hardware frontend remains exposed by the `volt-hardware-check` executable:
 
 ```sh
 volt-hardware-check design.vl --emit-sv design.sv
