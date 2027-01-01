@@ -82,7 +82,7 @@ CfgCodegenResult emitCfg(const Function& function) {
                 return result;
             }
             const bool arithmetic = instruction.op == Op::Add || instruction.op == Op::Subtract ||
-                instruction.op == Op::Multiply || instruction.op == Op::Divide ||
+                instruction.op == Op::Multiply || instruction.op == Op::Divide || instruction.op == Op::Remainder ||
                 instruction.op == Op::Negate;
             if (arithmetic && instruction.type != ir::Type::I32) {
                 result.diagnostics.push_back("VRCFG013: RV64 CFG arithmetic currently requires i32 values");
@@ -182,13 +182,14 @@ CfgCodegenResult emitCfg(const Function& function) {
                     emit(encodeR(0x20U, kT0, kZero, 0U, kT1, 0x3BU));
                     emitStore(kT1, slots.at(instruction.result));
                     break;
-                case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
+                case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder:
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
                     if (instruction.op == Op::Add) emit(encodeR(0U, kT1, kT0, 0U, kT2, 0x3BU));
                     if (instruction.op == Op::Subtract) emit(encodeR(0x20U, kT1, kT0, 0U, kT2, 0x3BU));
                     if (instruction.op == Op::Multiply) emit(encodeR(1U, kT1, kT0, 0U, kT2, 0x3BU));
                     if (instruction.op == Op::Divide) emit(encodeR(1U, kT1, kT0, 4U, kT2, 0x3BU));
+                    if (instruction.op == Op::Remainder) emit(encodeR(1U, kT1, kT0, 6U, kT2, 0x3BU));
                     emitStore(kT2, slots.at(instruction.result));
                     break;
                 case Op::CompareEqual: case Op::CompareNotEqual:
