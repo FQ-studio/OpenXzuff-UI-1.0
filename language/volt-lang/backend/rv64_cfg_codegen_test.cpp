@@ -142,6 +142,22 @@ void testSignedI32ImmediateMaterialization() {
     }
 }
 
+void testBooleanComparisonCodegen() {
+    auto parsed = parse("@main { if true == false { return 1; } if true != false { return 2; } return 0; }");
+    require(parsed.valid(), "boolean comparison backend source must parse");
+    const auto cfg = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    const auto emitted = volt::backend::rv64::emitCfg(cfg);
+    require(emitted.valid(), "boolean literal comparisons must emit RV64IM");
+    bool hasXor = false, hasSltu = false;
+    for (const auto word : emitted.instructions) {
+        const auto opcode = word & 0x7FU;
+        const auto funct3 = (word >> 12U) & 0x7U;
+        hasXor |= opcode == 0x33U && funct3 == 4U;
+        hasSltu |= opcode == 0x33U && funct3 == 3U;
+    }
+    require(hasXor && hasSltu, "boolean equality/inequality must emit XOR and SLTU");
+}
+
 void testMinimumSignedI32Codegen() {
     auto parsed = parse("@main { return -2147483648; }");
     require(parsed.valid(), "minimum signed i32 backend source must parse");
@@ -172,6 +188,7 @@ int main() {
         testRejectsUnsupportedTypeAndMalformedCfg();
         testSignedI32ImmediateMaterialization();
         testMinimumSignedI32Codegen();
+        testBooleanComparisonCodegen();
         testRejectsI1Arithmetic();
     } catch (const std::exception& error) {
         std::cerr << "Volt RV64 CFG codegen tests failed: " << error.what() << '\n';
