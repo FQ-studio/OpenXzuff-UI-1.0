@@ -22,7 +22,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Compile-time validation for division by zero and signed `i32` arithmetic overflow.
 - Explicit expression-tree AST nodes for integer literals, unary negation, addition, subtraction, multiplication and division.
 - Semantic `i32` checks for the entry point and expression tree.
-- Volt Basic frontend parses `break` and `continue` statements and semantic analysis rejects their use outside a `while` loop; loop-control code generation is not yet implemented.
+- Volt Basic frontend parses `break` and `continue` statements and semantic analysis rejects their use outside a `while` loop. The separate AST-to-CFG API lowers the supported loop-control subset; RV64 code generation from CFG is not yet implemented.
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
 - Type-checked IR construction API with monotonic SSA value IDs, operand validation, explicit return termination and verified function finalization.
 - Deterministic textual IR formatter for constants, arithmetic operations and value/void returns, with regression tests for construction failures and output stability.
@@ -112,6 +112,9 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added `volt::ir::cfg` with basic blocks, explicit terminators, conditional branches, comparisons and SSA phi nodes.
 - Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
+- Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic, `==`/`<`/`>` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
+- Added CFG lowering tests for branch merges, loop-carried values, nested loop targets and semantic rejection of invalid loop control.
+- The lowerer intentionally rejects logical operators and comparison forms not yet represented by the CFG opcode set.
 - RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
 
 
