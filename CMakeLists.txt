@@ -355,6 +355,7 @@ target_include_directories(volt-basic-sema PUBLIC
 )
 target_link_libraries(volt-basic-sema PUBLIC volt-sema volt-basic-frontend)
 target_compile_options(volt-basic-sema PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+target_link_libraries(volt-ir-lowering PUBLIC volt-basic-sema)
 
 add_executable(volt-basic-sema-test language/volt-lang/sema/basic_semantic_test.cpp)
 target_link_libraries(volt-basic-sema-test PRIVATE volt-basic-sema)
@@ -487,3 +488,60 @@ add_test(NAME volt-compiler-executable-container
         -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/return_42.xl
         -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/return_42_validation.exl
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake)
+
+
+# Official Volt Hardware plugin. This is a separate native plugin using the
+# existing versioned C ABI; hardware RTL generation remains explicitly gated
+# until the dedicated hardware AST and semantic pipeline are implemented.
+add_library(volt-hardware-plugin MODULE
+    language/volt-lang/hardware/volt_hardware_plugin.cpp)
+target_include_directories(volt-hardware-plugin PRIVATE language/volt-lang/plugin)
+target_compile_options(volt-hardware-plugin PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_test(NAME volt-hardware-plugin-loads
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-hardware-plugin>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_plugin_smoke.xl)
+set_tests_properties(volt-hardware-plugin-loads PROPERTIES
+    PASS_REGULAR_EXPRESSION "VHW001")
+
+add_test(NAME volt-hardware-plugin-semantic-lifecycle
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-hardware-plugin>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_plugin_smoke.xl)
+set_tests_properties(volt-hardware-plugin-semantic-lifecycle PROPERTIES
+    PASS_REGULAR_EXPRESSION "VHW002")
+
+
+# Initial volt.hardware frontend: tokenization, declaration parsing, name resolution,
+# and deterministic SystemVerilog black-box hierarchy emission.
+add_executable(volt-hardware-check language/volt-lang/hardware/volt_hardware_frontend.cpp)
+target_compile_options(volt-hardware-check PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-hardware-frontend-valid
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_design.vl
+        --emit-sv ${CMAKE_CURRENT_BINARY_DIR}/valid_hardware_design.sv)
+
+add_test(NAME volt-hardware-systemverilog-output
+    COMMAND ${CMAKE_COMMAND}
+        -DGENERATED_SV=${CMAKE_CURRENT_BINARY_DIR}/valid_hardware_design.sv
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/validate_sv.cmake)
+set_tests_properties(volt-hardware-systemverilog-output PROPERTIES
+    DEPENDS volt-hardware-frontend-valid)
+add_test(NAME volt-hardware-frontend-rejects-unresolved-use
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/unresolved_use.vl)
+set_tests_properties(volt-hardware-frontend-rejects-unresolved-use PROPERTIES
+    WILL_FAIL TRUE)
+add_test(NAME volt-hardware-frontend-rejects-duplicate-type
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/duplicate_type.vl)
+set_tests_properties(volt-hardware-frontend-rejects-duplicate-type PROPERTIES
+    WILL_FAIL TRUE)
+add_test(NAME volt-hardware-frontend-rejects-malformed-use
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/malformed_use.vl)
+set_tests_properties(volt-hardware-frontend-rejects-malformed-use PROPERTIES
+    WILL_FAIL TRUE)

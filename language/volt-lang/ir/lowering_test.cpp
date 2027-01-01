@@ -1,6 +1,8 @@
 #include "lowering.hpp"
 #include "format.hpp"
 #include "optimizer.hpp"
+#include "../frontend/lexer.hpp"
+#include "../frontend/parser.hpp"
 
 #include <iostream>
 #include <memory>
@@ -64,12 +66,73 @@ void testUnaryLowering() {
             "unary minus must lower to negate");
 }
 
-void testVoidReturn() {
+void testSemanticGateRejectsVoidEntryReturn() {
     auto program = makeProgram(nullptr);
-    const auto function = volt::ir::lowerAst(program);
-    require(volt::ir::verify(function).valid(), "void return IR must verify");
-    require(volt::ir::format(function).find("ret void") != std::string::npos,
-            "empty return must lower to void return");
+    bool rejected = false;
+    try { (void)volt::ir::lowerAst(program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA107") != std::string::npos;
+    }
+    require(rejected, "@main must return a value under the Volt executable entry contract");
+}
+
+
+void testLocalVariableAndAssignmentLowering() {
+    const std::string source = R"(@main {
+        variable count: i32 = 4;
+        count = count * 3;
+        count = count + 2;
+        return count;
+    })";
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    require(parsed.valid(), "local-variable source must parse");
+    const auto function = volt::ir::lowerAst(parsed.program);
+    require(volt::ir::verify(function).valid(), "local-variable IR must verify");
+    const std::string text = volt::ir::format(function);
+    require(text.find("mul i32") != std::string::npos, "local reassignment must lower multiplication");
+    require(text.find("add i32") != std::string::npos, "local reassignment must lower addition");
+    require(text.find("ret i32") != std::string::npos, "local variable value must be returned");
+}
+
+
+void testNestedBlockScopeLowering() {
+    const std::string source = R"(@main {
+        variable total: i32 = 1;
+        {
+            variable increment: i32 = 4;
+            total = total + increment;
+        }
+        return total;
+    })";
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    require(parsed.valid(), "nested-block source must parse");
+    const auto function = volt::ir::lowerAst(parsed.program);
+    require(volt::ir::verify(function).valid(), "nested-block IR must verify");
+    const std::string text = volt::ir::format(function);
+    require(text.find("add i32") != std::string::npos,
+            "nested block must resolve local values and update an outer SSA value");
+}
+
+void testSemanticGateRejectsInvalidAssignmentBeforeLowering() {
+    const std::string source = R"(@main {
+        constant score: i32 = 1;
+        score = 2;
+        return score;
+    })";
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    require(parsed.valid(), "invalid-assignment source must parse before semantic analysis");
+    bool rejected = false;
+    try { (void)volt::ir::lowerAst(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA004") != std::string::npos;
+    }
+    require(rejected, "semantic gate must reject assignment to immutable constant before IR lowering");
 }
 
 void testRejectsMalformedAst() {
@@ -106,7 +169,10 @@ int main() {
     try {
         testArithmeticLowering();
         testUnaryLowering();
-        testVoidReturn();
+        testSemanticGateRejectsVoidEntryReturn();
+        testLocalVariableAndAssignmentLowering();
+        testNestedBlockScopeLowering();
+        testSemanticGateRejectsInvalidAssignmentBeforeLowering();
         testRejectsMalformedAst();
         testRejectsOutOfRangeLiteral();
         testRejectsUnsupportedExpression();
