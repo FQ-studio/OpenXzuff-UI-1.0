@@ -420,6 +420,18 @@ target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering vol
 target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-ast-to-cfg-control-flow COMMAND volt-ir-cfg-lowering-test)
 
+# RV64IM machine-code emission from verified Volt control-flow graphs.
+add_library(volt-rv64-cfg-codegen language/volt-lang/backend/rv64_cfg_codegen.cpp)
+target_include_directories(volt-rv64-cfg-codegen PUBLIC language/volt-lang/backend)
+target_link_libraries(volt-rv64-cfg-codegen PUBLIC volt-ir-cfg)
+target_compile_options(volt-rv64-cfg-codegen PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-rv64-cfg-codegen-test language/volt-lang/backend/rv64_cfg_codegen_test.cpp)
+target_link_libraries(volt-rv64-cfg-codegen-test PRIVATE
+    volt-rv64-cfg-codegen volt-ir-cfg-lowering volt-basic-frontend)
+target_compile_options(volt-rv64-cfg-codegen-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-rv64-cfg-code-generation COMMAND volt-rv64-cfg-codegen-test)
+
 
 # Native dynamic plugin loading over the versioned C ABI.
 add_library(volt-plugin-loader language/volt-lang/plugin/plugin_loader.cpp)
