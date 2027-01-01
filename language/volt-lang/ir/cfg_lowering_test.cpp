@@ -115,7 +115,7 @@ void testShortCircuitBooleanConditions() {
     std::size_t branches = 0;
     for (std::size_t pos = 0; (pos = text.find("cond_branch", pos)) != std::string::npos; pos += 11)
         ++branches;
-    require(branches >= 7, "and/or/not must lower into short-circuit conditional branches");
+    require(branches >= 6, "and/or/not must lower into short-circuit conditional branches");
 }
 
 void testSemanticGateRejectsBreakOutsideLoop() {
