@@ -112,8 +112,11 @@ private:
             if (node.value == "*") return builder_.binary(Op::Multiply, kI32, lhs, rhs);
             if (node.value == "/") return builder_.binary(Op::Divide, kI32, lhs, rhs);
             if (node.value == "==") return builder_.compare(Op::CompareEqual, lhs, rhs);
+            if (node.value == "!=") return builder_.compare(Op::CompareNotEqual, lhs, rhs);
             if (node.value == "<") return builder_.compare(Op::CompareLess, lhs, rhs);
+            if (node.value == "<=") return builder_.compare(Op::CompareLessEqual, lhs, rhs);
             if (node.value == ">") return builder_.compare(Op::CompareLess, rhs, lhs);
+            if (node.value == ">=") return builder_.compare(Op::CompareLessEqual, rhs, lhs);
             throw std::invalid_argument("VCFGLOW007: unsupported binary operator '" + node.value + "'");
         }
         throw std::invalid_argument("VCFGLOW008: unsupported expression node '" +
@@ -125,7 +128,8 @@ private:
             (node.value == "true" || node.value == "false"))
             return builder_.constant(Type::I1, node.value == "true" ? 1 : 0);
         if (node.kind == AstKind::BinaryExpr &&
-            (node.value == "==" || node.value == "<" || node.value == ">"))
+            (node.value == "==" || node.value == "!=" || node.value == "<" ||
+             node.value == "<=" || node.value == ">" || node.value == ">="))
             return expression(node, values);
         throw std::invalid_argument("VCFGLOW009: condition must be a bool literal or supported comparison");
     }
