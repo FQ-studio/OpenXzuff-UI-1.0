@@ -71,6 +71,7 @@ void testAllScalarComparisonMachineOps() {
         if value != 0 { value = value + 1; }
         if value <= 2 { value = value + 1; }
         if value >= 1 { value = value + 1; }
+        if value > 0 { value = value + 1; }
         value = value % 3;
         return value;
     })");
