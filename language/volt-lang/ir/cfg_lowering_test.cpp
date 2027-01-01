@@ -1,0 +1,103 @@
+#include "cfg_lowering.hpp"
+#include "../frontend/lexer.hpp"
+#include "../frontend/parser.hpp"
+
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+volt::frontend::ParseResult parse(const std::string& source) {
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    return parser.parse();
+}
+
+void testIfElsePhi() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 0;
+        if 1 < 2 {
+            result = 10;
+        } else {
+            result = 20;
+        }
+        return result;
+    })");
+    require(parsed.valid(), "if/else sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "if/else CFG must verify");
+    const auto text = volt::ir::cfg::format(function);
+    require(text.find("cond_branch") != std::string::npos, "if/else must lower to a conditional branch");
+    require(text.find("phi i32") != std::string::npos, "if/else assignments must merge through an SSA phi");
+}
+
+void testWhileBreakContinueAndLoopPhi() {
+    auto parsed = parse(R"(@main {
+        variable count: i32 = 0;
+        while count < 5 {
+            count = count + 1;
+            if count == 3 {
+                break;
+            } else {
+                continue;
+            }
+        }
+        return count;
+    })");
+    require(parsed.valid(), "while/break/continue sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "while/break/continue CFG must verify");
+    const auto text = volt::ir::cfg::format(function);
+    require(text.find("phi i32") != std::string::npos, "loop-carried value must use an SSA phi");
+    require(text.find("cond_branch") != std::string::npos, "while condition must use a conditional branch");
+    require(text.find("branch bb") != std::string::npos, "break/continue must use explicit CFG branches");
+}
+
+void testNestedLoopTargets() {
+    auto parsed = parse(R"(@main {
+        variable outer: i32 = 0;
+        while outer < 2 {
+            variable inner: i32 = 0;
+            while inner < 2 {
+                inner = inner + 1;
+                if inner == 1 { continue; }
+                break;
+            }
+            outer = outer + 1;
+        }
+        return outer;
+    })");
+    require(parsed.valid(), "nested-loop sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "nested-loop CFG must verify");
+}
+
+void testSemanticGateRejectsBreakOutsideLoop() {
+    auto parsed = parse("@main { break; return 0; }");
+    require(parsed.valid(), "out-of-loop break sample must parse structurally");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA138") != std::string::npos;
+    }
+    require(rejected, "semantic validation must reject break outside a loop before lowering");
+}
+} // namespace
+
+int main() {
+    try {
+        testIfElsePhi();
+        testWhileBreakContinueAndLoopPhi();
+        testNestedLoopTargets();
+        testSemanticGateRejectsBreakOutsideLoop();
+    } catch (const std::exception& error) {
+        std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
+        return 1;
+    }
+    std::cout << "Volt AST-to-CFG lowering tests: PASS\n";
+    return 0;
+}
