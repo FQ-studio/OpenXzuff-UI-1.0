@@ -134,6 +134,43 @@ private:
         throw std::invalid_argument("VCFGLOW009: condition must be a bool literal or supported comparison");
     }
 
+    void branchCondition(const AstNode& node, const Environment& values,
+                         BlockId trueTarget, BlockId falseTarget,
+                         std::vector<BlockId>* truePredecessors = nullptr,
+                         std::vector<BlockId>* falsePredecessors = nullptr) {
+        if (node.kind == AstKind::UnaryExpr && node.value == "not" && node.children.size() == 1) {
+            branchCondition(*node.children.front(), values, falseTarget, trueTarget,
+                            falsePredecessors, truePredecessors);
+            return;
+        }
+        if (node.kind == AstKind::BinaryExpr && node.children.size() == 2 &&
+            node.value == "and") {
+            const BlockId rhs = builder_.createBlock();
+            branchCondition(*node.children[0], values, rhs, falseTarget,
+                            nullptr, falsePredecessors);
+            setBlock(rhs);
+            branchCondition(*node.children[1], values, trueTarget, falseTarget,
+                            truePredecessors, falsePredecessors);
+            return;
+        }
+        if (node.kind == AstKind::BinaryExpr && node.children.size() == 2 &&
+            node.value == "or") {
+            const BlockId rhs = builder_.createBlock();
+            branchCondition(*node.children[0], values, trueTarget, rhs,
+                            truePredecessors, nullptr);
+            setBlock(rhs);
+            branchCondition(*node.children[1], values, trueTarget, falseTarget,
+                            truePredecessors, falsePredecessors);
+            return;
+        }
+        const ValueId test = condition(node, values);
+        const BlockId predecessor = current_;
+        builder_.conditionalBranch(test, trueTarget, falseTarget);
+        terminated_ = true;
+        if (truePredecessors) truePredecessors->push_back(predecessor);
+        if (falsePredecessors) falsePredecessors->push_back(predecessor);
+    }
+
     void declaration(const AstNode& node, Environment& values) {
         if (values.contains(node.value))
             throw std::invalid_argument("VCFGLOW010: duplicate local in the current lowered scope: '" + node.value + "'");
@@ -174,11 +211,9 @@ private:
     void lowerIf(const AstNode& node, Environment& values) {
         if (node.children.size() < 2 || node.children.size() > 3)
             throw std::invalid_argument("VCFGLOW014: malformed if statement");
-        const ValueId test = condition(*node.children[0], values);
         const BlockId thenBlock = builder_.createBlock();
         const BlockId elseBlock = builder_.createBlock();
-        builder_.conditionalBranch(test, thenBlock, elseBlock);
-        terminated_ = true;
+        branchCondition(*node.children[0], values, thenBlock, elseBlock);
 
         setBlock(thenBlock);
         Environment thenValues = values;
@@ -236,9 +271,9 @@ private:
             loop.headerValues.emplace(name, phi);
             loopValues[name] = phi;
         }
-        const ValueId test = condition(*node.children[0], loopValues);
-        builder_.conditionalBranch(test, body, exit);
-        terminated_ = true;
+        std::vector<BlockId> conditionExitPredecessors;
+        branchCondition(*node.children[0], loopValues, body, exit,
+                        nullptr, &conditionExitPredecessors);
 
         setBlock(body);
         loops_.push_back(&loop);
@@ -259,7 +294,8 @@ private:
         }
 
         std::vector<EdgeState> exits;
-        exits.push_back({header, loopValues});
+        for (const BlockId predecessor : conditionExitPredecessors)
+            exits.push_back({predecessor, loopValues});
         for (auto& edge : loop.breaks) exits.push_back(std::move(edge));
         values = mergeEnvironments(exit, exits, initial);
     }
