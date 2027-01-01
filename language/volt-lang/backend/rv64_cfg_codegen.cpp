@@ -191,17 +191,25 @@ CfgCodegenResult emitCfg(const Function& function) {
                     if (instruction.op == Op::Divide) emit(encodeR(1U, kT1, kT0, 4U, kT2, 0x3BU));
                     emitStore(kT2, slots.at(instruction.result));
                     break;
-                case Op::CompareEqual:
+                case Op::CompareEqual: case Op::CompareNotEqual:
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
                     emit(encodeR(0U, kT1, kT0, 4U, kT2, 0x33U)); // xor
-                    emit(encodeI(1, kT2, 3U, kT2, 0x13U)); // sltiu t2, t2, 1
+                    if (instruction.op == Op::CompareEqual)
+                        emit(encodeI(1, kT2, 3U, kT2, 0x13U)); // sltiu t2, t2, 1
+                    else
+                        emit(encodeR(0U, kT2, kZero, 3U, kT2, 0x33U)); // sltu t2, zero, t2
                     emitStore(kT2, slots.at(instruction.result));
                     break;
-                case Op::CompareLess:
+                case Op::CompareLess: case Op::CompareLessEqual:
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
-                    emit(encodeR(0U, kT1, kT0, 2U, kT2, 0x33U)); // slt
+                    if (instruction.op == Op::CompareLess)
+                        emit(encodeR(0U, kT1, kT0, 2U, kT2, 0x33U)); // slt t2, lhs, rhs
+                    else {
+                        emit(encodeR(0U, kT0, kT1, 2U, kT2, 0x33U)); // slt t2, rhs, lhs
+                        emit(encodeI(1, kT2, 4U, kT2, 0x13U)); // xori t2, t2, 1
+                    }
                     emitStore(kT2, slots.at(instruction.result));
                     break;
                 case Op::Phi:
