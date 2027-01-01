@@ -115,7 +115,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic including remainder, `==`/`!=`/`<`/`<=`/`>`/`>=` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
 - Added CFG lowering tests for branch merges, loop-carried values, nested loop targets and semantic rejection of invalid loop control.
 - Branch conditions support short-circuit `and`/`or`/`not` plus all six scalar comparisons; logical operators are not yet materialized as standalone bool-valued expressions.
-- Added a separate RV64IM CFG code generator for i32/i1 values, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns; unsupported value types and oversized stack frames fail with explicit diagnostics.
+- Added a separate RV64IM CFG code generator for i32/i1 values and signed remainder, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns; unsupported value types and oversized stack frames fail with explicit diagnostics.
 - The CFG code generator is covered by machine-word emission tests and is now wired into the production compiler/checker for single-`@main` Basic programs that use runtime locals and supported control flow. The compiler packages emitted RV64IM CFG code into the existing Gravity `.exl` v1 container; constant-expression and multi-declaration/function paths retain the existing linear pipeline.
 
 
