@@ -89,7 +89,7 @@ function add(left: i32, right: i32) returns i32 {
     const auto& loopBlock = *loopControl.program.root->children[0]->children[0];
     const auto& whileNode = *loopBlock.children[0];
     if (whileNode.children.size() != 2 ||
-        whileNode.children[1]->children[0]->children[0]->kind != AstKind::BreakStmt ||
+        whileNode.children[1]->children[0]->children[1]->children[0]->kind != AstKind::BreakStmt ||
         whileNode.children[1]->children[1]->kind != AstKind::ContinueStmt)
         return fail("loop-control statements have dedicated AST nodes");
 
