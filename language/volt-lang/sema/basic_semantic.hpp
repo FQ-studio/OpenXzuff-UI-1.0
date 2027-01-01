@@ -58,6 +58,7 @@ private:
     std::unordered_set<std::string> imports_;
     BasicSemanticOptions options_;
     std::size_t mainCount_ = 0;
+    std::size_t loopDepth_ = 0;
 };
 
 } // namespace volt::sema
