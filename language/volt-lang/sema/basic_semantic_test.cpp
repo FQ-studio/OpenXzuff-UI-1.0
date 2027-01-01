@@ -144,6 +144,14 @@ function add(left: i32, right: i32) returns i32 {
     if (loopDoesNotLeak.valid() || !hasCode(loopDoesNotLeak, "VSEMA138"))
         return fail("loop depth must not leak after a while body");
 
+    const auto minimumI32 = analyze("@main { return -2147483648; }");
+    if (!minimumI32.valid())
+        return fail("minimum signed i32 is accepted only as unary-minus literal");
+
+    const auto positiveOverflow = analyze("@main { return 2147483648; }");
+    if (positiveOverflow.valid() || !hasCode(positiveOverflow, "VSEMA118"))
+        return fail("positive i32 overflow literal is rejected");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }
