@@ -83,6 +83,7 @@ void testAllScalarComparisons() {
         if value <= 3 { value = value + 1; }
         if value >= 3 { value = value + 1; }
         if value < 9 { value = value + 1; }
+        if value > 0 { value = value + 1; }
         value = value % 5;
         return value;
     })");
