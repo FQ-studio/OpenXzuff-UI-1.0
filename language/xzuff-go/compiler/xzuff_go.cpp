@@ -1579,7 +1579,7 @@ int main(int argc, char** argv) {
 #ifndef XZUFF_CHECKER_MODE
         if (cfgFunction.has_value()) {
             if (checkOnly) {
-                std::cout << "Volt Compiler check: PASS (" << inputPath << ", verified CFG)\\n";
+                std::cout << "Volt Compiler check: PASS (" << inputPath << ", verified CFG)\n";
                 return 0;
             }
             dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
@@ -1605,8 +1605,8 @@ int main(int argc, char** argv) {
                          static_cast<std::streamsize>(executable.size()));
             if (!output) throw std::runtime_error("failed while writing output file");
             std::cout << "Generated Gravity Kernel .exl executable (" << executable.size()
-                      << " bytes) from verified CFG for target " << target << ".\\n";
-            std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\\n";
+                      << " bytes) from verified CFG for target " << target << ".\n";
+            std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
             return 0;
         }
 #endif
