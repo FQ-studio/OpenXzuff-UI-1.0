@@ -528,6 +528,8 @@ add_test(NAME volt-hardware-systemverilog-output
     COMMAND ${CMAKE_COMMAND}
         -DGENERATED_SV=${CMAKE_CURRENT_BINARY_DIR}/valid_hardware_design.sv
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/validate_sv.cmake)
+set_tests_properties(volt-hardware-systemverilog-output PROPERTIES
+    DEPENDS volt-hardware-frontend-valid)
 add_test(NAME volt-hardware-frontend-rejects-unresolved-use
     COMMAND volt-hardware-check
         ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/unresolved_use.vl)
