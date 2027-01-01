@@ -293,18 +293,51 @@ fn write_satp(satp: usize) {
         satp = in(reg) satp, options(nostack)); }
 }
 
-pub fn switch_to_kernel() -> bool {
+/// Return the physical root-page-table address currently recorded for S-mode.
+pub fn kernel_root_address() -> usize {
     let satp = KERNEL_SATP.load(Ordering::Acquire);
-    if satp == 0 { return false; }
+    if satp == 0 { 0 } else { pte_table_root(satp) }
+}
+
+/// Return the physical root-page-table address currently recorded for U-mode.
+pub fn user_root_address() -> usize {
+    let satp = USER_SATP.load(Ordering::Acquire);
+    if satp == 0 { 0 } else { pte_table_root(satp) }
+}
+
+/// Return the physical root-page-table address selected by the SATP CSR.
+pub fn current_root_address() -> usize {
+    let satp: usize;
+    unsafe { asm!("csrr {value}, satp", value = out(reg) satp, options(nomem, nostack)); }
+    if (satp >> 60) != 8 { 0 } else { pte_table_root(satp) }
+}
+
+/// Switch only to a root explicitly provisioned by the current bootstrap VM.
+/// Dynamic process-owned roots are not accepted until their allocator/teardown
+/// lifecycle is implemented.
+pub fn switch_to_root(root_address: usize) -> bool {
+    if root_address == 0 { return false; }
+    let kernel_satp = KERNEL_SATP.load(Ordering::Acquire);
+    let user_satp = USER_SATP.load(Ordering::Acquire);
+    let satp = if kernel_satp != 0 && root_address == pte_table_root(kernel_satp) {
+        kernel_satp
+    } else if user_satp != 0 && root_address == pte_table_root(user_satp) {
+        user_satp
+    } else {
+        return false;
+    };
     write_satp(satp);
-    true
+    let readback: usize;
+    unsafe { asm!("csrr {value}, satp", value = out(reg) readback, options(nomem, nostack)); }
+    readback == satp
+}
+
+pub fn switch_to_kernel() -> bool {
+    switch_to_root(kernel_root_address())
 }
 
 pub fn switch_to_user() -> bool {
-    let satp = USER_SATP.load(Ordering::Acquire);
-    if satp == 0 { return false; }
-    write_satp(satp);
-    true
+    switch_to_root(user_root_address())
 }
 
 /// Install identity-mapped, supervisor-only Sv39 pages for an FDT-validated

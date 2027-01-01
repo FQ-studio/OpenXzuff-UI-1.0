@@ -4,7 +4,7 @@ use gravity_allocator_tests::{
 };
 
 #[test]
-fn failed_reinitialization_is_empty_and_recoverable() {
+fn failed_reinitialization_preserves_existing_pool_and_recovers() {
     let mut valid = MemoryMap::new();
     valid.add(0x1000, 0x5000).unwrap();
 
@@ -12,6 +12,7 @@ fn failed_reinitialization_is_empty_and_recoverable() {
     assert_eq!(allocator.init(&valid), Ok(4));
     let allocated = allocator.alloc().expect("initial allocator has a page");
     assert!(allocator.is_allocated(allocated));
+    let available_before = allocator.available_pages();
 
     let mut malformed = MemoryMap::new();
     malformed.add(0x8000, 0xc000).unwrap();
@@ -23,11 +24,15 @@ fn failed_reinitialization_is_empty_and_recoverable() {
         allocator.init(&malformed),
         Err(AllocError::InvalidAddress)
     );
-    assert_eq!(allocator.managed_pages(), 0);
-    assert_eq!(allocator.available_pages(), 0);
-    assert_eq!(allocator.alloc(), None);
 
-    // A failed init must not poison a later valid initialization.
+    // Failed reinitialization is transactional: the old live pool remains intact.
+    assert_eq!(allocator.managed_pages(), 4);
+    assert_eq!(allocator.available_pages(), available_before);
+    assert!(allocator.is_allocated(allocated));
+    let next = allocator.alloc().expect("preserved pool remains usable");
+    assert_ne!(next, allocated);
+
+    // A later valid initialization still replaces the pool successfully.
     assert_eq!(allocator.init(&valid), Ok(4));
     assert_eq!(allocator.managed_pages(), 4);
     assert_eq!(allocator.available_pages(), 4);
