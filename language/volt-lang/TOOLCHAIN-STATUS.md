@@ -112,7 +112,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added `volt::ir::cfg` with basic blocks, explicit terminators, conditional branches, comparisons and SSA phi nodes.
 - Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
-- Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic, `==`/`!=`/`<`/`<=`/`>`/`>=` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
+- Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic including remainder, `==`/`!=`/`<`/`<=`/`>`/`>=` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
 - Added CFG lowering tests for branch merges, loop-carried values, nested loop targets and semantic rejection of invalid loop control.
 - Branch conditions support short-circuit `and`/`or`/`not` plus all six scalar comparisons; logical operators are not yet materialized as standalone bool-valued expressions.
 - Added a separate RV64IM CFG code generator for i32/i1 values, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns; unsupported value types and oversized stack frames fail with explicit diagnostics.
