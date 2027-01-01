@@ -432,6 +432,11 @@ target_link_libraries(volt-rv64-cfg-codegen-test PRIVATE
 target_compile_options(volt-rv64-cfg-codegen-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-rv64-cfg-code-generation COMMAND volt-rv64-cfg-codegen-test)
 
+# Production Volt Compiler and Coder Checker now consume verified AST-to-CFG lowering.
+target_link_libraries(volt-compiler PRIVATE volt-ir-cfg-lowering volt-rv64-cfg-codegen)
+target_link_libraries(volt-check PRIVATE volt-ir-cfg-lowering)
+target_link_libraries(volt-compiler-plugin-test PRIVATE volt-ir-cfg-lowering volt-rv64-cfg-codegen)
+
 
 # Native dynamic plugin loading over the versioned C ABI.
 add_library(volt-plugin-loader language/volt-lang/plugin/plugin_loader.cpp)
