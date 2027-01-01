@@ -8,7 +8,7 @@
 namespace volt::ir::cfg {
 
 // Lowers the checked Volt Basic @main AST into verified SSA control-flow IR.
-// Supports i32 locals, arithmetic, == and < conditions, if/else, while,
+// Supports i32 locals, arithmetic, scalar comparisons, if/else, while,
 // break, continue and integer returns.
 [[nodiscard]] Function lowerAstToCfg(const frontend::AstProgram& program,
                                      std::string functionName = "main");
