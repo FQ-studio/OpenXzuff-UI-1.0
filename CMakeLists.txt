@@ -526,3 +526,8 @@ add_test(NAME volt-hardware-frontend-rejects-duplicate-type
         ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/duplicate_type.vl)
 set_tests_properties(volt-hardware-frontend-rejects-duplicate-type PROPERTIES
     WILL_FAIL TRUE)
+add_test(NAME volt-hardware-frontend-rejects-malformed-use
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/malformed_use.vl)
+set_tests_properties(volt-hardware-frontend-rejects-malformed-use PROPERTIES
+    WILL_FAIL TRUE)
