@@ -77,13 +77,13 @@ CfgCodegenResult emitCfg(const Function& function) {
     }
     for (const auto& block : function.blocks) {
         for (const auto& instruction : block.instructions) {
-            if (instruction.type != Type::I32 && instruction.type != Type::I1) {
+            if (instruction.type != ir::Type::I32 && instruction.type != ir::Type::I1) {
                 result.diagnostics.push_back("VRCFG011: RV64 CFG codegen currently supports i32 and i1 values only");
                 return result;
             }
         }
         if (block.terminator.kind == TerminatorKind::Return &&
-            block.terminator.return_type != Type::I32) {
+            block.terminator.return_type != ir::Type::I32) {
             result.diagnostics.push_back("VRCFG012: RV64 CFG entry codegen requires an i32 return value");
             return result;
         }
