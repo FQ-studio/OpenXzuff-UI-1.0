@@ -406,6 +406,20 @@ target_link_libraries(volt-ir-cfg-test PRIVATE volt-ir-cfg)
 target_compile_options(volt-ir-cfg-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-control-flow-ir COMMAND volt-ir-cfg-test)
 
+# AST-to-CFG lowering for Volt Basic control flow and loop-carried SSA values.
+add_library(volt-ir-cfg-lowering language/volt-lang/ir/cfg_lowering.cpp)
+target_include_directories(volt-ir-cfg-lowering PUBLIC
+    language/volt-lang/ir
+    language/volt-lang/frontend
+)
+target_link_libraries(volt-ir-cfg-lowering PUBLIC volt-ir-cfg volt-basic-sema)
+target_compile_options(volt-ir-cfg-lowering PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-ir-cfg-lowering-test language/volt-lang/ir/cfg_lowering_test.cpp)
+target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering volt-basic-frontend)
+target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-ast-to-cfg-control-flow COMMAND volt-ir-cfg-lowering-test)
+
 
 # Native dynamic plugin loading over the versioned C ABI.
 add_library(volt-plugin-loader language/volt-lang/plugin/plugin_loader.cpp)
