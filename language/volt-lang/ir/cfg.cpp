@@ -380,6 +380,20 @@ ValueId Builder::phi(Type type, std::vector<PhiIncoming> incoming) {
     Instruction ins; ins.op = Op::Phi; ins.type = type; ins.incoming = std::move(incoming);
     return define(std::move(ins));
 }
+void Builder::setPhiIncoming(ValueId result, std::vector<PhiIncoming> incoming) {
+    const auto value = values_.find(result);
+    if (value == values_.end()) throw std::invalid_argument("CFG builder: phi result is undefined");
+    for (const auto& item : incoming) requireValue(item.value, value->second);
+    for (auto& block : function_.blocks) {
+        for (auto& instruction : block.instructions) {
+            if (instruction.result != result) continue;
+            if (instruction.op != Op::Phi) throw std::invalid_argument("CFG builder: result is not a phi instruction");
+            instruction.incoming = std::move(incoming);
+            return;
+        }
+    }
+    throw std::invalid_argument("CFG builder: phi instruction was not found");
+}
 void Builder::branch(BlockId target) {
     requireOpen(); currentBlock().terminator = {TerminatorKind::Branch, 0, target, 0, 0, Type::Invalid};
 }
