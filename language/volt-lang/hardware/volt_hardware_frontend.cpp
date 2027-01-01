@@ -84,14 +84,33 @@ bool parse(const std::vector<Token>& t, Design& d, std::string& error) {
         if(depth!=0) { error="VHW108: unterminated declaration "+name; return false; }
         if(component) {
             Component c{name,{}};
-            for(std::size_t p=0;p+2<body.size();++p)
-                if(body[p].text=="type" && body[p+1].text==":") c.type=body[p+2].text;
+            std::size_t type_count=0;
+            for(std::size_t p=0;p<body.size();++p) {
+                if(body[p].text=="type") {
+                    if(p+2>=body.size() || body[p+1].text!=":") {
+                        error="VHW116: malformed type field in component "+name; return false;
+                    }
+                    if(++type_count>1) {
+                        error="VHW117: duplicate type field in component "+name; return false;
+                    }
+                    c.type=body[p+2].text;
+                    p+=2;
+                }
+            }
             if(c.type.empty()) { error="VHW109: component "+name+" is missing type"; return false; }
             d.components.push_back(c);
         } else {
             Chip ch{name,{}};
-            for(std::size_t p=0;p+1<body.size();++p)
-                if(body[p].text=="use") ch.uses.push_back(body[p+1].text);
+            for(std::size_t p=0;p<body.size();++p) {
+                if(body[p].text=="use") {
+                    if(p+1>=body.size() || body[p+1].text=="}" ||
+                       body[p+1].text==";" || body[p+1].text==",") {
+                        error="VHW118: use requires a component name in chip "+name; return false;
+                    }
+                    ch.uses.push_back(body[p+1].text);
+                    ++p;
+                }
+            }
             d.chips.push_back(ch);
         }
     }
