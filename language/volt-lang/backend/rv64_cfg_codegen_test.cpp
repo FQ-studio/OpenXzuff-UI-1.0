@@ -114,12 +114,12 @@ void testSignedI32ImmediateMaterialization() {
         const auto emitted = volt::backend::rv64::emitCfg(builder.finish());
         require(emitted.valid(), "signed i32 boundary constants must emit");
         bool hasLui = false;
-        bool hasAddi = false;
+        bool hasAddiw = false;
         for (const auto word : emitted.instructions) {
             hasLui |= (word & 0x7FU) == 0x37U;
-            hasAddi |= (word & 0x7FU) == 0x13U;
+            hasAddiw |= (word & 0x7FU) == 0x1BU;
         }
-        require(hasLui && hasAddi, "large signed i32 constants must use LUI plus ADDI");
+        require(hasLui && hasAddiw, "large signed i32 constants must use LUI plus ADDIW");
     }
 }
 
