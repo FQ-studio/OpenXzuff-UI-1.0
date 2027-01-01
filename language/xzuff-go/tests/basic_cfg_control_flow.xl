@@ -8,5 +8,6 @@
             continue;
         }
     }
+    count = count % 7;
     return count;
 }
