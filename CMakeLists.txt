@@ -506,6 +506,13 @@ add_test(NAME volt-hardware-plugin-loads
 set_tests_properties(volt-hardware-plugin-loads PROPERTIES
     PASS_REGULAR_EXPRESSION "VHW001")
 
+add_test(NAME volt-hardware-plugin-semantic-lifecycle
+    COMMAND volt-compiler --check
+        --plugin $<TARGET_FILE:volt-hardware-plugin>
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/valid_plugin_smoke.xl)
+set_tests_properties(volt-hardware-plugin-semantic-lifecycle PROPERTIES
+    PASS_REGULAR_EXPRESSION "VHW002")
+
 
 # Initial volt.hardware frontend: tokenization, declaration parsing, name resolution,
 # and deterministic SystemVerilog black-box hierarchy emission.
