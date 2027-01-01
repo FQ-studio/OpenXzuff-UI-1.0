@@ -1,6 +1,6 @@
 @main {
     variable count: i32 = 0;
-    while count < 5 {
+    while count < 5 and count != 6 {
         count = count + 1;
         if count == 3 {
             break;
