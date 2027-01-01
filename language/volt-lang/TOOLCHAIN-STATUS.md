@@ -115,7 +115,8 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic, `==`/`<`/`>` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
 - Added CFG lowering tests for branch merges, loop-carried values, nested loop targets and semantic rejection of invalid loop control.
 - The lowerer intentionally rejects logical operators and comparison forms not yet represented by the CFG opcode set.
-- RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
+- Added a separate RV64IM CFG code generator for i32/i1 values, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns; unsupported value types and oversized stack frames fail with explicit diagnostics.
+- The CFG code generator is covered by machine-word emission tests, but it is not yet wired into the production `.exl` compiler path; that path still uses the existing linear IR backend.
 
 
 ## Native dynamic plugin loading milestone
