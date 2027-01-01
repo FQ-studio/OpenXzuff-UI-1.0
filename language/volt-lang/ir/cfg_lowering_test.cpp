@@ -82,6 +82,7 @@ void testAllScalarComparisons() {
         if value != 0 { value = value + 1; }
         if value <= 3 { value = value + 1; }
         if value >= 3 { value = value + 1; }
+        if value < 9 { value = value + 1; }
         return value;
     })");
     require(parsed.valid(), "scalar comparison sample must parse");
