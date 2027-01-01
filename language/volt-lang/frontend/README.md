@@ -9,7 +9,7 @@
 - Top-level `constant` and `variable` declarations
 - `function name(parameter: type, ...) returns type { ... }`
 - `@main` with an optional block
-- Blocks, `return`, declarations, assignments, `if/else`, and `while`
+- Blocks, `return`, declarations, assignments, `if/else`, `while`, `break;`, and `continue;`
 - Integer, boolean and string literals; identifiers; unary `+`, `-`, `not`; arithmetic, comparison and logical operators
 - Function calls, member access, array literals and index syntax
 
@@ -23,4 +23,4 @@
 
 ## Diagnostics and limitations
 
-Parser failures use `VPARSE001`; structural AST failures retain the `VAST` diagnostic codes. The parser reports the first syntax error in a source file and preserves the partial AST for inspection. It does not yet implement the complete Volt grammar, address-alias syntax, records, generic types, pattern matching, break/continue statements, or recovery that continues after multiple syntax errors. The dedicated address-alias compiler path remains separate.
+Parser failures use `VPARSE001`; structural AST failures retain the `VAST` diagnostic codes. The parser reports the first syntax error in a source file and preserves the partial AST for inspection. It does not yet implement the complete Volt grammar, address-alias syntax, records, generic types, pattern matching, or recovery that continues after multiple syntax errors. The dedicated address-alias compiler path remains separate.

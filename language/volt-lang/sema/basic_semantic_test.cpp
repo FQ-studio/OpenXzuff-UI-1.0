@@ -120,6 +120,30 @@ function add(left: i32, right: i32) returns i32 {
     if (invalidContinue.valid() || !hasCode(invalidContinue, "VSEMA139"))
         return fail("continue outside a loop is rejected");
 
+    const auto nestedLoops = analyze(R"(@main {
+    variable outer: i32 = 0;
+    while outer < 3 {
+        variable inner: i32 = 0;
+        while inner < 3 {
+            if inner == 1 { continue; }
+            if outer == 2 { break; }
+            inner = inner + 1;
+        }
+        outer = outer + 1;
+    }
+    return outer;
+})");
+    if (!nestedLoops.valid())
+        return fail("nested loops preserve loop-control validity across nested if blocks");
+
+    const auto loopDoesNotLeak = analyze(R"(@main {
+    while true { return 0; }
+    break;
+    return 1;
+})");
+    if (loopDoesNotLeak.valid() || !hasCode(loopDoesNotLeak, "VSEMA138"))
+        return fail("loop depth must not leak after a while body");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }

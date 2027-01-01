@@ -11,6 +11,7 @@
 - Initializer and return-type compatibility.
 - Numeric arithmetic and comparison operands; boolean logical operands and control-flow conditions.
 - Exactly one `@main` for executable modules.
+- `break` and `continue` are accepted only while analyzing a `while` body; nested `if` blocks preserve the enclosing loop context.
 
 ## Diagnostics
 
@@ -18,4 +19,4 @@ Diagnostics use stable `VSEMA` codes. Imported member calls whose qualifier matc
 
 ## Backend boundary
 
-Semantic acceptance is not code-generation support. The current RV64 backend still supports a smaller integer-return subset. Arrays, indexing, record/member type resolution, external function ABI lowering, control-flow IR, and full runtime semantics require further implementation.
+Semantic acceptance is not code-generation support. The current RV64 backend still supports a smaller integer-return subset. Arrays, indexing, record/member type resolution, external function ABI lowering, AST-to-CFG lowering for `if`/`while`/`break`/`continue`, and full runtime semantics require further implementation.

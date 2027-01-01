@@ -93,6 +93,16 @@ function add(left: i32, right: i32) returns i32 {
         whileNode.children[1]->children[1]->kind != AstKind::ContinueStmt)
         return fail("loop-control statements have dedicated AST nodes");
 
+    auto missingLoopControlTerminator = parse("@main { while true { break } return 0; }");
+    if (missingLoopControlTerminator.valid() ||
+        missingLoopControlTerminator.diagnostics.empty() ||
+        missingLoopControlTerminator.diagnostics.front().code != "VPARSE001")
+        return fail("loop-control statements require a semicolon");
+
+    auto multipleLoopControlStatements = parse("@main { while true { continue; break; } return 0; }");
+    if (!multipleLoopControlStatements.valid())
+        return fail("multiple loop-control statements parse in one loop body");
+
     std::cout << "Volt Basic parser tests: PASS\n";
     return 0;
 }
