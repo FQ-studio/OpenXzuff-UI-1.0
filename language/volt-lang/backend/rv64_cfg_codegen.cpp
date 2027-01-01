@@ -127,7 +127,7 @@ CfgCodegenResult emitCfg(const Function& function) {
             return;
         }
         const std::int64_t high = (static_cast<std::int64_t>(value) + 0x800LL) >> 12U;
-        const std::int64_t low = static_cast<std::int64_t>(value) - (high << 12U);
+        const std::int64_t low = static_cast<std::int64_t>(value) - (high * 4096LL);
         emit((static_cast<std::uint32_t>(high) & 0xFFFFFU) << 12U | (rd << 7U) | 0x37U);
         emit(encodeI(static_cast<std::int32_t>(low), rd, 0U, rd, 0x13U));
     };
