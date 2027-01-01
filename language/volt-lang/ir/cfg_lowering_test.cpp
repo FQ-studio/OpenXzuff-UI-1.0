@@ -83,6 +83,7 @@ void testAllScalarComparisons() {
         if value <= 3 { value = value + 1; }
         if value >= 3 { value = value + 1; }
         if value < 9 { value = value + 1; }
+        value = value % 5;
         return value;
     })");
     require(parsed.valid(), "scalar comparison sample must parse");
@@ -91,7 +92,8 @@ void testAllScalarComparisons() {
     const auto text = volt::ir::cfg::format(function);
     require(text.find("icmp.ne") != std::string::npos, "not-equal must lower to CFG");
     require(text.find("icmp.le") != std::string::npos, "less-equal must lower to CFG");
-    require(text.find("icmp.lt") != std::string::npos, "greater-equal must lower by swapped less-equal operands");
+    require(text.find("icmp.lt") != std::string::npos, "strict less-than must lower to CFG");
+    require(text.find("rem i32") != std::string::npos, "remainder must lower to CFG");
 }
 
 void testShortCircuitBooleanConditions() {
