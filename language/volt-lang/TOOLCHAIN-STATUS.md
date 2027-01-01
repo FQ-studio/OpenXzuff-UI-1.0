@@ -94,7 +94,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Integrated the extended parser and semantic pass into Coder Checker for Basic sources. The existing narrow parser remains active for the address-alias source form and legacy expression-only path.
 - Added parser, semantic-analysis, and Coder Checker end-to-end regression tests.
 - Latest Volt Toolchain CI on commit `c3be7a4`: 54/54 CTest tests passed. VisionFive 2 Kernel Readiness also passed. Runtime/OS/3D validation remains in progress.
-- The compiler backend still emits only the existing supported RV64 entry/return subset. Parsing and checking a function, mutable local, conditional, loop, or imported call does not imply that the RV64 backend can yet generate executable code for it.
+- The compiler backend emits executable RV64IM for the documented single-`@main` CFG subset (initialized `i32` locals, assignments, supported arithmetic/comparisons, short-circuit branch conditions, `if/else`, `while`, `break`, `continue`, and `i32` returns). Other parsed constructs—including general functions, modules, imported calls, arrays and member access—are not thereby supported by code generation.
 
 
 ## Versioned C plugin ABI milestone
@@ -113,9 +113,9 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
 - Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic including remainder, `==`/`!=`/`<`/`<=`/`>`/`>=` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
-- Added CFG lowering tests for branch merges, loop-carried values, nested loop targets and semantic rejection of invalid loop control.
+- Added CFG lowering tests for branch merges, loop-carried values, nested loop targets, all scalar comparisons, bool literal equality, short-circuit conditions, the minimum signed i32 literal and semantic rejection of invalid loop control.
 - Branch conditions support short-circuit `and`/`or`/`not` plus all six scalar comparisons; logical operators are not yet materialized as standalone bool-valued expressions.
-- Added a separate RV64IM CFG code generator for i32/i1 values and signed remainder, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns; unsupported value types and oversized stack frames fail with explicit diagnostics.
+- Added a separate RV64IM CFG code generator for i32/i1 values, signed division/remainder, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns. Large signed i32 constants use LUI+ADDIW so their 32-bit sign-extended values are preserved; unsupported value types and oversized stack frames fail with explicit diagnostics.
 - The CFG code generator is covered by machine-word emission tests and is now wired into the production compiler/checker for single-`@main` Basic programs that use runtime locals and supported control flow. The compiler packages emitted RV64IM CFG code into the existing Gravity `.exl` v1 container; constant-expression and multi-declaration/function paths retain the existing linear pipeline.
 
 
