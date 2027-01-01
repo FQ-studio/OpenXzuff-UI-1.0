@@ -97,6 +97,9 @@ private:
         if (node.kind == AstKind::UnaryExpr) {
             if (node.children.size() != 1)
                 throw std::invalid_argument("VCFGLOW004: malformed unary expression");
+            if (node.value == "-" && node.children.front()->kind == AstKind::LiteralExpr &&
+                node.children.front()->value == "2147483648")
+                return builder_.constant(kI32, std::numeric_limits<std::int32_t>::min());
             const ValueId operand = expression(*node.children.front(), values);
             if (node.value == "+") return operand;
             if (node.value == "-") return builder_.negate(kI32, operand);
