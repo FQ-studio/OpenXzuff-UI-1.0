@@ -51,7 +51,7 @@ void testIfElseAndPhiCodegen() {
 void testLoopAndLoopControlCodegen() {
     auto parsed = parse(R"(@main {
         variable count: i32 = 0;
-        while count < 8 {
+        while count < 8 and count != 7 {
             count = count + 1;
             if count == 4 { break; } else { continue; }
         }
