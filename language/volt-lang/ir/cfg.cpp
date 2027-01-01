@@ -40,7 +40,9 @@ const char* opName(Op op) noexcept {
     case Op::Divide: return "div";
     case Op::Negate: return "neg";
     case Op::CompareEqual: return "icmp.eq";
+    case Op::CompareNotEqual: return "icmp.ne";
     case Op::CompareLess: return "icmp.lt";
+    case Op::CompareLessEqual: return "icmp.le";
     case Op::Phi: return "phi";
     }
     return "invalid";
@@ -159,7 +161,7 @@ Verification verify(const Function& function) {
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs == 0 || !ins.incoming.empty())
                     report(out, "VCFG013", "arithmetic requires two integer operands", block.id, i);
                 break;
-            case Op::CompareEqual: case Op::CompareLess:
+            case Op::CompareEqual: case Op::CompareNotEqual: case Op::CompareLess: case Op::CompareLessEqual:
                 if (ins.type != Type::I1 || ins.lhs == 0 || ins.rhs == 0 || !ins.incoming.empty())
                     report(out, "VCFG014", "comparison requires two operands and an i1 result", block.id, i);
                 break;
@@ -241,7 +243,8 @@ Verification verify(const Function& function) {
                 }
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
-            } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareLess) {
+            } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareNotEqual ||
+                       ins.op == Op::CompareLess || ins.op == Op::CompareLessEqual) {
                 const auto lhs = definitions.find(ins.lhs);
                 const Type operandType = lhs == definitions.end() ? Type::Invalid : lhs->second.type;
                 checkUse(ins.lhs, operandType, block.id, i, false);
@@ -365,7 +368,8 @@ ValueId Builder::binary(Op op, Type type, ValueId lhs, ValueId rhs) {
     return define(std::move(ins));
 }
 ValueId Builder::compare(Op op, ValueId lhs, ValueId rhs) {
-    if (op != Op::CompareEqual && op != Op::CompareLess)
+    if (op != Op::CompareEqual && op != Op::CompareNotEqual &&
+        op != Op::CompareLess && op != Op::CompareLessEqual)
         throw std::invalid_argument("CFG builder: invalid comparison opcode");
     const auto found = values_.find(lhs);
     if (found == values_.end() || !integer(found->second))
