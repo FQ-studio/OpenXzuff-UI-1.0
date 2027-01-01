@@ -111,6 +111,7 @@ private:
             if (node.value == "-") return builder_.binary(Op::Subtract, kI32, lhs, rhs);
             if (node.value == "*") return builder_.binary(Op::Multiply, kI32, lhs, rhs);
             if (node.value == "/") return builder_.binary(Op::Divide, kI32, lhs, rhs);
+            if (node.value == "%") return builder_.binary(Op::Remainder, kI32, lhs, rhs);
             if (node.value == "==") return builder_.compare(Op::CompareEqual, lhs, rhs);
             if (node.value == "!=") return builder_.compare(Op::CompareNotEqual, lhs, rhs);
             if (node.value == "<") return builder_.compare(Op::CompareLess, lhs, rhs);
