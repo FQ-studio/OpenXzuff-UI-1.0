@@ -382,6 +382,19 @@ add_test(NAME volt-compiler-basic-inline
         -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
 )
 
+# End-to-end compiler and checker path for runtime locals and CFG control flow.
+add_test(NAME volt-check-basic-cfg-control-flow
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl)
+set_tests_properties(volt-check-basic-cfg-control-flow PROPERTIES
+    PASS_REGULAR_EXPRESSION "Volt Lang check: PASS")
+
+add_test(NAME volt-compiler-basic-cfg-executable-container
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT=$<TARGET_FILE:volt-compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/basic_cfg_control_flow.exl
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake)
+
 target_link_libraries(volt-compiler PRIVATE volt-basic-sema volt-module-resolver)
 
 
