@@ -81,6 +81,13 @@ CfgCodegenResult emitCfg(const Function& function) {
                 result.diagnostics.push_back("VRCFG011: RV64 CFG codegen currently supports i32 and i1 values only");
                 return result;
             }
+            const bool arithmetic = instruction.op == Op::Add || instruction.op == Op::Subtract ||
+                instruction.op == Op::Multiply || instruction.op == Op::Divide ||
+                instruction.op == Op::Negate;
+            if (arithmetic && instruction.type != ir::Type::I32) {
+                result.diagnostics.push_back("VRCFG013: RV64 CFG arithmetic currently requires i32 values");
+                return result;
+            }
         }
         if (block.terminator.kind == TerminatorKind::Return &&
             block.terminator.return_type != ir::Type::I32) {
