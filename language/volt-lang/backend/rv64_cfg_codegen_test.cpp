@@ -3,6 +3,7 @@
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
+#include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -113,13 +114,30 @@ void testSignedI32ImmediateMaterialization() {
         builder.returnValue(volt::ir::Type::I32, value);
         const auto emitted = volt::backend::rv64::emitCfg(builder.finish());
         require(emitted.valid(), "signed i32 boundary constants must emit");
-        bool hasLui = false;
-        bool hasAddiw = false;
-        for (const auto word : emitted.instructions) {
-            hasLui |= (word & 0x7FU) == 0x37U;
-            hasAddiw |= (word & 0x7FU) == 0x1BU;
+        bool decodedExpectedValue = false;
+        for (std::size_t i = 0; i + 1 < emitted.instructions.size(); ++i) {
+            const std::uint32_t lui = emitted.instructions[i];
+            const std::uint32_t addiw = emitted.instructions[i + 1];
+            if ((lui & 0x7FU) != 0x37U || (addiw & 0x7FU) != 0x1BU)
+                continue;
+            const std::uint32_t rd = (lui >> 7U) & 0x1FU;
+            const std::uint32_t addiwRd = (addiw >> 7U) & 0x1FU;
+            const std::uint32_t addiwRs1 = (addiw >> 15U) & 0x1FU;
+            if (rd != addiwRd || rd != addiwRs1) continue;
+            const std::uint32_t highBits = lui & 0xFFFFF000U;
+            const std::int64_t high = highBits >= 0x80000000U
+                ? static_cast<std::int64_t>(highBits) - 0x100000000LL
+                : static_cast<std::int64_t>(highBits);
+            const std::uint32_t rawLow = (addiw >> 20U) & 0xFFFU;
+            const std::int64_t low = rawLow >= 0x800U
+                ? static_cast<std::int64_t>(rawLow) - 0x1000LL
+                : static_cast<std::int64_t>(rawLow);
+            std::int64_t value = high + low;
+            if (value >= 0x80000000LL) value -= 0x100000000LL;
+            if (value < -0x80000000LL) value += 0x100000000LL;
+            decodedExpectedValue |= value == literal;
         }
-        require(hasLui && hasAddiw, "large signed i32 constants must use LUI plus ADDIW");
+        require(decodedExpectedValue, "LUI plus ADDIW must reconstruct the exact signed i32 literal");
     }
 }
 
