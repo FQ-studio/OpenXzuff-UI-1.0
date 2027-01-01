@@ -66,12 +66,14 @@ void testUnaryLowering() {
             "unary minus must lower to negate");
 }
 
-void testVoidReturn() {
+void testSemanticGateRejectsVoidEntryReturn() {
     auto program = makeProgram(nullptr);
-    const auto function = volt::ir::lowerAst(program);
-    require(volt::ir::verify(function).valid(), "void return IR must verify");
-    require(volt::ir::format(function).find("ret void") != std::string::npos,
-            "empty return must lower to void return");
+    bool rejected = false;
+    try { (void)volt::ir::lowerAst(program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA107") != std::string::npos;
+    }
+    require(rejected, "@main must return a value under the Volt executable entry contract");
 }
 
 
@@ -146,7 +148,7 @@ int main() {
     try {
         testArithmeticLowering();
         testUnaryLowering();
-        testVoidReturn();
+        testSemanticGateRejectsVoidEntryReturn();
         testLocalVariableAndAssignmentLowering();
         testSemanticGateRejectsInvalidAssignmentBeforeLowering();
         testRejectsMalformedAst();
