@@ -96,9 +96,20 @@ void lowerDeclaration(const AstNode& declaration, FunctionBuilder& builder,
     values.emplace(declaration.value, lowerExpression(*initializer, builder, values));
 }
 
-void lowerBlock(const AstNode& block, FunctionBuilder& builder, ValueEnvironment& values) {
+void lowerBlock(const AstNode& block, FunctionBuilder& builder, ValueEnvironment& values,
+                bool requireReturn) {
     for (std::size_t i = 0; i < block.children.size(); ++i) {
         const AstNode& statement = *block.children[i];
+        if (statement.kind == AstKind::BlockStmt) {
+            ValueEnvironment nested = values;
+            lowerBlock(statement, builder, nested, false);
+            if (builder.terminated()) return;
+            for (auto& [name, value] : values) {
+                const auto updated = nested.find(name);
+                if (updated != nested.end()) value = updated->second;
+            }
+            continue;
+        }
         if (statement.kind == AstKind::ConstantDecl || statement.kind == AstKind::VariableDecl) {
             lowerDeclaration(statement, builder, values);
             continue;
@@ -128,7 +139,8 @@ void lowerBlock(const AstNode& block, FunctionBuilder& builder, ValueEnvironment
         throw std::invalid_argument("VLOWER021: statement kind '" +
             std::string(frontend::astKindName(statement.kind)) + "' is not yet supported by IR lowering");
     }
-    throw std::invalid_argument("VLOWER022: lowered @main block must end with a return statement");
+    if (requireReturn)
+        throw std::invalid_argument("VLOWER022: lowered @main block must end with a return statement");
 }
 
 } // namespace
@@ -164,7 +176,7 @@ Function lowerAst(const frontend::AstProgram& program, std::string functionName)
 
     FunctionBuilder builder(std::move(functionName));
     ValueEnvironment values;
-    lowerBlock(*main.children.front(), builder, values);
+    lowerBlock(*main.children.front(), builder, values, true);
     return builder.finish();
 }
 
