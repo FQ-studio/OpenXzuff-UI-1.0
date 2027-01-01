@@ -1,6 +1,8 @@
 #include "lowering.hpp"
 #include "format.hpp"
 #include "optimizer.hpp"
+#include "../frontend/lexer.hpp"
+#include "../frontend/parser.hpp"
 
 #include <iostream>
 #include <memory>
@@ -72,6 +74,44 @@ void testVoidReturn() {
             "empty return must lower to void return");
 }
 
+
+void testLocalVariableAndAssignmentLowering() {
+    const std::string source = R"(@main {
+        variable count: i32 = 4;
+        count = count * 3;
+        count = count + 2;
+        return count;
+    })";
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    require(parsed.valid(), "local-variable source must parse");
+    const auto function = volt::ir::lowerAst(parsed.program);
+    require(volt::ir::verify(function).valid(), "local-variable IR must verify");
+    const std::string text = volt::ir::format(function);
+    require(text.find("mul i32") != std::string::npos, "local reassignment must lower multiplication");
+    require(text.find("add i32") != std::string::npos, "local reassignment must lower addition");
+    require(text.find("ret i32") != std::string::npos, "local variable value must be returned");
+}
+
+void testSemanticGateRejectsInvalidAssignmentBeforeLowering() {
+    const std::string source = R"(@main {
+        constant score: i32 = 1;
+        score = 2;
+        return score;
+    })";
+    volt::frontend::Lexer lexer(source);
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    require(parsed.valid(), "invalid-assignment source must parse before semantic analysis");
+    bool rejected = false;
+    try { (void)volt::ir::lowerAst(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA004") != std::string::npos;
+    }
+    require(rejected, "semantic gate must reject assignment to immutable constant before IR lowering");
+}
+
 void testRejectsMalformedAst() {
     auto malformed = std::make_unique<AstNode>(AstKind::BinaryExpr, volt::frontend::SourceSpan{}, "+");
     malformed->append(literal("1"));
@@ -107,6 +147,8 @@ int main() {
         testArithmeticLowering();
         testUnaryLowering();
         testVoidReturn();
+        testLocalVariableAndAssignmentLowering();
+        testSemanticGateRejectsInvalidAssignmentBeforeLowering();
         testRejectsMalformedAst();
         testRejectsOutOfRangeLiteral();
         testRejectsUnsupportedExpression();
