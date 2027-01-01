@@ -6,7 +6,10 @@ namespace {
 constexpr char plugin_name[] = "volt.hardware";
 constexpr char loaded_code[] = "VHW001";
 constexpr char loaded_message[] =
-    "volt.hardware plugin loaded; hardware source parsing and RTL emission are not yet enabled";
+    "volt.hardware plugin loaded through Volt Plugin C ABI v1";
+constexpr char semantic_code[] = "VHW002";
+constexpr char semantic_message[] =
+    "volt.hardware received the post-semantic-analysis lifecycle event; hardware AST access remains outside ABI v1";
 
 VoltPluginStringV1 view(const char* value) {
     std::uint32_t size = 0;
@@ -20,6 +23,9 @@ std::int32_t on_event(void*, std::uint32_t event,
     if (event == VOLT_PLUGIN_EVENT_AFTER_PARSE) {
         host->report(host->host_context, VOLT_PLUGIN_SEVERITY_NOTE,
                      view(loaded_code), view(loaded_message));
+    } else if (event == VOLT_PLUGIN_EVENT_AFTER_SEMANTIC_ANALYSIS) {
+        host->report(host->host_context, VOLT_PLUGIN_SEVERITY_NOTE,
+                     view(semantic_code), view(semantic_message));
     }
     return 0;
 }
