@@ -97,6 +97,29 @@ function add(left: i32, right: i32) returns i32 {
     if (noMain.valid() || !hasCode(noMain, "VSEMA103"))
         return fail("executable module requires exactly one @main");
 
+    const auto validLoopControl = analyze(R"(@main {
+    variable index: i32 = 0;
+    while index < 10 {
+        if index == 5 { break; }
+        if index == 2 {
+            index = index + 1;
+            continue;
+        }
+        index = index + 1;
+    }
+    return index;
+})");
+    if (!validLoopControl.valid())
+        return fail("break and continue are accepted inside nested while/if blocks");
+
+    const auto invalidBreak = analyze("@main { break; return 0; }");
+    if (invalidBreak.valid() || !hasCode(invalidBreak, "VSEMA138"))
+        return fail("break outside a loop is rejected");
+
+    const auto invalidContinue = analyze("@main { continue; return 0; }");
+    if (invalidContinue.valid() || !hasCode(invalidContinue, "VSEMA139"))
+        return fail("continue outside a loop is rejected");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }
