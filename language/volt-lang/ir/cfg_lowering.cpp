@@ -21,6 +21,14 @@ using Environment = std::unordered_map<std::string, ValueId>;
 
 constexpr Type kI32 = Type::I32;
 
+std::vector<std::string> sortedNames(const Environment& values) {
+    std::vector<std::string> names;
+    names.reserve(values.size());
+    for (const auto& item : values) names.push_back(item.first);
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
 std::int64_t integerLiteral(const AstNode& node) {
     std::int64_t value = 0;
     const auto parsed = std::from_chars(node.value.data(),
@@ -142,8 +150,7 @@ private:
         Environment result = visible;
         if (edges.empty()) return result;
         setBlock(merge);
-        for (const auto& [name, oldValue] : visible) {
-            (void)oldValue;
+        for (const auto& name : sortedNames(visible)) {
             std::vector<PhiIncoming> incoming;
             ValueId first = 0;
             bool differs = false;
@@ -220,7 +227,7 @@ private:
         loop.header = header;
         loop.exit = exit;
         Environment loopValues = initial;
-        for (const auto& [name, value] : initial) {
+        for (const auto& name : sortedNames(initial)) {
             const ValueId phi = builder_.phi(kI32, {});
             loop.headerValues.emplace(name, phi);
             loopValues[name] = phi;
