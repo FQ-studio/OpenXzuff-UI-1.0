@@ -76,6 +76,23 @@ void testNestedLoopTargets() {
     require(volt::ir::cfg::verify(function).valid(), "nested-loop CFG must verify");
 }
 
+void testAllScalarComparisons() {
+    auto parsed = parse(R"(@main {
+        variable value: i32 = 2;
+        if value != 0 { value = value + 1; }
+        if value <= 3 { value = value + 1; }
+        if value >= 3 { value = value + 1; }
+        return value;
+    })");
+    require(parsed.valid(), "scalar comparison sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "all scalar comparisons must verify");
+    const auto text = volt::ir::cfg::format(function);
+    require(text.find("icmp.ne") != std::string::npos, "not-equal must lower to CFG");
+    require(text.find("icmp.le") != std::string::npos, "less-equal must lower to CFG");
+    require(text.find("icmp.lt") != std::string::npos, "greater-equal must lower by swapped less-equal operands");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -93,6 +110,7 @@ int main() {
         testIfElsePhi();
         testWhileBreakContinueAndLoopPhi();
         testNestedLoopTargets();
+        testAllScalarComparisons();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
