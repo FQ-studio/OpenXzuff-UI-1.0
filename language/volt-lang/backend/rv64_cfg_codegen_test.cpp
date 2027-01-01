@@ -76,17 +76,17 @@ void testAllScalarComparisonMachineOps() {
     const auto cfg = volt::ir::cfg::lowerAstToCfg(parsed.program);
     const auto emitted = volt::backend::rv64::emitCfg(cfg);
     require(emitted.valid(), "all scalar comparisons must emit RV64IM");
-    bool xor = false, sltu = false, slt = false, xori = false;
+    bool hasXor = false, hasSltu = false, hasSlt = false, hasXori = false;
     for (const auto word : emitted.instructions) {
         const auto opcode = word & 0x7FU;
         const auto funct3 = (word >> 12U) & 0x7U;
-        xor |= opcode == 0x33U && funct3 == 4U;
-        sltu |= opcode == 0x33U && funct3 == 3U;
-        slt |= opcode == 0x33U && funct3 == 2U;
-        xori |= opcode == 0x13U && funct3 == 4U;
+        hasXor |= opcode == 0x33U && funct3 == 4U;
+        hasSltu |= opcode == 0x33U && funct3 == 3U;
+        hasSlt |= opcode == 0x33U && funct3 == 2U;
+        hasXori |= opcode == 0x13U && funct3 == 4U;
     }
-    require(xor && sltu, "not-equal must emit XOR and SLTU");
-    require(slt && xori, "less-equal must emit reversed SLT and XORI");
+    require(hasXor && hasSltu, "not-equal must emit XOR and SLTU");
+    require(hasSlt && hasXori, "less-equal must emit reversed SLT and XORI");
 }
 
 void testRejectsUnsupportedTypeAndMalformedCfg() {
