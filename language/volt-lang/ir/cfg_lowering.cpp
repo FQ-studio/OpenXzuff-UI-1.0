@@ -86,8 +86,11 @@ private:
     }
 
     ValueId expression(const AstNode& node, const Environment& values) {
-        if (node.kind == AstKind::LiteralExpr)
+        if (node.kind == AstKind::LiteralExpr) {
+            if (node.value == "true" || node.value == "false")
+                return builder_.constant(Type::I1, node.value == "true" ? 1 : 0);
             return builder_.constant(kI32, integerLiteral(node));
+        }
         if (node.kind == AstKind::IdentifierExpr) {
             const auto found = values.find(node.value);
             if (found == values.end())
