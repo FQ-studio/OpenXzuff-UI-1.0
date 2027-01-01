@@ -521,3 +521,8 @@ add_test(NAME volt-hardware-frontend-rejects-unresolved-use
         ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/unresolved_use.vl)
 set_tests_properties(volt-hardware-frontend-rejects-unresolved-use PROPERTIES
     WILL_FAIL TRUE)
+add_test(NAME volt-hardware-frontend-rejects-duplicate-type
+    COMMAND volt-hardware-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/volt-lang/hardware/tests/duplicate_type.vl)
+set_tests_properties(volt-hardware-frontend-rejects-duplicate-type PROPERTIES
+    WILL_FAIL TRUE)
