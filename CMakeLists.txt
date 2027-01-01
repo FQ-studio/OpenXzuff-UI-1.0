@@ -388,6 +388,12 @@ add_test(NAME volt-check-basic-cfg-control-flow
 set_tests_properties(volt-check-basic-cfg-control-flow PROPERTIES
     PASS_REGULAR_EXPRESSION "Volt Lang check: PASS")
 
+add_test(NAME volt-compiler-basic-cfg-check
+    COMMAND volt-compiler --check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl)
+set_tests_properties(volt-compiler-basic-cfg-check PROPERTIES
+    PASS_REGULAR_EXPRESSION "verified CFG")
+
 add_test(NAME volt-compiler-basic-cfg-executable-container
     COMMAND ${CMAKE_COMMAND}
         -DVOLT=$<TARGET_FILE:volt-compiler>
