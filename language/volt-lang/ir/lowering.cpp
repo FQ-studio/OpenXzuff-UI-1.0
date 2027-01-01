@@ -1,5 +1,7 @@
 #include "lowering.hpp"
 
+#include <algorithm>
+
 #include "builder.hpp"
 #include "../frontend/ast_validation.hpp"
 #include "../sema/basic_semantic.hpp"
@@ -82,7 +84,7 @@ bool isI32Declaration(const AstNode& declaration) {
 
 void lowerDeclaration(const AstNode& declaration, FunctionBuilder& builder,
                       ValueEnvironment& values) {
-    if (values.contains(declaration.value))
+    if (values.find(declaration.value) != values.end())
         throw std::invalid_argument("VLOWER015: duplicate local declaration '" + declaration.value + "'");
     if (!isI32Declaration(declaration))
         throw std::invalid_argument("VLOWER016: current IR lowering supports i32 locals only");
@@ -106,7 +108,7 @@ void lowerBlock(const AstNode& block, FunctionBuilder& builder, ValueEnvironment
                 statement.children.front()->kind != AstKind::IdentifierExpr)
                 throw std::invalid_argument("VLOWER018: only local-name assignments are supported");
             const std::string& name = statement.children.front()->value;
-            if (!values.contains(name))
+            if (values.find(name) == values.end())
                 throw std::invalid_argument("VLOWER019: assignment target has no lowered local value: '" + name + "'");
             values[name] = lowerExpression(*statement.children[1], builder, values);
             continue;
