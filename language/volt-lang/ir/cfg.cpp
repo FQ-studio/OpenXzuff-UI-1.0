@@ -38,6 +38,7 @@ const char* opName(Op op) noexcept {
     case Op::Subtract: return "sub";
     case Op::Multiply: return "mul";
     case Op::Divide: return "div";
+    case Op::Remainder: return "rem";
     case Op::Negate: return "neg";
     case Op::CompareEqual: return "icmp.eq";
     case Op::CompareNotEqual: return "icmp.ne";
@@ -157,7 +158,7 @@ Verification verify(const Function& function) {
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
                     report(out, "VCFG012", "negate requires one integer operand", block.id, i);
                 break;
-            case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
+            case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs == 0 || !ins.incoming.empty())
                     report(out, "VCFG013", "arithmetic requires two integer operands", block.id, i);
                 break;
@@ -252,7 +253,7 @@ Verification verify(const Function& function) {
             } else {
                 if (ins.op != Op::Constant) checkUse(ins.lhs, ins.type, block.id, i, false);
                 if (ins.op == Op::Add || ins.op == Op::Subtract ||
-                    ins.op == Op::Multiply || ins.op == Op::Divide)
+                    ins.op == Op::Multiply || ins.op == Op::Divide || ins.op == Op::Remainder)
                     checkUse(ins.rhs, ins.type, block.id, i, false);
             }
         }
@@ -360,7 +361,7 @@ ValueId Builder::negate(Type type, ValueId operand) {
     return define(std::move(ins));
 }
 ValueId Builder::binary(Op op, Type type, ValueId lhs, ValueId rhs) {
-    if (op != Op::Add && op != Op::Subtract && op != Op::Multiply && op != Op::Divide)
+    if (op != Op::Add && op != Op::Subtract && op != Op::Multiply && op != Op::Divide && op != Op::Remainder)
         throw std::invalid_argument("CFG builder: invalid arithmetic opcode");
     if (!integer(type)) throw std::invalid_argument("CFG builder: arithmetic requires an integer type");
     requireValue(lhs, type); requireValue(rhs, type);
