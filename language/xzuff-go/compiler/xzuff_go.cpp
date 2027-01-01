@@ -1316,7 +1316,7 @@ int main(int argc, char** argv) {
                   << "  --check <input.xl>        Validate source without code generation\n"
                   << "  -o <output.exl>           Set output file\n"
                   << "  --plugin <module>         Load a trusted native plugin module\n"
-                  << "Current frontend subset: @main with compile-time i32 arithmetic expressions.\n";
+                  << "Current frontend: constant i32 expressions plus a bounded single-@main CFG subset (i32 locals, comparisons, branches and loops).\n";
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
