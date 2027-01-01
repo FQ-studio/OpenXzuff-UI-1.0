@@ -58,7 +58,7 @@ This path supports initialized `i32` locals, assignments, `+`/`-`/`*`/`/`/`%`, a
 
 The compiler emits a 32-byte `.exl` v1 header followed by RV64 machine code. It does **not** target Linux or emit ELF. Header details and syscall rules are documented in [`Kernel/ABI/GRAVITY-RV64-USER-ABI-v1.md`](../../../Kernel/ABI/GRAVITY-RV64-USER-ABI-v1.md).
 
-The generated entry stub does three things:
+The constant-expression entry stub does three things. The CFG path emits the lowered RV64IM body and uses the same Gravity exit syscall sequence at each return:
 
 1. `addi` sets small exit values directly; `lui` plus `addiw` builds larger signed 32-bit exit values in `a0`; the word operation preserves the signed i32 result at the positive boundary.
 2. `addi a7, zero, 0` selects Gravity Kernel `Exit` (syscall ID 0).
