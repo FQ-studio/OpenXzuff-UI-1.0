@@ -94,6 +94,30 @@ void testAllScalarComparisons() {
     require(text.find("icmp.lt") != std::string::npos, "greater-equal must lower by swapped less-equal operands");
 }
 
+void testShortCircuitBooleanConditions() {
+    auto parsed = parse(R"(@main {
+        variable value: i32 = 0;
+        if true or value < 2 {
+            value = value + 1;
+        }
+        if not (value == 0) and value <= 3 {
+            value = value + 1;
+        }
+        while value < 5 and value != 4 {
+            value = value + 1;
+        }
+        return value;
+    })");
+    require(parsed.valid(), "short-circuit sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "short-circuit CFG must verify");
+    const auto text = volt::ir::cfg::format(function);
+    std::size_t branches = 0;
+    for (std::size_t pos = 0; (pos = text.find("cond_branch", pos)) != std::string::npos; pos += 11)
+        ++branches;
+    require(branches >= 7, "and/or/not must lower into short-circuit conditional branches");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -112,6 +136,7 @@ int main() {
         testWhileBreakContinueAndLoopPhi();
         testNestedLoopTargets();
         testAllScalarComparisons();
+        testShortCircuitBooleanConditions();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
