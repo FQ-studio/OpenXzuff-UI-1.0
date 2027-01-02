@@ -2,6 +2,7 @@
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -140,6 +141,104 @@ void testShortCircuitBooleanConditions() {
     require(branches >= 6, "and/or/not must lower into short-circuit conditional branches");
 }
 
+void testLexicalShadowingAndScopeExit() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 1;
+        {
+            variable result: i32 = 99;
+            result = 7;
+        }
+        {
+            variable temporary: i32 = 12;
+            result = result + 3;
+        }
+        return result;
+    })");
+    require(parsed.valid(), "lexical shadowing sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "lexical shadowing CFG must verify");
+    const auto& instructions = function.blocks.front().instructions;
+    require(instructions.size() == 6, "nested declarations must not leak into the outer scope");
+    require(instructions.front().op == volt::ir::cfg::Op::Constant &&
+            instructions.front().immediate == 1, "outer declaration must remain the first binding");
+    require(instructions.back().op == volt::ir::cfg::Op::Add &&
+            instructions.back().lhs == instructions.front().result,
+            "assignment after scope exit must read the outer binding, not the shadow");
+    require(function.blocks.front().terminator.return_value == instructions.back().result,
+            "return must use the updated outer binding");
+}
+
+void testShadowingInsideConditionalBranches() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 1;
+        if true {
+            variable result: i32 = 20;
+            result = result + 1;
+        } else {
+            result = 5;
+        }
+        return result;
+    })");
+    require(parsed.valid(), "conditional shadowing sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "conditional shadowing CFG must verify");
+    bool hasMerge = false;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            if (instruction.op == volt::ir::cfg::Op::Phi) hasMerge = true;
+    require(hasMerge, "outer variable assignments must merge after conditional scope exit");
+}
+
+void testShadowedBindingOnLoopExit() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 1;
+        while true {
+            {
+                variable result: i32 = 99;
+                break;
+            }
+        }
+        return result;
+    })");
+    require(parsed.valid(), "shadowed loop-exit sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "shadowed loop-exit CFG must verify");
+    bool returnsOuter = false;
+    volt::ir::cfg::ValueId returned = 0;
+    for (const auto& block : function.blocks)
+        if (block.terminator.kind == volt::ir::cfg::TerminatorKind::Return)
+            returned = block.terminator.return_value;
+    for (const auto& definitionBlock : function.blocks) {
+        for (const auto& instruction : definitionBlock.instructions) {
+            if (instruction.op != volt::ir::cfg::Op::Phi || instruction.result != returned)
+                continue;
+            for (const auto& incoming : instruction.incoming) {
+                for (const auto& sourceBlock : function.blocks)
+                    for (const auto& value : sourceBlock.instructions)
+                        if (value.result == incoming.value &&
+                            value.op == volt::ir::cfg::Op::Constant && value.immediate == 1)
+                            returnsOuter = true;
+            }
+        }
+    }
+    require(returnsOuter, "break edge must restore the outer binding rather than the shadow");
+}
+
+void testDuplicateDeclarationInSameScopeRejected() {
+    auto parsed = parse(R"(@main {
+        variable value: i32 = 1;
+        variable value: i32 = 2;
+        return value;
+    })");
+    require(parsed.valid(), "duplicate declaration is syntactically valid");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA") != std::string::npos;
+    }
+    require(rejected, "semantic analysis must reject duplicate declarations in one scope");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -161,6 +260,10 @@ int main() {
         testShortCircuitBooleanConditions();
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
+        testLexicalShadowingAndScopeExit();
+        testShadowingInsideConditionalBranches();
+        testShadowedBindingOnLoopExit();
+        testDuplicateDeclarationInSameScopeRejected();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -179,8 +180,11 @@ private:
     }
 
     void declaration(const AstNode& node, Environment& values) {
-        if (values.contains(node.value))
+        if (scopeDeclarations_.empty())
+            throw std::logic_error("VCFGLOW027: declaration emitted outside a lexical scope");
+        if (scopeDeclarations_.back().contains(node.value))
             throw std::invalid_argument("VCFGLOW010: duplicate local in the current lowered scope: '" + node.value + "'");
+        scopeDeclarations_.back().insert(node.value);
         const AstNode* initializer = nullptr;
         for (const auto& child : node.children) {
             if (child->kind == AstKind::TypeExpr) {
@@ -190,7 +194,16 @@ private:
         }
         if (!initializer)
             throw std::invalid_argument("VCFGLOW012: local requires an initializer for CFG lowering");
-        values.emplace(node.value, expression(*initializer, values));
+        values.insert_or_assign(node.value, expression(*initializer, values));
+    }
+
+    void restoreShadowedBindings(Environment& current, const Environment& outer,
+                                 const std::unordered_set<std::string>& declared) {
+        for (const auto& name : declared) {
+            const auto previous = outer.find(name);
+            if (previous == outer.end()) current.erase(name);
+            else current.insert_or_assign(name, previous->second);
+        }
     }
 
     Environment mergeEnvironments(BlockId merge, const std::vector<EdgeState>& edges,
@@ -367,10 +380,31 @@ private:
     void lowerBlock(const AstNode& block, Environment& values, bool entry) {
         if (block.kind != AstKind::BlockStmt)
             throw std::invalid_argument("VCFGLOW022: expected a block statement");
+
+        const Environment outerValues = values;
+        std::vector<std::pair<LoopState*, std::pair<std::size_t, std::size_t>>> edgeStarts;
+        edgeStarts.reserve(loops_.size());
+        for (LoopState* loop : loops_)
+            edgeStarts.push_back({loop, {loop->breaks.size(), loop->backedges.size()}});
+        scopeDeclarations_.emplace_back();
+
         for (const auto& statement : block.children) {
             if (terminated_) break;
             lowerStatement(*statement, values);
         }
+
+        const auto declared = std::move(scopeDeclarations_.back());
+        scopeDeclarations_.pop_back();
+        restoreShadowedBindings(values, outerValues, declared);
+        for (const auto& snapshot : edgeStarts) {
+            LoopState& loop = *snapshot.first;
+            const auto [breakStart, backedgeStart] = snapshot.second;
+            for (std::size_t i = breakStart; i < loop.breaks.size(); ++i)
+                restoreShadowedBindings(loop.breaks[i].values, outerValues, declared);
+            for (std::size_t i = backedgeStart; i < loop.backedges.size(); ++i)
+                restoreShadowedBindings(loop.backedges[i].values, outerValues, declared);
+        }
+
         if (entry && !terminated_)
             throw std::invalid_argument("VCFGLOW023: @main must terminate with return");
     }
@@ -379,6 +413,7 @@ private:
     BlockId current_ = 0;
     bool terminated_ = false;
     std::vector<LoopState*> loops_;
+    std::vector<std::unordered_set<std::string>> scopeDeclarations_;
 };
 } // namespace
 

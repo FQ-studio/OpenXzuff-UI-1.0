@@ -8,6 +8,10 @@
             continue;
         }
     }
+    {
+        variable count: i32 = 100;
+        count = count + 1;
+    }
     count = count % 7;
     return count;
 }
