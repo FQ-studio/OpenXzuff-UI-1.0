@@ -1,4 +1,5 @@
 #include "basic_semantic.hpp"
+#include "../module/module_resolver.hpp"
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
@@ -264,6 +265,22 @@ function same(value: i32) returns i32 { return value + 1; }
     const auto wrongImportedArity = wrongImportedArityAnalyzer.analyze(wrongImportedArityProgram.program, importedOptions);
     if (wrongImportedArity.valid() || !hasCode(wrongImportedArity, "VSEMA131"))
         return fail("imported function argument count mismatch is rejected");
+
+    volt::module::Resolution resolvedModules;
+    resolvedModules.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"add", {"i32", "i32"}, "i32"}}});
+    const auto collectedInterfaces =
+        volt::sema::collectImportedFunctionInterfaces(importedProgram.program, resolvedModules);
+    if (collectedInterfaces.size() != 1 ||
+        collectedInterfaces.front().qualifier != "Math" ||
+        collectedInterfaces.front().name != "add")
+        return fail("resolved module graph exports are converted into imported semantic interfaces");
+    volt::sema::BasicSemanticAnalyzer resolvedImportAnalyzer;
+    volt::sema::BasicSemanticOptions resolvedImportOptions;
+    resolvedImportOptions.importedFunctions = collectedInterfaces;
+    const auto resolvedImport = resolvedImportAnalyzer.analyze(importedProgram.program, resolvedImportOptions);
+    if (!resolvedImport.valid())
+        return fail("module resolver exports feed imported function type checking");
 
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
