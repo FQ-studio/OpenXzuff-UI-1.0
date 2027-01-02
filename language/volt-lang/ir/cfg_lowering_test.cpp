@@ -70,6 +70,85 @@ void testImportedFunctionLowersAndLinksIntoModule() {
         "all imported function call relocations must be resolved inside the module");
 }
 
+
+void testImportedI64FunctionCallsUseTheRv64Abi() {
+    auto entry = parse(R"(module App.Main;
+        import Math.Basic as Math;
+        @main {
+            variable result: i64 = Math.add(4294967296, 8589934592);
+            if result == 12884901888 { return 0; }
+            return 1;
+        }
+    )");
+    auto imported = parse(R"(module Math.Basic;
+        function add(left: i64, right: i64) returns i64 {
+            return left + right;
+        }
+    )");
+    require(entry.valid() && imported.valid(), "imported i64 fixtures must parse");
+    auto retained = std::make_shared<volt::frontend::AstProgram>(std::move(imported.program));
+    volt::module::Resolution graph;
+    graph.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"add", {"i64", "i64"}, "i64"}}, retained});
+    const auto functions = volt::ir::cfg::lowerAstModuleToCfg(entry.program, "main", &graph);
+    require(functions.size() == 2, "imported i64 call must lower both entry and callee");
+    bool sawI64Call = false;
+    for (const auto& function : functions) {
+        require(volt::ir::cfg::verify(function).valid(), "imported i64 CFGs must verify");
+        for (const auto& block : function.blocks)
+            for (const auto& instruction : block.instructions)
+                if (instruction.op == volt::ir::cfg::Op::Call)
+                    sawI64Call = instruction.type == volt::ir::Type::I64 &&
+                        instruction.arguments.size() == 2;
+    }
+    require(sawI64Call, "imported i64 signature must reach CFG call lowering");
+    const auto emitted = volt::backend::rv64::emitModule(functions, "main");
+    require(emitted.valid() && emitted.callRelocations.empty(),
+        "imported i64 call must link into the RV64 module");
+}
+
+void testImportedI64CallRejectsWrongArgumentType() {
+    auto entry = parse(R"(module App.Main; import Math.Basic as Math;
+        @main { return Math.add(1, 2); }
+    )");
+    auto imported = parse(R"(module Math.Basic;
+        function add(left: i64, right: i64) returns i64 { return left + right; }
+    )");
+    auto retained = std::make_shared<volt::frontend::AstProgram>(std::move(imported.program));
+    volt::module::Resolution graph;
+    graph.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"add", {"i64", "i64"}, "i64"}}, retained});
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstModuleToCfg(entry.program, "main", &graph); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA") != std::string::npos ||
+            std::string(error.what()).find("VCFGLOW049") != std::string::npos;
+    }
+    require(entry.valid() && imported.valid(), "wrong imported i64 argument fixture must parse");
+    require(rejected, "imported i64 call must reject mismatched i32 arguments");
+}
+
+void testImportedI64CallRejectsWrongArity() {
+    auto entry = parse(R"(module App.Main; import Math.Basic as Math;
+        @main { return Math.add(4294967296); }
+    )");
+    auto imported = parse(R"(module Math.Basic;
+        function add(left: i64, right: i64) returns i64 { return left + right; }
+    )");
+    auto retained = std::make_shared<volt::frontend::AstProgram>(std::move(imported.program));
+    volt::module::Resolution graph;
+    graph.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"add", {"i64", "i64"}, "i64"}}, retained});
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstModuleToCfg(entry.program, "main", &graph); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA") != std::string::npos ||
+            std::string(error.what()).find("VCFGLOW048") != std::string::npos;
+    }
+    require(entry.valid() && imported.valid(), "wrong imported i64 arity fixture must parse");
+    require(rejected, "imported i64 call must reject an incorrect argument count");
+}
+
 void testIfElsePhi() {
     auto parsed = parse(R"(@main {
         variable result: i32 = 0;
@@ -561,6 +640,9 @@ int main() {
     try {
         testI64FunctionLowersAndEmits();
         testImportedFunctionLowersAndLinksIntoModule();
+        testImportedI64FunctionCallsUseTheRv64Abi();
+        testImportedI64CallRejectsWrongArgumentType();
+        testImportedI64CallRejectsWrongArity();
         testIfElsePhi();
         testWhileBreakContinueAndLoopPhi();
         testNestedLoopTargets();
