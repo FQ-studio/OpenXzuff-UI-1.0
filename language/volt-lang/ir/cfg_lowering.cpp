@@ -68,7 +68,7 @@ public:
                   bool entryPoint,
                   std::unordered_map<std::string, std::pair<std::vector<Type>, Type>> signatures)
         : builder_(std::move(name), parameterTypes, returnType, entryPoint),
-          parameterTypes_(std::move(parameterTypes)), signatures_(std::move(signatures)),
+          signatures_(std::move(signatures)), parameterTypes_(std::move(parameterTypes)),
           emitCalls_(true) {
         current_ = builder_.createBlock();
     }
