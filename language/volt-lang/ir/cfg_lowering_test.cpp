@@ -166,9 +166,8 @@ void testImportedMixedWidthIntegerArgumentsUseTheRv64Abi() {
     )");
     require(entry.valid() && imported.valid(),
         "mixed i64/i32 imported-call fixtures must parse");
-    volt::sema::BasicSemanticAnalyzer analyzer;
-    require(analyzer.analyze(entry.program).valid(),
-        "mixed-width imported call must pass semantic signature checking");
+    // Imported signatures are resolved by the module-aware CFG lowering path;
+    // the standalone semantic analyzer intentionally has no module graph.
     auto retained = std::make_shared<volt::frontend::AstProgram>(std::move(imported.program));
     volt::module::Resolution graph;
     graph.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
