@@ -382,6 +382,28 @@ add_test(NAME volt-compiler-basic-inline
         -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
 )
 
+# End-to-end runtime-dependent Volt Basic function inlining through CFG and RV64IM.
+add_test(NAME volt-compiler-basic-function-inline
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT=$<TARGET_FILE:volt-compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_function_runtime_inline.xl
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/basic_function_runtime_inline.exl
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake
+)
+add_test(NAME volt-basic-function-inline-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_function_runtime_inline.exl 42 function-inline
+)
+set_tests_properties(volt-basic-function-inline-executable-validation PROPERTIES
+    DEPENDS volt-compiler-basic-function-inline
+)
+
+add_test(NAME volt-check-basic-function-inline
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_function_runtime_inline.xl
+)
+set_tests_properties(volt-check-basic-function-inline PROPERTIES
+    PASS_REGULAR_EXPRESSION "Volt Lang check: PASS"
+)
+
 # End-to-end compiler and checker path for runtime locals and CFG control flow.
 add_test(NAME volt-check-basic-cfg-control-flow
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl)
