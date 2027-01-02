@@ -194,6 +194,21 @@ void testBoolValuedLogicalCodegen() {
     require(hasBooleanBne, "bool conditions must branch on nonzero values using BNE");
 }
 
+void testRejectsOversizedStackFrame() {
+    volt::ir::cfg::Builder builder("oversized_stack_frame");
+    (void)builder.createBlock();
+    volt::ir::cfg::ValueId last = 0;
+    for (std::int32_t i = 0; i < 510; ++i)
+        last = builder.constant(volt::ir::Type::I32, i);
+    builder.returnValue(volt::ir::Type::I32, last);
+    const auto emitted = volt::backend::rv64::emitCfg(builder.finish());
+    require(!emitted.valid(), "CFG stack frames above 2032 bytes must be rejected");
+    require(!emitted.diagnostics.empty() &&
+            emitted.diagnostics.front().find("2032-byte limit") != std::string::npos,
+            "oversized stack frame must report its explicit supported limit");
+    require(emitted.instructions.empty(), "failed code generation must not return partial machine code");
+}
+
 void testRejectsI1Arithmetic() {
     volt::ir::cfg::Builder builder("invalid_i1_arithmetic");
     (void)builder.createBlock();
@@ -218,6 +233,7 @@ int main() {
         testBooleanComparisonCodegen();
         testBoolValuedLogicalCodegen();
         testRejectsI1Arithmetic();
+        testRejectsOversizedStackFrame();
     } catch (const std::exception& error) {
         std::cerr << "Volt RV64 CFG codegen tests failed: " << error.what() << '\n';
         return 1;
