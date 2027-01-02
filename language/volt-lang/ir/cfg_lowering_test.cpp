@@ -149,6 +149,53 @@ void testImportedI64CallRejectsWrongArity() {
     require(rejected, "imported i64 call must reject an incorrect argument count");
 }
 
+
+void testImportedMixedWidthIntegerArgumentsUseTheRv64Abi() {
+    auto entry = parse(R"(module App.Main;
+        import Math.Basic as Math;
+        @main {
+            variable result: i64 = Math.select(4294967296, 42);
+            if result == 4294967296 { return 0; }
+            return 1;
+        }
+    )");
+    auto imported = parse(R"(module Math.Basic;
+        function select(wide: i64, narrow: i32) returns i64 {
+            return wide;
+        }
+    )");
+    require(entry.valid() && imported.valid(),
+        "mixed i64/i32 imported-call fixtures must parse");
+    // Imported signatures are resolved by the module-aware CFG lowering path;
+    // the standalone semantic analyzer intentionally has no module graph.
+    auto retained = std::make_shared<volt::frontend::AstProgram>(std::move(imported.program));
+    volt::module::Resolution graph;
+    graph.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"select", {"i64", "i32"}, "i64"}}, retained});
+    const auto functions =
+        volt::ir::cfg::lowerAstModuleToCfg(entry.program, "main", &graph);
+    require(functions.size() == 2,
+        "mixed-width imported call must lower entry and imported function");
+    bool sawMixedCall = false;
+    for (const auto& function : functions) {
+        require(volt::ir::cfg::verify(function).valid(),
+            "mixed-width imported CFG must verify");
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.op != volt::ir::cfg::Op::Call) continue;
+                sawMixedCall = instruction.type == volt::ir::Type::I64 &&
+                    instruction.arguments.size() == 2 &&
+                    volt::ir::cfg::verify(function).valid();
+            }
+        }
+    }
+    require(sawMixedCall,
+        "mixed-width imported signature must preserve its i64 result and two arguments");
+    const auto emitted = volt::backend::rv64::emitModule(functions, "main");
+    require(emitted.valid() && emitted.callRelocations.empty(),
+        "mixed-width imported call must emit and resolve RV64 code");
+}
+
 void testIfElsePhi() {
     auto parsed = parse(R"(@main {
         variable result: i32 = 0;
@@ -641,6 +688,7 @@ int main() {
         testI64FunctionLowersAndEmits();
         testImportedFunctionLowersAndLinksIntoModule();
         testImportedI64FunctionCallsUseTheRv64Abi();
+        testImportedMixedWidthIntegerArgumentsUseTheRv64Abi();
         testImportedI64CallRejectsWrongArgumentType();
         testImportedI64CallRejectsWrongArity();
         testIfElsePhi();
