@@ -441,9 +441,9 @@ void testStackPassedFunctionArgumentsUseTheRv64Abi() {
         const std::uint32_t immediateS =
             ((word >> 25U) << 5U) | ((word >> 7U) & 0x1FU);
         const std::uint32_t immediateI = (word >> 20U) & 0xFFFU;
-        if (opcode == 0x23U && funct3 == 2U && rs1 == 2U && immediateS == 0U)
+        if (opcode == 0x23U && funct3 == 3U && rs1 == 2U && immediateS == 0U)
             hasOutgoingStackStore = true;
-        if (opcode == 0x03U && funct3 == 2U && rs1 == 2U && immediateI >= 16U)
+        if (opcode == 0x03U && funct3 == 3U && rs1 == 2U && immediateI >= 16U)
             hasIncomingStackLoad = true;
     }
     require(hasOutgoingStackStore, "caller must write the ninth and tenth arguments to its outgoing stack area");
