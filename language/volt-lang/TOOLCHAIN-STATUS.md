@@ -45,7 +45,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 
 ## Not implemented yet
 
-The current frontend is not a complete implementation of Volt Lang. The legacy linear IR path still handles the constant-expression entry-point subset; single-`@main` Basic programs with supported `i32` locals and control flow now use the verified CFG-to-RV64IM path. General runtime expressions, logical values outside branch conditions, and full language/runtime support remain incomplete. In particular, do not claim the following are finished:
+The current frontend is not a complete implementation of Volt Lang. The legacy linear IR path still handles the constant-expression entry-point subset; single-`@main` Basic programs with supported `i32`/`bool` locals, short-circuit logical values and control flow now use the verified CFG-to-RV64IM path. General runtime expressions beyond that subset and full language/runtime support remain incomplete. In particular, do not claim the following are finished:
 
 - Full Volt Basic grammar, modules, functions, variables, expressions, generics and standard library.
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
@@ -114,7 +114,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
 - Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic including remainder, `==`/`!=`/`<`/`<=`/`>`/`>=` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
 - Added CFG lowering tests for branch merges, loop-carried values, nested loop targets, all scalar comparisons, bool literal equality, short-circuit conditions, the minimum signed i32 literal and semantic rejection of invalid loop control.
-- Branch conditions support short-circuit `and`/`or`/`not` plus all six scalar comparisons; logical operators are not yet materialized as standalone bool-valued expressions.
+- Short-circuit `and`/`or`/`not` lower both as branch conditions and as standalone bool-valued `i1` expressions with SSA phi merges, alongside all six scalar comparisons.
 - Added a separate RV64IM CFG code generator for i32/i1 values, signed division/remainder, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns. Large signed i32 constants use LUI+ADDIW so their 32-bit sign-extended values are preserved; unsupported value types and oversized stack frames fail with explicit diagnostics.
 - The CFG code generator is covered by machine-word emission tests and is now wired into the production compiler/checker for single-`@main` Basic programs that use runtime locals and supported control flow. The compiler packages emitted RV64IM CFG code into the existing Gravity `.exl` v1 container; constant-expression and multi-declaration/function paths retain the existing linear pipeline.
 

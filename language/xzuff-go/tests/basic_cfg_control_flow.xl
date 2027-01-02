@@ -22,6 +22,11 @@
     if ready {
         count = count + 0;
     }
+    variable gate: bool = ready or not ready;
+    gate = gate and (count >= 0);
+    if gate {
+        count = count + 0;
+    }
     count = count % 7;
     return count;
 }

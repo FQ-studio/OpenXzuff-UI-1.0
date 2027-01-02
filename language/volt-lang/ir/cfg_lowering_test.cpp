@@ -171,6 +171,41 @@ void testShortCircuitBooleanConditions() {
     require(branches >= 6, "and/or/not must lower into short-circuit conditional branches");
 }
 
+void testBoolValuedLogicalExpressions() {
+    auto parsed = parse(R"(@main {
+        variable first: bool = true;
+        variable second: bool = false;
+        variable combined: bool = first and not second;
+        combined = combined or (first and second);
+        if combined { return 1; }
+        return 0;
+    })");
+    require(parsed.valid(), "bool-valued logical expression sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "bool-valued logical expression CFG must verify");
+    std::size_t boolPhis = 0;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            if (instruction.op == volt::ir::cfg::Op::Phi &&
+                instruction.type == volt::ir::Type::I1) ++boolPhis;
+    require(boolPhis >= 2, "and/or expressions must materialize bool SSA phi values");
+}
+
+void testLogicalExpressionRejectsNonBooleanOperands() {
+    auto parsed = parse(R"(@main {
+        variable invalid: bool = 1 and 2;
+        if invalid { return 1; }
+        return 0;
+    })");
+    require(parsed.valid(), "non-bool logical operands must parse structurally");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA125") != std::string::npos;
+    }
+    require(rejected, "semantic analysis must reject non-bool logical operands");
+}
+
 void testLexicalShadowingAndScopeExit() {
     auto parsed = parse(R"(@main {
         variable result: i32 = 1;
@@ -289,6 +324,8 @@ int main() {
         testAllScalarComparisons();
         testBooleanLocalsAndBranchConditions();
         testShortCircuitBooleanConditions();
+        testBoolValuedLogicalExpressions();
+        testLogicalExpressionRejectsNonBooleanOperands();
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
         testLexicalShadowingAndScopeExit();
