@@ -7,13 +7,32 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
+namespace volt::module { struct Resolution; }
+
 namespace volt::sema {
+
+struct ImportedFunctionSignature {
+    std::string qualifier;
+    std::string name;
+    std::vector<Type> parameters;
+    Type result;
+    SourceLocation location;
+};
+
+[[nodiscard]] std::vector<ImportedFunctionSignature> collectImportedFunctionInterfaces(
+    const frontend::AstProgram& program, const module::Resolution& resolution);
 
 struct BasicSemanticOptions {
     bool requireMain = true;
     std::string sourceFile;
+    std::vector<ImportedFunctionSignature> importedFunctions;
+
+    BasicSemanticOptions() = default;
+    BasicSemanticOptions(bool requireMainValue, std::string sourceFileValue)
+        : requireMain(requireMainValue), sourceFile(std::move(sourceFileValue)) {}
 };
 
 struct BasicSemanticResult {
@@ -56,6 +75,7 @@ private:
     DiagnosticBag diagnostics_;
     ScopeStack scopes_;
     std::unordered_map<std::string, FunctionSignature> functions_;
+    std::unordered_map<std::string, ImportedFunctionSignature> importedFunctions_;
     std::unordered_set<std::string> imports_;
     BasicSemanticOptions options_;
     std::size_t mainCount_ = 0;

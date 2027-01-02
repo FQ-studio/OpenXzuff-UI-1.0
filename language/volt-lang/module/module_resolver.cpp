@@ -61,6 +61,26 @@ std::vector<std::string> importsOf(const frontend::AstProgram& program) {
     return imports;
 }
 
+std::vector<ExportedFunction> exportedFunctionsOf(const frontend::AstProgram& program) {
+    std::vector<ExportedFunction> functions;
+    if (program.root == nullptr) return functions;
+    for (const auto& child : program.root->children) {
+        if (child->kind != AstKind::FunctionDecl) continue;
+        ExportedFunction function;
+        function.name = child->value;
+        for (const auto& member : child->children) {
+            if (member->kind == AstKind::ParameterDecl) {
+                function.parameter_types.push_back(
+                    member->children.empty() ? std::string{} : member->children.front()->value);
+            } else if (member->kind == AstKind::TypeExpr) {
+                function.result_type = member->value;
+            }
+        }
+        functions.push_back(std::move(function));
+    }
+    return functions;
+}
+
 bool isWithin(const std::filesystem::path& child, const std::filesystem::path& root) {
     const auto relative = child.lexically_relative(root);
     if (relative.empty()) return child == root;
@@ -146,7 +166,7 @@ private:
         }
 
         const std::string currentName = declaredModule(program);
-        ModuleRecord record{currentName, path, importsOf(program)};
+        ModuleRecord record{currentName, path, importsOf(program), exportedFunctionsOf(program)};
         if (!currentName.empty()) {
             const auto existing = names_.find(currentName);
             if (existing != names_.end() && existing->second != canonical) {
@@ -167,7 +187,7 @@ private:
                           options_.built_in_modules.end(), imported) != options_.built_in_modules.end()) {
                 if (!names_.contains(imported)) {
                     names_[imported] = "<builtin>";
-                    result_.modules.push_back({imported, {}, {}});
+                    result_.modules.push_back({imported, {}, {}, {}});
                 }
                 continue;
             }

@@ -1,0 +1,5 @@
+module App.InvalidArgument;
+import Math.Basic as Math;
+@main {
+    return Math.add(true, 22);
+}

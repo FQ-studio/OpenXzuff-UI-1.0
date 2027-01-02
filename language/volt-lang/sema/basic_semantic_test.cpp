@@ -1,4 +1,5 @@
 #include "basic_semantic.hpp"
+#include "../module/module_resolver.hpp"
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
@@ -232,6 +233,54 @@ function same(value: i32) returns i32 { return value + 1; }
 @main { return 0; })");
     if (!voidFallthrough.valid())
         return fail("void functions may fall through without an explicit return");
+
+    volt::frontend::Lexer importedLexer(R"(import Math.Basic as Math;
+@main { return Math.add(20, 22); })");
+    volt::frontend::BasicParser importedParser(importedLexer.scan());
+    auto importedProgram = importedParser.parse();
+    if (!importedProgram.valid()) return fail("imported function fixture parses");
+    volt::sema::BasicSemanticAnalyzer importedAnalyzer;
+    volt::sema::BasicSemanticOptions importedOptions;
+    importedOptions.importedFunctions.push_back({
+        "Math", "add", {{volt::sema::TypeKind::I32}, {volt::sema::TypeKind::I32}},
+        {volt::sema::TypeKind::I32}, {"Math.Basic", 1, 1}});
+    const auto checkedImport = importedAnalyzer.analyze(importedProgram.program, importedOptions);
+    if (!checkedImport.valid())
+        return fail("loaded imported function interface checks argument and result types");
+
+    volt::frontend::Lexer badImportedLexer(R"(import Math.Basic as Math;
+@main { return Math.add(true, 22); })");
+    volt::frontend::BasicParser badImportedParser(badImportedLexer.scan());
+    auto badImportedProgram = badImportedParser.parse();
+    volt::sema::BasicSemanticAnalyzer badImportedAnalyzer;
+    const auto badImported = badImportedAnalyzer.analyze(badImportedProgram.program, importedOptions);
+    if (badImported.valid() || !hasCode(badImported, "VSEMA132"))
+        return fail("imported function argument type mismatch is rejected");
+
+    volt::frontend::Lexer wrongImportedArityLexer(R"(import Math.Basic as Math;
+@main { return Math.add(22); })");
+    volt::frontend::BasicParser wrongImportedArityParser(wrongImportedArityLexer.scan());
+    auto wrongImportedArityProgram = wrongImportedArityParser.parse();
+    volt::sema::BasicSemanticAnalyzer wrongImportedArityAnalyzer;
+    const auto wrongImportedArity = wrongImportedArityAnalyzer.analyze(wrongImportedArityProgram.program, importedOptions);
+    if (wrongImportedArity.valid() || !hasCode(wrongImportedArity, "VSEMA131"))
+        return fail("imported function argument count mismatch is rejected");
+
+    volt::module::Resolution resolvedModules;
+    resolvedModules.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"add", {"i32", "i32"}, "i32"}}});
+    const auto collectedInterfaces =
+        volt::sema::collectImportedFunctionInterfaces(importedProgram.program, resolvedModules);
+    if (collectedInterfaces.size() != 1 ||
+        collectedInterfaces.front().qualifier != "Math" ||
+        collectedInterfaces.front().name != "add")
+        return fail("resolved module graph exports are converted into imported semantic interfaces");
+    volt::sema::BasicSemanticAnalyzer resolvedImportAnalyzer;
+    volt::sema::BasicSemanticOptions resolvedImportOptions;
+    resolvedImportOptions.importedFunctions = collectedInterfaces;
+    const auto resolvedImport = resolvedImportAnalyzer.analyze(importedProgram.program, resolvedImportOptions);
+    if (!resolvedImport.valid())
+        return fail("module resolver exports feed imported function type checking");
 
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;

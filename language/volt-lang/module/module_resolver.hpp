@@ -23,10 +23,17 @@ struct Diagnostic {
     std::size_t column = 1;
 };
 
+struct ExportedFunction {
+    std::string name;
+    std::vector<std::string> parameter_types;
+    std::string result_type;
+};
+
 struct ModuleRecord {
     std::string name;
     std::filesystem::path path;
     std::vector<std::string> imports;
+    std::vector<ExportedFunction> functions;
 };
 
 struct Resolution {

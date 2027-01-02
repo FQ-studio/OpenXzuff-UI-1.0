@@ -2,6 +2,7 @@
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -37,6 +38,14 @@ void testResolvesTransitiveImports(const fs::path& root) {
     const auto result = volt::module::resolveModules(root / "app.xl", entry.program);
     require(result.valid(), "valid transitive module graph must resolve");
     require(result.modules.size() == 3, "all three modules must be recorded");
+    const auto math = std::find_if(result.modules.begin(), result.modules.end(),
+        [](const auto& module) { return module.name == "math"; });
+    require(math != result.modules.end(), "math module must be present");
+    require(math->functions.size() == 1, "math exported function interface must be collected");
+    require(math->functions.front().name == "add" &&
+        math->functions.front().parameter_types == std::vector<std::string>{"i32", "i32"} &&
+        math->functions.front().result_type == "i32",
+        "exported function name, parameter types and result type must be preserved");
 }
 void testResolvesBuiltinModule(const fs::path& root) {
     write(root / "builtin.xl", "module builtin; import System.Console; @main { return 0; }");

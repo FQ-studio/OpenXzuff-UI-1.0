@@ -1,0 +1,5 @@
+module App.InvalidArity;
+import Math.Basic as Math;
+@main {
+    return Math.add(22);
+}

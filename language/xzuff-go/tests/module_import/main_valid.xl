@@ -1,0 +1,5 @@
+module App.Valid;
+import Math.Basic as Math;
+@main {
+    return Math.add(20, 22);
+}
