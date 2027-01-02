@@ -121,7 +121,7 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
     const std::uint32_t scratchBase = outgoingArea + nextSlot * 8U;
-    const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 4U + 7U) & ~7U;
+    const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 8U + 7U) & ~7U;
     const bool saveReturnAddress = returnsToCaller && hasCalls;
     const std::uint32_t rawFrame = raOffset + (saveReturnAddress ? 8U : 0U);
     const std::uint32_t frame = (rawFrame + 15U) & ~15U;
@@ -187,7 +187,7 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
             emitStore(kT0, scratchBase + static_cast<std::uint32_t>(i) * 8U);
         }
         for (std::size_t i = 0; i < copies.size(); ++i) {
-            emitLoad(kT0, scratchBase + static_cast<std::uint32_t>(i) * 4U);
+            emitLoad(kT0, scratchBase + static_cast<std::uint32_t>(i) * 8U);
             emitStore(kT0, copies[i].second);
         }
     };
