@@ -109,7 +109,7 @@ void testImportedI64FunctionCallsUseTheRv64Abi() {
 
 void testImportedI64CallRejectsWrongArgumentType() {
     auto entry = parse(R"(module App.Main; import Math.Basic as Math;
-        @main { return Math.add(1, 2); }
+        @main { return Math.add(true, false); }
     )");
     auto imported = parse(R"(module Math.Basic;
         function add(left: i64, right: i64) returns i64 { return left + right; }
