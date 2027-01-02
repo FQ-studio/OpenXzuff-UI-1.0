@@ -16,6 +16,7 @@ constexpr std::uint32_t kSp = 2;
 constexpr std::uint32_t kT0 = 5;
 constexpr std::uint32_t kT1 = 6;
 constexpr std::uint32_t kT2 = 7;
+constexpr std::uint32_t kRa = 1;
 constexpr std::uint32_t kA0 = 10;
 constexpr std::uint32_t kA7 = 17;
 
@@ -44,12 +45,12 @@ std::uint32_t encodeS(std::int32_t imm, std::uint32_t rs2,
     return ((value >> 5U) << 25U) | (rs2 << 20U) | (rs1 << 15U) |
            (funct3 << 12U) | ((value & 0x1FU) << 7U) | opcode;
 }
-std::uint32_t encodeJal(std::int32_t offset) {
+std::uint32_t encodeJal(std::int32_t offset, std::uint32_t rd = 0U) {
     const auto value = static_cast<std::uint32_t>(offset);
     return (((value >> 20U) & 1U) << 31U) |
            (((value >> 1U) & 0x3FFU) << 21U) |
            (((value >> 11U) & 1U) << 20U) |
-           (((value >> 12U) & 0xFFU) << 12U) | 0x6FU;
+           (((value >> 12U) & 0xFFU) << 12U) | (rd << 7U) | 0x6FU;
 }
 std::uint32_t encodeBranch(std::int32_t offset, std::uint32_t rs1,
                            std::uint32_t rs2, std::uint32_t funct3) {
@@ -90,8 +91,8 @@ CfgCodegenResult emitCfg(const Function& function) {
             }
         }
         if (block.terminator.kind == TerminatorKind::Return &&
-            block.terminator.return_type != ir::Type::I32) {
-            result.diagnostics.push_back("VRCFG012: RV64 CFG entry codegen requires an i32 return value");
+            (block.terminator.return_type != ir::Type::I32 || function.returnType != ir::Type::I32)) {
+            result.diagnostics.push_back("VRCFG012: RV64 CFG codegen currently requires an i32 return value");
             return result;
         }
     }
@@ -108,7 +109,12 @@ CfgCodegenResult emitCfg(const Function& function) {
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
     const std::uint32_t scratchBase = nextSlot * 4U;
-    const std::uint32_t rawFrame = scratchBase + maxPhiCopies * 4U;
+    if (function.parameterTypes.size() > 8) {
+        result.diagnostics.push_back("VRCFG014: RV64 function ABI currently supports at most eight i32 parameters");
+        return result;
+    }
+    const std::uint32_t returnAddressBytes = function.entryPoint ? 0U : 8U;
+    const std::uint32_t rawFrame = scratchBase + maxPhiCopies * 4U + returnAddressBytes;
     const std::uint32_t frame = (rawFrame + 15U) & ~15U;
     if (frame > 2032U) {
         result.diagnostics.push_back("VRCFG001: CFG stack frame exceeds the supported 2032-byte limit");
@@ -127,6 +133,14 @@ CfgCodegenResult emitCfg(const Function& function) {
     const auto emitStore = [&](std::uint32_t reg, std::uint32_t offset) {
         if (offset > 2047U) throw std::runtime_error("VRCFG003: stack store offset exceeds signed 12-bit range");
         emit(encodeS(static_cast<std::int32_t>(offset), reg, kSp, 2U, 0x23U));
+    };
+    const auto emitLoad64 = [&](std::uint32_t reg, std::uint32_t offset) {
+        if (offset > 2047U) throw std::runtime_error("VRCFG015: saved return-address load offset exceeds signed 12-bit range");
+        emit(encodeI(static_cast<std::int32_t>(offset), kSp, 3U, reg, 0x03U));
+    };
+    const auto emitStore64 = [&](std::uint32_t reg, std::uint32_t offset) {
+        if (offset > 2047U) throw std::runtime_error("VRCFG016: saved return-address store offset exceeds signed 12-bit range");
+        emit(encodeS(static_cast<std::int32_t>(offset), reg, kSp, 3U, 0x23U));
     };
     const auto emitI32 = [&](std::uint32_t rd, std::int32_t value) {
         if (fitsSigned(value, 12)) {
@@ -166,6 +180,8 @@ CfgCodegenResult emitCfg(const Function& function) {
     };
 
     if (frame != 0) emit(encodeI(-static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
+    const std::uint32_t returnAddressOffset = frame >= 8U ? frame - 8U : 0U;
+    if (!function.entryPoint) emitStore64(kRa, returnAddressOffset);
 
     try {
         for (const auto& block : function.blocks) {
@@ -213,6 +229,20 @@ CfgCodegenResult emitCfg(const Function& function) {
                     }
                     emitStore(kT2, slots.at(instruction.result));
                     break;
+                case Op::Argument:
+                    if (instruction.immediate < 0 || instruction.immediate >= 8)
+                        throw std::runtime_error("VRCFG017: function argument index exceeds the a0-a7 ABI register range");
+                    emitStore(kA0 + static_cast<std::uint32_t>(instruction.immediate), slots.at(instruction.result));
+                    break;
+                case Op::Call:
+                    if (instruction.arguments.size() > 8)
+                        throw std::runtime_error("VRCFG018: function call exceeds the eight-register argument ABI");
+                    for (std::size_t i = 0; i < instruction.arguments.size(); ++i)
+                        emitLoad(kA0 + static_cast<std::uint32_t>(i), slots.at(instruction.arguments[i]));
+                    result.relocations.push_back({code.size(), instruction.callee});
+                    emit(0x000000EFU); // jal ra, function
+                    emitStore(kA0, slots.at(instruction.result));
+                    break;
                 case Op::Phi:
                     break;
                 }
@@ -234,9 +264,15 @@ CfgCodegenResult emitCfg(const Function& function) {
                 emitJump(term.true_target);
             } else if (term.kind == TerminatorKind::Return) {
                 emitLoad(kA0, slots.at(term.return_value));
-                if (frame != 0) emit(encodeI(static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
-                emit(encodeI(0, kZero, 0U, kA7, 0x13U));
-                emit(0x00000073U);
+                if (function.entryPoint) {
+                    if (frame != 0) emit(encodeI(static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
+                    emit(encodeI(0, kZero, 0U, kA7, 0x13U));
+                    emit(0x00000073U);
+                } else {
+                    emitLoad64(kRa, returnAddressOffset);
+                    if (frame != 0) emit(encodeI(static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
+                    emit(encodeI(0, kRa, 0U, kZero, 0x67U)); // jalr zero, ra, 0
+                }
             } else {
                 throw std::runtime_error("VRCFG006: only value-returning integer CFG functions are supported");
             }
@@ -268,6 +304,55 @@ CfgCodegenResult emitCfg(const Function& function) {
     } catch (const std::exception& error) {
         result.instructions.clear();
         result.diagnostics.push_back(error.what());
+    }
+    return result;
+}
+
+
+CfgCodegenResult emitModule(const ir::cfg::Module& module) {
+    CfgCodegenResult result;
+    const auto verified = ir::cfg::verify(module);
+    if (!verified.valid()) {
+        for (const auto& diagnostic : verified.diagnostics)
+            result.diagnostics.push_back(diagnostic.code + ": " + diagnostic.message);
+        return result;
+    }
+
+    std::unordered_map<std::string, std::size_t> functionOffsets;
+    std::vector<CfgRelocation> relocations;
+    for (const auto& function : module.functions) {
+        auto emitted = emitCfg(function);
+        if (!emitted.valid()) {
+            result.diagnostics = std::move(emitted.diagnostics);
+            result.instructions.clear();
+            return result;
+        }
+        functionOffsets.emplace(function.name, result.instructions.size());
+        const std::size_t base = result.instructions.size();
+        result.instructions.insert(result.instructions.end(),
+            emitted.instructions.begin(), emitted.instructions.end());
+        for (const auto& relocation : emitted.relocations)
+            relocations.push_back({base + relocation.instructionIndex, relocation.target});
+        result.stackFrameBytes = std::max(result.stackFrameBytes, emitted.stackFrameBytes);
+    }
+
+    for (const auto& relocation : relocations) {
+        const auto target = functionOffsets.find(relocation.target);
+        if (target == functionOffsets.end()) {
+            result.diagnostics.push_back("VRCFG019: call target was not emitted: " + relocation.target);
+            result.instructions.clear();
+            return result;
+        }
+        const std::int64_t deltaBytes =
+            (static_cast<std::int64_t>(target->second) -
+             static_cast<std::int64_t>(relocation.instructionIndex)) * 4;
+        if (!fitsSigned(deltaBytes, 21)) {
+            result.diagnostics.push_back("VRCFG020: function call target exceeds JAL range");
+            result.instructions.clear();
+            return result;
+        }
+        result.instructions[relocation.instructionIndex] =
+            encodeJal(static_cast<std::int32_t>(deltaBytes), 1U);
     }
     return result;
 }
