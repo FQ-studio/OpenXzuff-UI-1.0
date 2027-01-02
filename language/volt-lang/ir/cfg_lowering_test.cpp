@@ -486,8 +486,8 @@ void testI64FunctionCallsUseTheRv64Abi() {
         return left + right;
     }
     @main {
-        variable answer: i64 = add64(9223372036854770000, 42);
-        if answer == 9223372036854770042 { return 0; }
+        variable answer: i64 = add64(9223372034707280000, 2147483648);
+        if answer == 9223372036854763648 { return 0; }
         return 1;
     })");
     require(parsed.valid(), "i64 function-call sample must parse");
