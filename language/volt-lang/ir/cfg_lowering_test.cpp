@@ -481,6 +481,34 @@ void testRecursiveFunctionCallsUseTheAbi() {
     const auto emitted = volt::backend::rv64::emitModule(module);
     require(emitted.valid(), "recursive direct calls must link through the RV64 ABI");
 }
+void testI64FunctionCallsUseTheRv64Abi() {
+    auto parsed = parse(R"(function add64(left: i64, right: i64) returns i64 {
+        return left + right;
+    }
+    @main {
+        variable answer: i64 = add64(9223372034707280000, 2147483648);
+        if answer == 9223372036854763648 { return 0; }
+        return 1;
+    })");
+    require(parsed.valid(), "i64 function-call sample must parse");
+    const auto module = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(module.size() == 2, "i64 call module must contain entry and callee CFGs");
+    bool sawI64Call = false;
+    for (const auto& function : module) {
+        require(volt::ir::cfg::verify(function).valid(), "i64 call CFGs must verify");
+        for (const auto& block : function.blocks)
+            for (const auto& instruction : block.instructions)
+                if (instruction.op == volt::ir::cfg::Op::Call) {
+                    sawI64Call = instruction.type == volt::ir::Type::I64 &&
+                        instruction.arguments.size() == 2;
+                }
+    }
+    require(sawI64Call, "call result and arguments must preserve i64 types");
+    const auto emitted = volt::backend::rv64::emitModule(module);
+    require(emitted.valid(), "RV64 backend must emit full-width i64 calls and returns");
+    require(volt::ir::cfg::format(module.front()).find("call i64 @add64") != std::string::npos,
+        "CFG formatter must display the call's actual i64 result type");
+}
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -516,6 +544,7 @@ int main() {
         testRuntimeValueDependentFunctionCallAbi();
         testStackPassedFunctionArgumentsUseTheRv64Abi();
         testRecursiveFunctionCallsUseTheAbi();
+        testI64FunctionCallsUseTheRv64Abi();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
