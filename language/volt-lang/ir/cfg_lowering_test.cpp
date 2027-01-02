@@ -115,7 +115,10 @@ void testBooleanLocalsAndBranchConditions() {
         if not ready {
             ready = true;
         }
-        if ready {
+        while ready {
+            ready = false;
+        }
+        if not ready {
             return 1;
         } else {
             return 0;
