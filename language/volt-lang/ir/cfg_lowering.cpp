@@ -108,11 +108,19 @@ private:
             const ValueId operand = expression(*node.children.front(), values);
             if (node.value == "+") return operand;
             if (node.value == "-") return builder_.negate(kI32, operand);
+            if (node.value == "not") {
+                if (builder_.valueType(operand) != Type::I1)
+                    throw std::invalid_argument("VCFGLOW030: 'not' requires a bool operand");
+                const ValueId falseValue = builder_.constant(Type::I1, 0);
+                return builder_.compare(Op::CompareEqual, operand, falseValue);
+            }
             throw std::invalid_argument("VCFGLOW005: unsupported unary operator '" + node.value + "'");
         }
         if (node.kind == AstKind::BinaryExpr) {
             if (node.children.size() != 2)
                 throw std::invalid_argument("VCFGLOW006: malformed binary expression");
+            if (node.value == "and" || node.value == "or")
+                return logicalValue(node, values);
             const ValueId lhs = expression(*node.children[0], values);
             const ValueId rhs = expression(*node.children[1], values);
             if (node.value == "+") return builder_.binary(Op::Add, kI32, lhs, rhs);
@@ -130,6 +138,29 @@ private:
         }
         throw std::invalid_argument("VCFGLOW008: unsupported expression node '" +
             std::string(frontend::astKindName(node.kind)) + "'");
+    }
+
+    ValueId logicalValue(const AstNode& node, const Environment& values) {
+        const BlockId trueBlock = builder_.createBlock();
+        const BlockId falseBlock = builder_.createBlock();
+        const BlockId mergeBlock = builder_.createBlock();
+        branchCondition(node, values, trueBlock, falseBlock);
+
+        setBlock(trueBlock);
+        const BlockId truePredecessor = current_;
+        const ValueId trueValue = builder_.constant(Type::I1, 1);
+        branch(mergeBlock);
+
+        setBlock(falseBlock);
+        const BlockId falsePredecessor = current_;
+        const ValueId falseValue = builder_.constant(Type::I1, 0);
+        branch(mergeBlock);
+
+        setBlock(mergeBlock);
+        return builder_.phi(Type::I1, {
+            {truePredecessor, trueValue},
+            {falsePredecessor, falseValue}
+        });
     }
 
     ValueId condition(const AstNode& node, const Environment& values) {
