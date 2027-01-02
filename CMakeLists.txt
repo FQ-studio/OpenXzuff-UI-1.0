@@ -353,7 +353,7 @@ target_include_directories(volt-basic-sema PUBLIC
     language/volt-lang/sema
     language/volt-lang/frontend
 )
-target_link_libraries(volt-basic-sema PUBLIC volt-sema volt-basic-frontend)
+target_link_libraries(volt-basic-sema PUBLIC volt-sema volt-basic-frontend volt-module-resolver)
 target_compile_options(volt-basic-sema PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 target_link_libraries(volt-ir-lowering PUBLIC volt-basic-sema)
 
