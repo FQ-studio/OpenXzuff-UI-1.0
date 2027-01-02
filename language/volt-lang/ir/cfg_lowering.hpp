@@ -4,6 +4,7 @@
 #include "../frontend/ast.hpp"
 
 #include <string>
+#include <vector>
 
 namespace volt::ir::cfg {
 
@@ -12,5 +13,7 @@ namespace volt::ir::cfg {
 // and/or/not branch conditions, if/else, while, break, continue and i32 returns.
 [[nodiscard]] Function lowerAstToCfg(const frontend::AstProgram& program,
                                      std::string functionName = "main");
+[[nodiscard]] std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
+                                                        std::string entryName = "main");
 
 } // namespace volt::ir::cfg
