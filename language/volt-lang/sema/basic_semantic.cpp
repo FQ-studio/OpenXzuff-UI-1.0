@@ -140,8 +140,26 @@ void BasicSemanticAnalyzer::analyzeFunction(const frontend::AstNode& node) {
             body = child.get();
         }
     }
-    if (body != nullptr) analyzeBlock(*body, found->second.result);
+    if (body != nullptr) {
+        analyzeBlock(*body, found->second.result);
+        if (found->second.result.kind != TypeKind::Void && !alwaysReturns(*body))
+            reportError("VSEMA140", "non-void function '" + node.value +
+                "' does not return a value on every reachable path", *body);
+    }
     scopes_.pop();
+}
+
+bool BasicSemanticAnalyzer::alwaysReturns(const frontend::AstNode& node) const noexcept {
+    using frontend::AstKind;
+    if (node.kind == AstKind::ReturnStmt) return true;
+    if (node.kind == AstKind::BlockStmt) {
+        for (const auto& child : node.children)
+            if (alwaysReturns(*child)) return true;
+        return false;
+    }
+    if (node.kind == AstKind::IfStmt && node.children.size() == 3)
+        return alwaysReturns(*node.children[1]) && alwaysReturns(*node.children[2]);
+    return false;
 }
 
 void BasicSemanticAnalyzer::analyzeMain(const frontend::AstNode& node) {
