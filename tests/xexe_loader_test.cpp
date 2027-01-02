@@ -61,7 +61,8 @@ int main(int argc, char** argv) {
             return 2;
         }
         if (functionInlineCode) {
-            std::size_t addwCount = 0;
+            std::size_t directCalls = 0;
+            std::size_t functionReturns = 0;
             bool hasExitEcall = false;
             for (std::size_t i = 0; i + 3 < view.code.size(); i += 4) {
                 const std::uint32_t word =
@@ -70,14 +71,15 @@ int main(int argc, char** argv) {
                     (static_cast<std::uint32_t>(view.code[i + 2]) << 16U) |
                     (static_cast<std::uint32_t>(view.code[i + 3]) << 24U);
                 const std::uint32_t opcode = word & 0x7FU;
-                const std::uint32_t funct3 = (word >> 12U) & 0x7U;
-                const std::uint32_t funct7 = (word >> 25U) & 0x7FU;
-                if (opcode == 0x3BU && funct3 == 0U && funct7 == 0U) ++addwCount;
+                const std::uint32_t rd = (word >> 7U) & 0x1FU;
+                if (opcode == 0x6FU && rd == 1U) ++directCalls;
+                if (opcode == 0x67U && rd == 0U) ++functionReturns;
                 if (word == 0x00000073U) hasExitEcall = true;
             }
-            ok &= check(addwCount >= 2, "nested function inlining emits both RV64 ADDW operations");
-            ok &= check(hasExitEcall, "inlined function executable retains the Gravity exit ecall");
-            if (ok) std::cout << "Compiler-produced .exl function-inline code test: PASS\\n";
+            ok &= check(directCalls >= 3, "nested functions emit three RV64 JAL call instructions");
+            ok &= check(functionReturns >= 2, "non-entry functions return with RV64 JALR");
+            ok &= check(hasExitEcall, "entry executable retains the Gravity exit ecall");
+            if (ok) std::cout << "Compiler-produced .exl function-call ABI test: PASS\\n";
             return ok ? 0 : 1;
         }
         if (expectedReturn == 0) {
