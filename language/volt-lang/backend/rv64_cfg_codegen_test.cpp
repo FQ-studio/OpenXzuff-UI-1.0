@@ -167,6 +167,25 @@ void testMinimumSignedI32Codegen() {
     require(emitted.instructions.size() >= 5, "minimum signed i32 must be materialized before exit");
 }
 
+void testBoolValuedLogicalCodegen() {
+    auto parsed = parse(R"(@main {
+        variable first: bool = true;
+        variable second: bool = false;
+        variable combined: bool = first and not second;
+        combined = combined or (first and second);
+        if combined { return 1; }
+        return 0;
+    })");
+    require(parsed.valid(), "bool-valued logical backend source must parse");
+    const auto cfg = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    const auto emitted = volt::backend::rv64::emitCfg(cfg);
+    require(emitted.valid(), "bool-valued logical CFG must emit RV64IM");
+    std::size_t branchCount = 0;
+    for (const auto word : emitted.instructions)
+        if ((word & 0x7FU) == 0x63U) ++branchCount;
+    require(branchCount >= 4, "short-circuit bool expressions must emit conditional branches");
+}
+
 void testRejectsI1Arithmetic() {
     volt::ir::cfg::Builder builder("invalid_i1_arithmetic");
     (void)builder.createBlock();
@@ -189,6 +208,7 @@ int main() {
         testSignedI32ImmediateMaterialization();
         testMinimumSignedI32Codegen();
         testBooleanComparisonCodegen();
+        testBoolValuedLogicalCodegen();
         testRejectsI1Arithmetic();
     } catch (const std::exception& error) {
         std::cerr << "Volt RV64 CFG codegen tests failed: " << error.what() << '\n';
