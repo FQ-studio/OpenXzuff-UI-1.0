@@ -296,6 +296,23 @@ function same(value: i32) returns i32 { return value + 1; }
     if (!i64Minimum.valid())
         return fail("minimum signed i64 literal is valid only under unary negation");
 
+    const auto floatingBasic = analyze(R"(@main {
+        variable ratio: f64 = 1.25;
+        ratio = ratio * 2.0;
+        if ratio >= 2.5 { return 0; }
+        return 1;
+    })");
+    if (!floatingBasic.valid())
+        return fail("finite decimal literals infer f64 and type-check in declarations, arithmetic and comparisons");
+
+    const auto malformedFloat = analyze("@main { variable ratio: f64 = 1.2.3; return 0; }");
+    if (malformedFloat.valid() || !hasCode(malformedFloat, "VSEMA141"))
+        return fail("malformed decimal literal is rejected with a stable diagnostic");
+
+    const auto overflowingFloat = analyze("@main { variable ratio: f64 = 1e9999; return 0; }");
+    if (overflowingFloat.valid() || !hasCode(overflowingFloat, "VSEMA141"))
+        return fail("non-finite or out-of-range f64 literal is rejected");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }

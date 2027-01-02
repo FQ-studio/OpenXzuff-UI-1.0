@@ -103,6 +103,16 @@ function add(left: i32, right: i32) returns i32 {
     if (!multipleLoopControlStatements.valid())
         return fail("multiple loop-control statements parse in one loop body");
 
+    auto floatingLiteral = parse("@main { variable ratio: f64 = 1.25e2; return 0; }");
+    if (!floatingLiteral.valid())
+        return fail("decimal and exponent floating literals parse as one token");
+    const auto& floatingBlock = *floatingLiteral.program.root->children[0]->children[0];
+    const auto& floatingDeclaration = *floatingBlock.children[0];
+    if (floatingDeclaration.children.size() != 2 ||
+        floatingDeclaration.children[1]->kind != AstKind::LiteralExpr ||
+        floatingDeclaration.children[1]->value != "1.25e2")
+        return fail("floating literal spelling is preserved in the AST");
+
     std::cout << "Volt Basic parser tests: PASS\n";
     return 0;
 }
