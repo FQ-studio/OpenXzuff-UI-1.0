@@ -77,7 +77,7 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
     }
     for (const auto& block : function.blocks) {
         for (const auto& instruction : block.instructions) {
-            if (instruction.type != ir::Type::I32 && instruction.type != ir::Type::I1) {
+            if (instruction.op != Op::CallVoid && instruction.type != ir::Type::I32 && instruction.type != ir::Type::I1) {
                 result.diagnostics.push_back("VRCFG011: RV64 CFG codegen currently supports i32 and i1 values only");
                 return result;
             }
@@ -103,9 +103,9 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
     for (const auto& block : function.blocks) {
         std::uint32_t phiCount = 0;
         for (const auto& instruction : block.instructions) {
-            slots.emplace(instruction.result, nextSlot++ * 4U);
+            if (instruction.result != 0) slots.emplace(instruction.result, nextSlot++ * 4U);
             if (instruction.op == Op::Phi) ++phiCount;
-            if (instruction.op == Op::Call) hasCalls = true;
+            if (instruction.op == Op::Call || instruction.op == Op::CallVoid) hasCalls = true;
         }
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
@@ -192,6 +192,12 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                     emit(encodeJal(0, 1U));
                     emitStore(kA0, slots.at(instruction.result));
                     break;
+                case Op::CallVoid:
+                    for (std::size_t i = 0; i < instruction.arguments.size(); ++i)
+                        emitLoad(kA0 + static_cast<std::uint32_t>(i), slots.at(instruction.arguments[i]));
+                    result.callRelocations.push_back({code.size(), instruction.callee});
+                    emit(encodeJal(0, 1U));
+                    break;
                 case Op::Negate:
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emit(encodeR(0x20U, kT0, kZero, 0U, kT1, 0x3BU));
@@ -247,8 +253,9 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                 patches.push_back({branchAt, static_cast<BlockId>(trueStub), true});
                 emitPhiCopies(block.id, term.true_target);
                 emitJump(term.true_target);
-            } else if (term.kind == TerminatorKind::Return) {
-                emitLoad(kA0, slots.at(term.return_value));
+            } else if (term.kind == TerminatorKind::Return || term.kind == TerminatorKind::ReturnVoid) {
+                if (term.kind == TerminatorKind::Return) emitLoad(kA0, slots.at(term.return_value));
+                else if (!returnsToCaller) emitI32(kA0, 0);
                 if (saveReturnAddress) emit(encodeI(static_cast<std::int32_t>(raOffset), kSp, 3U, 1U, 0x03U));
                 if (frame != 0) emit(encodeI(static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
                 if (returnsToCaller) emit(encodeI(0, 1U, 0U, kZero, 0x67U));
