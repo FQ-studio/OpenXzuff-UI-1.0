@@ -375,6 +375,49 @@ void testRuntimeValueDependentFunctionCallAbi() {
     require(jalrReturns == 2, "non-entry functions must return through JALR");
 }
 
+void testStackPassedFunctionArgumentsUseTheRv64Abi() {
+    auto parsed = parse(R"(function tenth(a0: i32, a1: i32, a2: i32, a3: i32, a4: i32,
+        a5: i32, a6: i32, a7: i32, a8: i32, a9: i32) returns i32 {
+        return a0 + a9;
+    }
+    @main {
+        return tenth(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    })");
+    require(parsed.valid(), "ten-argument function sample must parse");
+    const auto module = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(module.size() == 2, "ten-argument module must contain entry and callee CFGs");
+    std::size_t parameters = 0;
+    std::size_t calls = 0;
+    for (const auto& function : module) {
+        require(volt::ir::cfg::verify(function).valid(), "stack-argument CFGs must verify");
+        for (const auto& block : function.blocks)
+            for (const auto& instruction : block.instructions) {
+                if (instruction.op == volt::ir::cfg::Op::Parameter) ++parameters;
+                if (instruction.op == volt::ir::cfg::Op::Call) ++calls;
+            }
+    }
+    require(parameters == 10, "all ten function parameters must be represented in CFG");
+    require(calls == 1, "entry must contain one ten-argument call");
+    const auto emitted = volt::backend::rv64::emitModule(module);
+    require(emitted.valid(), "RV64 linker must emit stack-passed arguments beyond a0-a7");
+    bool hasOutgoingStackStore = false;
+    bool hasIncomingStackLoad = false;
+    for (std::uint32_t word : emitted.instructions) {
+        const std::uint32_t opcode = word & 0x7FU;
+        const std::uint32_t funct3 = (word >> 12U) & 0x7U;
+        const std::uint32_t rs1 = (word >> 15U) & 0x1FU;
+        const std::uint32_t immediateS =
+            ((word >> 25U) << 5U) | ((word >> 7U) & 0x1FU);
+        const std::uint32_t immediateI = (word >> 20U) & 0xFFFU;
+        if (opcode == 0x23U && funct3 == 2U && rs1 == 2U && immediateS == 0U)
+            hasOutgoingStackStore = true;
+        if (opcode == 0x03U && funct3 == 2U && rs1 == 2U && immediateI >= 16U)
+            hasIncomingStackLoad = true;
+    }
+    require(hasOutgoingStackStore, "caller must write the ninth and tenth arguments to its outgoing stack area");
+    require(hasIncomingStackLoad, "callee must read stack-passed arguments after its prologue");
+}
+
 void testRecursiveFunctionCallsUseTheAbi() {
     auto parsed = parse(R"(function recurse(value: i32) returns i32 {
         if value == 0 { return 0; }
@@ -418,6 +461,7 @@ int main() {
         testImmutableConstantLocalLowering();
         testImmutableConstantAssignmentRejected();
         testRuntimeValueDependentFunctionCallAbi();
+        testStackPassedFunctionArgumentsUseTheRv64Abi();
         testRecursiveFunctionCallsUseTheAbi();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
