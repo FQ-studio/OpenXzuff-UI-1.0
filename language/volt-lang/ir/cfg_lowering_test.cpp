@@ -1,4 +1,5 @@
 #include "cfg_lowering.hpp"
+#include "../backend/rv64_cfg_codegen.hpp"
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
