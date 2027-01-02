@@ -108,6 +108,32 @@ void testBooleanLiteralComparisons() {
     require(text.find("icmp.ne") != std::string::npos, "boolean inequality must lower to CFG");
 }
 
+void testBooleanLocalsAndBranchConditions() {
+    auto parsed = parse(R"(@main {
+        variable ready: bool = false;
+        if not ready {
+            ready = true;
+        }
+        if ready {
+            return 1;
+        } else {
+            return 0;
+        }
+    })");
+    require(parsed.valid(), "bool local sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "bool local CFG must verify");
+    bool hasBoolPhi = false;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            if (instruction.op == volt::ir::cfg::Op::Phi &&
+                instruction.type == volt::ir::Type::I1)
+                hasBoolPhi = true;
+    require(hasBoolPhi, "bool assignment across branches must merge through an i1 phi");
+    const auto emitted = volt::backend::rv64::emitCfg(function);
+    require(emitted.valid(), "RV64 backend must emit bool locals and conditions");
+}
+
 void testMinimumSignedI32Literal() {
     auto parsed = parse("@main { variable minimum: i32 = -2147483648; return minimum; }");
     require(parsed.valid(), "minimum signed i32 source must parse");
@@ -257,6 +283,7 @@ int main() {
         testWhileBreakContinueAndLoopPhi();
         testNestedLoopTargets();
         testAllScalarComparisons();
+        testBooleanLocalsAndBranchConditions();
         testShortCircuitBooleanConditions();
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
