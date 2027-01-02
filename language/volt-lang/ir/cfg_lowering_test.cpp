@@ -140,6 +140,42 @@ void testShortCircuitBooleanConditions() {
     require(branches >= 6, "and/or/not must lower into short-circuit conditional branches");
 }
 
+void testLexicalShadowingAndScopeExit() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 1;
+        {
+            variable result: i32 = 99;
+            result = 7;
+        }
+        {
+            variable temporary: i32 = 12;
+            result = result + 3;
+        }
+        return result;
+    })");
+    require(parsed.valid(), "lexical shadowing sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "lexical shadowing CFG must verify");
+    const auto text = volt::ir::cfg::format(function);
+    require(text.find("ret i32 %") != std::string::npos, "outer value must remain available after nested scope exit");
+    require(text.find("phi i32") == std::string::npos, "straight-line nested scopes must not invent phi nodes");
+}
+
+void testDuplicateDeclarationInSameScopeRejected() {
+    auto parsed = parse(R"(@main {
+        variable value: i32 = 1;
+        variable value: i32 = 2;
+        return value;
+    })");
+    require(parsed.valid(), "duplicate declaration is syntactically valid");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA") != std::string::npos;
+    }
+    require(rejected, "semantic analysis must reject duplicate declarations in one scope");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -161,6 +197,8 @@ int main() {
         testShortCircuitBooleanConditions();
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
+        testLexicalShadowingAndScopeExit();
+        testDuplicateDeclarationInSameScopeRejected();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
