@@ -34,6 +34,8 @@ void report(Verification& out, const char* code, const char* message,
 const char* opName(Op op) noexcept {
     switch (op) {
     case Op::Constant: return "const";
+    case Op::Parameter: return "parameter";
+    case Op::Call: return "call";
     case Op::Add: return "add";
     case Op::Subtract: return "sub";
     case Op::Multiply: return "mul";
@@ -149,10 +151,21 @@ Verification verify(const Function& function) {
             }
             switch (ins.op) {
             case Op::Constant:
-                if (!ins.incoming.empty() || ins.lhs != 0 || ins.rhs != 0)
+                if (!ins.incoming.empty() || !ins.arguments.empty() || !ins.callee.empty() || ins.lhs != 0 || ins.rhs != 0)
                     report(out, "VCFG011", "constant has unexpected operands", block.id, i);
                 if (!fitsIntegerConstant(ins.type, ins.immediate))
                     report(out, "VCFG025", "constant value is invalid or outside its integer type range", block.id, i);
+                break;
+            case Op::Parameter:
+                if (ins.type != Type::I32 || ins.immediate < 0 || ins.immediate >= 8 ||
+                    ins.lhs != 0 || ins.rhs != 0 || !ins.arguments.empty() ||
+                    !ins.callee.empty() || !ins.incoming.empty())
+                    report(out, "VCFG028", "parameter requires an i32 argument index from 0 to 7", block.id, i);
+                break;
+            case Op::Call:
+                if (ins.type != Type::I32 || ins.callee.empty() || ins.arguments.size() > 8 ||
+                    ins.lhs != 0 || ins.rhs != 0 || !ins.incoming.empty())
+                    report(out, "VCFG029", "call requires a named callee, at most eight arguments and an i32 result", block.id, i);
                 break;
             case Op::Negate:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
@@ -244,6 +257,9 @@ Verification verify(const Function& function) {
                 }
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
+            } else if (ins.op == Op::Call) {
+                for (ValueId argument : ins.arguments)
+                    checkUse(argument, Type::I32, block.id, i, false);
             } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareNotEqual ||
                        ins.op == Op::CompareLess || ins.op == Op::CompareLessEqual) {
                 const auto lhs = definitions.find(ins.lhs);
@@ -251,7 +267,7 @@ Verification verify(const Function& function) {
                 checkUse(ins.lhs, operandType, block.id, i, false);
                 checkUse(ins.rhs, operandType, block.id, i, false);
             } else {
-                if (ins.op != Op::Constant) checkUse(ins.lhs, ins.type, block.id, i, false);
+                if (ins.op != Op::Constant && ins.op != Op::Parameter) checkUse(ins.lhs, ins.type, block.id, i, false);
                 if (ins.op == Op::Add || ins.op == Op::Subtract ||
                     ins.op == Op::Multiply || ins.op == Op::Divide || ins.op == Op::Remainder)
                     checkUse(ins.rhs, ins.type, block.id, i, false);
@@ -279,6 +295,15 @@ std::string format(const Function& function) {
         for (const auto& ins : block.instructions) {
             out += "  %" + std::to_string(ins.result) + " = ";
             if (ins.op == Op::Constant) out += "const " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
+            else if (ins.op == Op::Parameter) out += "parameter i32 " + std::to_string(ins.immediate);
+            else if (ins.op == Op::Call) {
+                out += "call i32 @" + ins.callee + "(";
+                for (std::size_t i = 0; i < ins.arguments.size(); ++i) {
+                    if (i) out += ", ";
+                    out += "%" + std::to_string(ins.arguments[i]);
+                }
+                out += ")";
+            }
             else if (ins.op == Op::Phi) {
                 out += "phi " + std::string(typeName(ins.type)) + " ";
                 for (std::size_t i = 0; i < ins.incoming.size(); ++i) {
@@ -352,6 +377,21 @@ ValueId Builder::constant(Type type, std::int64_t value) {
     if (!fitsIntegerConstant(type, value))
         throw std::invalid_argument("CFG builder: constant value is invalid or outside its integer type range");
     Instruction ins; ins.op = Op::Constant; ins.type = type; ins.immediate = value;
+    return define(std::move(ins));
+}
+
+ValueId Builder::parameter(Type type, std::uint32_t index) {
+    if (type != Type::I32 || index >= 8)
+        throw std::invalid_argument("CFG builder: parameters currently support i32 arguments 0 through 7");
+    Instruction ins; ins.op = Op::Parameter; ins.type = type; ins.immediate = index;
+    return define(std::move(ins));
+}
+ValueId Builder::call(Type type, std::string callee, std::vector<ValueId> arguments) {
+    if (type != Type::I32 || callee.empty() || arguments.size() > 8)
+        throw std::invalid_argument("CFG builder: calls currently require a named i32 function with at most eight arguments");
+    for (ValueId argument : arguments) requireValue(argument, Type::I32);
+    Instruction ins; ins.op = Op::Call; ins.type = type;
+    ins.callee = std::move(callee); ins.arguments = std::move(arguments);
     return define(std::move(ins));
 }
 ValueId Builder::negate(Type type, ValueId operand) {

@@ -44,12 +44,12 @@ std::uint32_t encodeS(std::int32_t imm, std::uint32_t rs2,
     return ((value >> 5U) << 25U) | (rs2 << 20U) | (rs1 << 15U) |
            (funct3 << 12U) | ((value & 0x1FU) << 7U) | opcode;
 }
-std::uint32_t encodeJal(std::int32_t offset) {
+std::uint32_t encodeJal(std::int32_t offset, std::uint32_t rd = 0U) {
     const auto value = static_cast<std::uint32_t>(offset);
     return (((value >> 20U) & 1U) << 31U) |
            (((value >> 1U) & 0x3FFU) << 21U) |
            (((value >> 11U) & 1U) << 20U) |
-           (((value >> 12U) & 0xFFU) << 12U) | 0x6FU;
+           (((value >> 12U) & 0xFFU) << 12U) | (rd << 7U) | 0x6FU;
 }
 std::uint32_t encodeBranch(std::int32_t offset, std::uint32_t rs1,
                            std::uint32_t rs2, std::uint32_t funct3) {
@@ -67,7 +67,7 @@ bool fitsSigned(std::int64_t value, unsigned bits) {
 }
 } // namespace
 
-CfgCodegenResult emitCfg(const Function& function) {
+CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
     CfgCodegenResult result;
     const auto verified = verify(function);
     if (!verified.valid()) {
@@ -99,16 +99,20 @@ CfgCodegenResult emitCfg(const Function& function) {
     std::unordered_map<ValueId, std::uint32_t> slots;
     std::uint32_t nextSlot = 0;
     std::uint32_t maxPhiCopies = 0;
+    bool hasCalls = false;
     for (const auto& block : function.blocks) {
         std::uint32_t phiCount = 0;
         for (const auto& instruction : block.instructions) {
             slots.emplace(instruction.result, nextSlot++ * 4U);
             if (instruction.op == Op::Phi) ++phiCount;
+            if (instruction.op == Op::Call) hasCalls = true;
         }
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
     const std::uint32_t scratchBase = nextSlot * 4U;
-    const std::uint32_t rawFrame = scratchBase + maxPhiCopies * 4U;
+    const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 4U + 7U) & ~7U;
+    const bool saveReturnAddress = returnsToCaller && hasCalls;
+    const std::uint32_t rawFrame = raOffset + (saveReturnAddress ? 8U : 0U);
     const std::uint32_t frame = (rawFrame + 15U) & ~15U;
     if (frame > 2032U) {
         result.diagnostics.push_back("VRCFG001: CFG stack frame exceeds the supported 2032-byte limit");
@@ -166,6 +170,7 @@ CfgCodegenResult emitCfg(const Function& function) {
     };
 
     if (frame != 0) emit(encodeI(-static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
+    if (saveReturnAddress) emit(encodeS(static_cast<std::int32_t>(raOffset), 1U, kSp, 3U, 0x23U));
 
     try {
         for (const auto& block : function.blocks) {
@@ -176,6 +181,16 @@ CfgCodegenResult emitCfg(const Function& function) {
                 case Op::Constant:
                     emitI32(kT0, static_cast<std::int32_t>(instruction.immediate));
                     emitStore(kT0, slots.at(instruction.result));
+                    break;
+                case Op::Parameter:
+                    emitStore(kA0 + static_cast<std::uint32_t>(instruction.immediate), slots.at(instruction.result));
+                    break;
+                case Op::Call:
+                    for (std::size_t i = 0; i < instruction.arguments.size(); ++i)
+                        emitLoad(kA0 + static_cast<std::uint32_t>(i), slots.at(instruction.arguments[i]));
+                    result.callRelocations.push_back({code.size(), instruction.callee});
+                    emit(encodeJal(0, 1U));
+                    emitStore(kA0, slots.at(instruction.result));
                     break;
                 case Op::Negate:
                     emitLoad(kT0, slots.at(instruction.lhs));
@@ -234,9 +249,10 @@ CfgCodegenResult emitCfg(const Function& function) {
                 emitJump(term.true_target);
             } else if (term.kind == TerminatorKind::Return) {
                 emitLoad(kA0, slots.at(term.return_value));
+                if (saveReturnAddress) emit(encodeI(static_cast<std::int32_t>(raOffset), kSp, 3U, 1U, 0x03U));
                 if (frame != 0) emit(encodeI(static_cast<std::int32_t>(frame), kSp, 0U, kSp, 0x13U));
-                emit(encodeI(0, kZero, 0U, kA7, 0x13U));
-                emit(0x00000073U);
+                if (returnsToCaller) emit(encodeI(0, 1U, 0U, kZero, 0x67U));
+                else { emit(encodeI(0, kZero, 0U, kA7, 0x13U)); emit(0x00000073U); }
             } else {
                 throw std::runtime_error("VRCFG006: only value-returning integer CFG functions are supported");
             }
@@ -269,6 +285,66 @@ CfgCodegenResult emitCfg(const Function& function) {
         result.instructions.clear();
         result.diagnostics.push_back(error.what());
     }
+    return result;
+}
+
+
+CfgCodegenResult emitModule(const std::vector<Function>& functions, const std::string& entryName) {
+    CfgCodegenResult result;
+    if (functions.empty()) {
+        result.diagnostics.push_back("VRCFG014: module must contain at least one function");
+        return result;
+    }
+    std::unordered_map<std::string, std::size_t> symbols;
+    for (std::size_t i = 0; i < functions.size(); ++i) {
+        if (functions[i].name.empty() || !symbols.emplace(functions[i].name, i).second) {
+            result.diagnostics.push_back("VRCFG015: module function names must be non-empty and unique");
+            return result;
+        }
+    }
+    if (!symbols.contains(entryName)) {
+        result.diagnostics.push_back("VRCFG016: module entry function was not found");
+        return result;
+    }
+    std::vector<std::size_t> order{symbols.at(entryName)};
+    for (std::size_t i = 0; i < functions.size(); ++i)
+        if (i != order.front()) order.push_back(i);
+    std::unordered_map<std::string, std::size_t> offsets;
+    for (std::size_t index : order) {
+        const Function& function = functions[index];
+        offsets.emplace(function.name, result.instructions.size());
+        auto emitted = emitCfg(function, function.name != entryName);
+        if (!emitted.valid()) {
+            result.diagnostics.insert(result.diagnostics.end(), emitted.diagnostics.begin(), emitted.diagnostics.end());
+            result.instructions.clear();
+            result.callRelocations.clear();
+            return result;
+        }
+        const std::size_t base = result.instructions.size();
+        result.instructions.insert(result.instructions.end(), emitted.instructions.begin(), emitted.instructions.end());
+        result.stackFrameBytes = std::max(result.stackFrameBytes, emitted.stackFrameBytes);
+        for (auto relocation : emitted.callRelocations) {
+            relocation.instruction += base;
+            result.callRelocations.push_back(std::move(relocation));
+        }
+    }
+    for (const auto& relocation : result.callRelocations) {
+        const auto target = offsets.find(relocation.symbol);
+        if (target == offsets.end()) {
+            result.diagnostics.push_back("VRCFG017: unresolved function symbol '" + relocation.symbol + "'");
+            result.instructions.clear();
+            return result;
+        }
+        const std::int64_t deltaBytes =
+            (static_cast<std::int64_t>(target->second) - static_cast<std::int64_t>(relocation.instruction)) * 4;
+        if (!fitsSigned(deltaBytes, 21)) {
+            result.diagnostics.push_back("VRCFG018: function call target exceeds RV64 JAL range");
+            result.instructions.clear();
+            return result;
+        }
+        result.instructions[relocation.instruction] = encodeJal(static_cast<std::int32_t>(deltaBytes), 1U);
+    }
+    result.callRelocations.clear();
     return result;
 }
 

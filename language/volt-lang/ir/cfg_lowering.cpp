@@ -64,11 +64,23 @@ public:
         current_ = builder_.createBlock();
     }
 
-    Function lower(const AstNode& body) {
+    Function lower(const AstNode& body, const AstNode* declaration = nullptr) {
         Environment values;
+        if (declaration != nullptr) {
+            std::uint32_t parameterIndex = 0;
+            for (const auto& child : declaration->children) {
+                if (child->kind != AstKind::ParameterDecl) continue;
+                if (child->children.size() != 1 ||
+                    child->children.front()->kind != AstKind::TypeExpr ||
+                    child->children.front()->value != "i32")
+                    throw std::invalid_argument("VCFGLOW041: RV64 function ABI currently supports i32 parameters only");
+                const ValueId value = builder_.parameter(kI32, parameterIndex++);
+                values.emplace(child->value, Binding{value, kI32, false});
+            }
+        }
         lowerBlock(body, values, true);
         if (!terminated_)
-            throw std::invalid_argument("VCFGLOW002: every reachable @main path must return");
+            throw std::invalid_argument("VCFGLOW002: every reachable function path must return");
         return builder_.finish();
     }
 
@@ -125,48 +137,15 @@ private:
             const auto found = functions_.find(name);
             if (found == functions_.end())
                 throw std::invalid_argument("VCFGLOW033: unknown function '" + name + "' during CFG lowering");
-            if (callStack_.contains(name))
-                throw std::invalid_argument("VCFGLOW034: recursive calls require the RV64 function ABI and are not yet supported by inline CFG lowering");
-            if (callStack_.size() >= 64)
-                throw std::invalid_argument("VCFGLOW035: nested function expansion exceeds 64 calls");
-
-            const AstNode& declaration = *found->second;
-            std::vector<const AstNode*> parameters;
-            const AstNode* body = nullptr;
-            bool returnsI32 = false;
-            bool sawResultType = false;
-            for (const auto& child : declaration.children) {
-                if (child->kind == AstKind::ParameterDecl) parameters.push_back(child.get());
-                else if (child->kind == AstKind::TypeExpr && !sawResultType) {
-                    sawResultType = true;
-                    returnsI32 = child->value == "i32";
-                } else if (child->kind == AstKind::BlockStmt) body = child.get();
-            }
-            if (!returnsI32 || body == nullptr || body->children.size() != 1 ||
-                body->children.front()->kind != AstKind::ReturnStmt ||
-                body->children.front()->children.size() != 1)
-                throw std::invalid_argument("VCFGLOW036: CFG inline subset requires an i32 function with exactly one return expression");
-            if (node.children.size() - 1 != parameters.size())
-                throw std::invalid_argument("VCFGLOW037: function '" + name + "' argument count mismatch during CFG lowering");
-
-            Environment local;
-            for (std::size_t i = 0; i < parameters.size(); ++i) {
-                const AstNode& parameter = *parameters[i];
-                if (parameter.children.size() != 1 ||
-                    parameter.children.front()->kind != AstKind::TypeExpr ||
-                    parameter.children.front()->value != "i32")
-                    throw std::invalid_argument("VCFGLOW038: CFG inline subset supports i32 parameters only");
-                const ValueId argument = expression(*node.children[i + 1], values);
+            std::vector<ValueId> arguments;
+            arguments.reserve(node.children.size() - 1);
+            for (std::size_t i = 1; i < node.children.size(); ++i) {
+                const ValueId argument = expression(*node.children[i], values);
                 if (builder_.valueType(argument) != kI32)
-                    throw std::invalid_argument("VCFGLOW039: CFG inline function arguments must be i32");
-                local.emplace(parameter.value, Binding{argument, kI32, false});
+                    throw std::invalid_argument("VCFGLOW039: RV64 ABI currently requires i32 arguments");
+                arguments.push_back(argument);
             }
-            callStack_.insert(name);
-            const ValueId result = expression(*body->children.front()->children.front(), local);
-            callStack_.erase(name);
-            if (builder_.valueType(result) != kI32)
-                throw std::invalid_argument("VCFGLOW040: CFG inline function must produce i32");
-            return result;
+            return builder_.call(kI32, name, std::move(arguments));
         }
         if (node.kind == AstKind::BinaryExpr) {
             if (node.children.size() != 2)
@@ -516,42 +495,55 @@ private:
 };
 } // namespace
 
-Function lowerAstToCfg(const frontend::AstProgram& program, std::string functionName) {
-    const auto ast = frontend::validateAst(program);
-    if (!ast.valid())
-        throw std::invalid_argument(ast.diagnostics.front().code + ": " + ast.diagnostics.front().message);
-    if (functionName.empty())
-        throw std::invalid_argument("VCFGLOW024: function name cannot be empty");
-
-    sema::BasicSemanticAnalyzer analyzer;
-    const auto semantic = analyzer.analyze(program);
-    if (!semantic.valid()) {
-        const auto found = std::find_if(semantic.diagnostics.begin(), semantic.diagnostics.end(),
-            [](const sema::Diagnostic& item) {
-                return item.severity == sema::Diagnostic::Severity::Error;
-            });
-        if (found != semantic.diagnostics.end())
-            throw std::invalid_argument(found->code + ": " + found->message);
-        throw std::invalid_argument("VCFGLOW025: semantic analysis rejected the source");
+std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program, std::string entryName) {
+    if (program.root == nullptr || program.root->kind != AstKind::Program)
+        throw std::invalid_argument("VCFGLOW025: expected a Program AST root");
+    sema::BasicSemanticAnalyzer semanticAnalyzer;
+    const auto semantic = semanticAnalyzer.analyze(program, {true, {}});
+    for (const auto& diagnostic : semantic.diagnostics) {
+        if (diagnostic.severity == sema::Diagnostic::Severity::Error)
+            throw std::invalid_argument(diagnostic.code + ": " + diagnostic.message);
     }
-
-    const AstNode& root = *program.root;
     const AstNode* main = nullptr;
     std::unordered_map<std::string, const AstNode*> functions;
-    for (const auto& child : root.children) {
+    std::vector<const AstNode*> declarations;
+    for (const auto& child : program.root->children) {
         if (child->kind == AstKind::MainDecl) {
             if (main != nullptr)
                 throw std::invalid_argument("VCFGLOW026: exactly one @main declaration is required");
             main = child.get();
         } else if (child->kind == AstKind::FunctionDecl) {
-            functions.emplace(child->value, child.get());
+            if (!functions.emplace(child->value, child.get()).second)
+                throw std::invalid_argument("VCFGLOW042: duplicate function declaration in CFG module");
+            declarations.push_back(child.get());
         } else {
-            throw std::invalid_argument("VCFGLOW026: CFG inline subset accepts only function declarations and @main");
+            throw std::invalid_argument("VCFGLOW026: CFG module accepts only function declarations and @main");
         }
     }
     if (main == nullptr || main->children.size() != 1)
         throw std::invalid_argument("VCFGLOW026: expected one @main block and optional function declarations");
-    AstCfgLowerer lowerer(std::move(functionName), std::move(functions));
-    return lowerer.lower(*main->children.front());
+
+    std::vector<Function> module;
+    AstCfgLowerer mainLowerer(entryName, functions);
+    module.push_back(mainLowerer.lower(*main->children.front()));
+    for (const AstNode* declaration : declarations) {
+        const AstNode* body = nullptr;
+        bool returnsI32 = false;
+        for (const auto& child : declaration->children) {
+            if (child->kind == AstKind::TypeExpr) returnsI32 = child->value == "i32";
+            else if (child->kind == AstKind::BlockStmt) body = child.get();
+        }
+        if (!returnsI32 || body == nullptr)
+            throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32 result and a body");
+        AstCfgLowerer functionLowerer(declaration->value, functions);
+        module.push_back(functionLowerer.lower(*body, declaration));
+    }
+    return module;
 }
+
+Function lowerAstToCfg(const frontend::AstProgram& program, std::string functionName) {
+    auto module = lowerAstModuleToCfg(program, std::move(functionName));
+    return std::move(module.front());
+}
+
 } // namespace volt::ir::cfg

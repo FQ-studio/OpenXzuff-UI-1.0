@@ -13,7 +13,7 @@ using BlockId = std::uint32_t;
 using ValueId = std::uint32_t;
 
 enum class Op : std::uint8_t {
-    Constant, Add, Subtract, Multiply, Divide, Remainder, Negate, CompareEqual, CompareNotEqual, CompareLess, CompareLessEqual, Phi
+    Constant, Parameter, Call, Add, Subtract, Multiply, Divide, Remainder, Negate, CompareEqual, CompareNotEqual, CompareLess, CompareLessEqual, Phi
 };
 enum class TerminatorKind : std::uint8_t { None, Branch, ConditionalBranch, Return, ReturnVoid };
 
@@ -25,6 +25,8 @@ struct Instruction {
     ValueId lhs = 0;
     ValueId rhs = 0;
     std::int64_t immediate = 0;
+    std::string callee;
+    std::vector<ValueId> arguments;
     std::vector<PhiIncoming> incoming;
 };
 struct Terminator {
@@ -65,6 +67,8 @@ public:
     [[nodiscard]] BlockId createBlock();
     void setInsertPoint(BlockId block);
     [[nodiscard]] ValueId constant(Type type, std::int64_t value);
+    [[nodiscard]] ValueId parameter(Type type, std::uint32_t index);
+    [[nodiscard]] ValueId call(Type type, std::string callee, std::vector<ValueId> arguments);
     [[nodiscard]] ValueId negate(Type type, ValueId operand);
     [[nodiscard]] ValueId binary(Op op, Type type, ValueId lhs, ValueId rhs);
     [[nodiscard]] ValueId compare(Op op, ValueId lhs, ValueId rhs);
