@@ -404,6 +404,27 @@ set_tests_properties(volt-check-basic-function-inline PROPERTIES
     PASS_REGULAR_EXPRESSION "Volt Lang check: PASS"
 )
 
+# End-to-end validation for void function calls and returns through the RV64 ABI.
+add_test(NAME volt-compiler-basic-void-function
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT=$<TARGET_FILE:volt-compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_void_function_call.xl
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/basic_void_function_call.exl
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake
+)
+add_test(NAME volt-basic-void-function-executable-validation
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_void_function_call.exl 0 void-call
+)
+set_tests_properties(volt-basic-void-function-executable-validation PROPERTIES
+    DEPENDS volt-compiler-basic-void-function
+)
+add_test(NAME volt-check-basic-void-function
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_void_function_call.xl
+)
+set_tests_properties(volt-check-basic-void-function PROPERTIES
+    PASS_REGULAR_EXPRESSION "Volt Lang check: PASS"
+)
+
 # End-to-end compiler and checker path for runtime locals and CFG control flow.
 add_test(NAME volt-check-basic-cfg-control-flow
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl)
