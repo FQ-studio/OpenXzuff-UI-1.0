@@ -204,18 +204,20 @@ void testShadowedBindingOnLoopExit() {
     const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
     require(volt::ir::cfg::verify(function).valid(), "shadowed loop-exit CFG must verify");
     bool returnsOuter = false;
-    for (const auto& block : function.blocks) {
-        if (block.terminator.kind != volt::ir::cfg::TerminatorKind::Return) continue;
-        for (const auto& instruction : block.instructions) {
-            if (instruction.op == volt::ir::cfg::Op::Phi &&
-                instruction.result == block.terminator.return_value) {
-                for (const auto& incoming : instruction.incoming) {
-                    for (const auto& definitionBlock : function.blocks)
-                        for (const auto& value : definitionBlock.instructions)
-                            if (value.result == incoming.value &&
-                                value.op == volt::ir::cfg::Op::Constant && value.immediate == 1)
-                                returnsOuter = true;
-                }
+    volt::ir::cfg::ValueId returned = 0;
+    for (const auto& block : function.blocks)
+        if (block.terminator.kind == volt::ir::cfg::TerminatorKind::Return)
+            returned = block.terminator.return_value;
+    for (const auto& definitionBlock : function.blocks) {
+        for (const auto& instruction : definitionBlock.instructions) {
+            if (instruction.op != volt::ir::cfg::Op::Phi || instruction.result != returned)
+                continue;
+            for (const auto& incoming : instruction.incoming) {
+                for (const auto& sourceBlock : function.blocks)
+                    for (const auto& value : sourceBlock.instructions)
+                        if (value.result == incoming.value &&
+                            value.op == volt::ir::cfg::Op::Constant && value.immediate == 1)
+                            returnsOuter = true;
             }
         }
     }
