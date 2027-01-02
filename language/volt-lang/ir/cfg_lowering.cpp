@@ -58,7 +58,9 @@ struct LoopState {
 
 class AstCfgLowerer final {
 public:
-    explicit AstCfgLowerer(std::string name) : builder_(std::move(name)) {
+    AstCfgLowerer(std::string name,
+                  std::unordered_map<std::string, const AstNode*> functions)
+        : builder_(std::move(name)), functions_(std::move(functions)) {
         current_ = builder_.createBlock();
     }
 
@@ -115,6 +117,56 @@ private:
                 return builder_.compare(Op::CompareEqual, operand, falseValue);
             }
             throw std::invalid_argument("VCFGLOW005: unsupported unary operator '" + node.value + "'");
+        }
+        if (node.kind == AstKind::CallExpr) {
+            if (node.children.empty() || node.children.front()->kind != AstKind::IdentifierExpr)
+                throw std::invalid_argument("VCFGLOW032: only direct calls to local Volt functions can be lowered");
+            const std::string& name = node.children.front()->value;
+            const auto found = functions_.find(name);
+            if (found == functions_.end())
+                throw std::invalid_argument("VCFGLOW033: unknown function '" + name + "' during CFG lowering");
+            if (callStack_.contains(name))
+                throw std::invalid_argument("VCFGLOW034: recursive calls require the RV64 function ABI and are not yet supported by inline CFG lowering");
+            if (callStack_.size() >= 64)
+                throw std::invalid_argument("VCFGLOW035: nested function expansion exceeds 64 calls");
+
+            const AstNode& declaration = *found->second;
+            std::vector<const AstNode*> parameters;
+            const AstNode* body = nullptr;
+            bool returnsI32 = false;
+            bool sawResultType = false;
+            for (const auto& child : declaration.children) {
+                if (child->kind == AstKind::ParameterDecl) parameters.push_back(child.get());
+                else if (child->kind == AstKind::TypeExpr && !sawResultType) {
+                    sawResultType = true;
+                    returnsI32 = child->value == "i32";
+                } else if (child->kind == AstKind::BlockStmt) body = child.get();
+            }
+            if (!returnsI32 || body == nullptr || body->children.size() != 1 ||
+                body->children.front()->kind != AstKind::ReturnStmt ||
+                body->children.front()->children.size() != 1)
+                throw std::invalid_argument("VCFGLOW036: CFG inline subset requires an i32 function with exactly one return expression");
+            if (node.children.size() - 1 != parameters.size())
+                throw std::invalid_argument("VCFGLOW037: function '" + name + "' argument count mismatch during CFG lowering");
+
+            Environment local;
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const AstNode& parameter = *parameters[i];
+                if (parameter.children.size() != 1 ||
+                    parameter.children.front()->kind != AstKind::TypeExpr ||
+                    parameter.children.front()->value != "i32")
+                    throw std::invalid_argument("VCFGLOW038: CFG inline subset supports i32 parameters only");
+                const ValueId argument = expression(*node.children[i + 1], values);
+                if (builder_.valueType(argument) != kI32)
+                    throw std::invalid_argument("VCFGLOW039: CFG inline function arguments must be i32");
+                local.emplace(parameter.value, Binding{argument, kI32, false});
+            }
+            callStack_.insert(name);
+            const ValueId result = expression(*body->children.front()->children.front(), local);
+            callStack_.erase(name);
+            if (builder_.valueType(result) != kI32)
+                throw std::invalid_argument("VCFGLOW040: CFG inline function must produce i32");
+            return result;
         }
         if (node.kind == AstKind::BinaryExpr) {
             if (node.children.size() != 2)
@@ -455,6 +507,8 @@ private:
     }
 
     Builder builder_;
+    std::unordered_map<std::string, const AstNode*> functions_;
+    std::unordered_set<std::string> callStack_;
     BlockId current_ = 0;
     bool terminated_ = false;
     std::vector<LoopState*> loops_;
@@ -482,10 +536,22 @@ Function lowerAstToCfg(const frontend::AstProgram& program, std::string function
     }
 
     const AstNode& root = *program.root;
-    if (root.children.size() != 1 || root.children.front()->kind != AstKind::MainDecl ||
-        root.children.front()->children.size() != 1)
-        throw std::invalid_argument("VCFGLOW026: expected one @main block and no other top-level declarations");
-    AstCfgLowerer lowerer(std::move(functionName));
-    return lowerer.lower(*root.children.front()->children.front());
+    const AstNode* main = nullptr;
+    std::unordered_map<std::string, const AstNode*> functions;
+    for (const auto& child : root.children) {
+        if (child->kind == AstKind::MainDecl) {
+            if (main != nullptr)
+                throw std::invalid_argument("VCFGLOW026: exactly one @main declaration is required");
+            main = child.get();
+        } else if (child->kind == AstKind::FunctionDecl) {
+            functions.emplace(child->value, child.get());
+        } else {
+            throw std::invalid_argument("VCFGLOW026: CFG inline subset accepts only function declarations and @main");
+        }
+    }
+    if (main == nullptr || main->children.size() != 1)
+        throw std::invalid_argument("VCFGLOW026: expected one @main block and optional function declarations");
+    AstCfgLowerer lowerer(std::move(functionName), std::move(functions));
+    return lowerer.lower(*main->children.front());
 }
 } // namespace volt::ir::cfg
