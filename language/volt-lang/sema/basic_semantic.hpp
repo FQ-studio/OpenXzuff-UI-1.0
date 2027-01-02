@@ -43,6 +43,7 @@ private:
     void collectFunction(const frontend::AstNode& node);
     void analyzeFunction(const frontend::AstNode& node);
     void analyzeMain(const frontend::AstNode& node);
+    [[nodiscard]] bool alwaysReturns(const frontend::AstNode& node) const noexcept;
     void reportError(std::string code, std::string message,
                      const frontend::AstNode& node);
     void reportWarning(std::string code, std::string message,
