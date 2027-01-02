@@ -387,6 +387,29 @@ void testRecursiveFunctionCallsUseTheAbi() {
     const auto emitted = volt::backend::rv64::emitModule(module);
     require(emitted.valid(), "recursive direct calls must link through the RV64 ABI");
 }
+void testVoidFunctionCallAbi() {
+    auto parsed = parse(R"(function consume(value: i32) returns void {
+        return;
+    }
+    @main {
+        consume(42);
+        return 0;
+    })");
+    require(parsed.valid(), "void function-call sample must parse");
+    const auto module = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(module.size() == 2, "void module must lower entry and void function");
+    std::size_t voidCalls = 0;
+    for (const auto& function : module) {
+        require(volt::ir::cfg::verify(function).valid(), "void function CFG must verify");
+        for (const auto& block : function.blocks)
+            for (const auto& instruction : block.instructions)
+                if (instruction.op == volt::ir::cfg::Op::CallVoid) ++voidCalls;
+    }
+    require(voidCalls == 1, "standalone void call must remain a side-effecting CFG instruction");
+    const auto emitted = volt::backend::rv64::emitModule(module);
+    require(emitted.valid(), "RV64 module must link void calls and void returns");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -419,6 +442,7 @@ int main() {
         testImmutableConstantAssignmentRejected();
         testRuntimeValueDependentFunctionCallAbi();
         testRecursiveFunctionCallsUseTheAbi();
+        testVoidFunctionCallAbi();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
