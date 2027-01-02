@@ -2,6 +2,7 @@
 
 #include "cfg.hpp"
 #include "../frontend/ast.hpp"
+#include "../module/module_resolver.hpp"
 
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@ namespace volt::ir::cfg {
 [[nodiscard]] Function lowerAstToCfg(const frontend::AstProgram& program,
                                      std::string functionName = "main");
 [[nodiscard]] std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
-                                                        std::string entryName = "main");
+                                                        std::string entryName = "main",
+                                                        const module::Resolution* resolution = nullptr);
 
 } // namespace volt::ir::cfg
