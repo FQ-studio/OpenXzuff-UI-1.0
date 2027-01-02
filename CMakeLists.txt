@@ -369,6 +369,19 @@ target_link_libraries(volt-check PRIVATE volt-basic-sema volt-module-resolver)
 add_test(NAME volt-check-basic-module
     COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_module.xl
 )
+
+# End-to-end imported module signature checking through the real Coder Checker.
+add_test(NAME volt-check-imported-function-valid
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/module_import/main_valid.xl
+)
+add_test(NAME volt-check-imported-function-rejects-argument-type
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/module_import/main_invalid_argument.xl
+)
+set_tests_properties(volt-check-imported-function-rejects-argument-type PROPERTIES WILL_FAIL TRUE)
+add_test(NAME volt-check-imported-function-rejects-arity
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/module_import/main_invalid_arity.xl
+)
+set_tests_properties(volt-check-imported-function-rejects-arity PROPERTIES WILL_FAIL TRUE)
 add_test(NAME volt-check-basic-rejects-immutable
     COMMAND volt-check --json ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_immutable_error.xl
 )
