@@ -20,6 +20,24 @@ volt::frontend::ParseResult parse(const std::string& source) {
     return parser.parse();
 }
 
+void testI64FunctionLowersAndEmits() {
+    auto parsed = parse(R"(function widen(value: i64) returns i64 {
+        return value + 5000000000;
+    }
+    @main { return 0; })");
+    require(parsed.valid(), "i64 function source must parse");
+    const auto checked = [&] {
+        volt::sema::BasicSemanticAnalyzer analyzer;
+        return analyzer.analyze(parsed.program);
+    }();
+    require(checked.valid(), "i64 parameter, literal and result must pass semantic analysis");
+    const auto functions = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(functions.size() == 2, "i64 module must lower entry and function");
+    require(volt::ir::cfg::verify(functions[1]).valid(), "i64 function CFG must verify");
+    const auto emitted = volt::backend::rv64::emitModule(functions);
+    require(emitted.valid(), "i64 Volt function must link into RV64 module code");
+}
+
 void testImportedFunctionLowersAndLinksIntoModule() {
     auto entry = parse(R"(module App.Main;
         import Math.Basic as Math;
@@ -476,6 +494,7 @@ void testSemanticGateRejectsBreakOutsideLoop() {
 
 int main() {
     try {
+        testI64FunctionLowersAndEmits();
         testImportedFunctionLowersAndLinksIntoModule();
         testIfElsePhi();
         testWhileBreakContinueAndLoopPhi();

@@ -282,6 +282,20 @@ function same(value: i32) returns i32 { return value + 1; }
     if (!resolvedImport.valid())
         return fail("module resolver exports feed imported function type checking");
 
+    const auto i64Function = analyze(R"(function widen(value: i64) returns i64 {
+        return value + 5000000000;
+    }
+    @main { return 0; })");
+    if (!i64Function.valid())
+        return fail("i64 function parameters, literals and return types are semantically valid");
+
+    const auto i64Minimum = analyze(R"(function minimum() returns i64 {
+        return -9223372036854775808;
+    }
+    @main { return 0; })");
+    if (!i64Minimum.valid())
+        return fail("minimum signed i64 literal is valid only under unary negation");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }
