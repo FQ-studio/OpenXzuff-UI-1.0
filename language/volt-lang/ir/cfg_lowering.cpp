@@ -2,6 +2,7 @@
 
 #include "../frontend/ast_validation.hpp"
 #include "../sema/basic_semantic.hpp"
+#include "../module/module_resolver.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -59,8 +60,10 @@ struct LoopState {
 class AstCfgLowerer final {
 public:
     AstCfgLowerer(std::string name,
-                  std::unordered_map<std::string, const AstNode*> functions)
-        : builder_(std::move(name)), functions_(std::move(functions)) {
+                  std::unordered_map<std::string, const AstNode*> functions,
+                  std::unordered_map<std::string, std::string> importedSymbols = {})
+        : builder_(std::move(name)), functions_(std::move(functions)),
+          importedSymbols_(std::move(importedSymbols)) {
         current_ = builder_.createBlock();
     }
 
@@ -131,12 +134,25 @@ private:
             throw std::invalid_argument("VCFGLOW005: unsupported unary operator '" + node.value + "'");
         }
         if (node.kind == AstKind::CallExpr) {
-            if (node.children.empty() || node.children.front()->kind != AstKind::IdentifierExpr)
-                throw std::invalid_argument("VCFGLOW032: only direct calls to local Volt functions can be lowered");
-            const std::string& name = node.children.front()->value;
-            const auto found = functions_.find(name);
-            if (found == functions_.end())
-                throw std::invalid_argument("VCFGLOW033: unknown function '" + name + "' during CFG lowering");
+            if (node.children.empty())
+                throw std::invalid_argument("VCFGLOW032: call expression has no callee");
+            std::string symbol;
+            const AstNode& callee = *node.children.front();
+            if (callee.kind == AstKind::IdentifierExpr) {
+                const auto found = functions_.find(callee.value);
+                if (found == functions_.end())
+                    throw std::invalid_argument("VCFGLOW033: unknown function '" + callee.value + "' during CFG lowering");
+                symbol = callee.value;
+            } else if (callee.kind == AstKind::MemberExpr && !callee.children.empty() &&
+                       callee.children.front()->kind == AstKind::IdentifierExpr) {
+                const std::string key = callee.children.front()->value + "." + callee.value;
+                const auto found = importedSymbols_.find(key);
+                if (found == importedSymbols_.end())
+                    throw std::invalid_argument("VCFGLOW044: unresolved imported function '" + key + "' during CFG lowering");
+                symbol = found->second;
+            } else {
+                throw std::invalid_argument("VCFGLOW032: unsupported call target during CFG lowering");
+            }
             std::vector<ValueId> arguments;
             arguments.reserve(node.children.size() - 1);
             for (std::size_t i = 1; i < node.children.size(); ++i) {
@@ -145,7 +161,7 @@ private:
                     throw std::invalid_argument("VCFGLOW039: RV64 ABI currently requires i32 arguments");
                 arguments.push_back(argument);
             }
-            return builder_.call(kI32, name, std::move(arguments));
+            return builder_.call(kI32, std::move(symbol), std::move(arguments));
         }
         if (node.kind == AstKind::BinaryExpr) {
             if (node.children.size() != 2)
@@ -487,6 +503,7 @@ private:
 
     Builder builder_;
     std::unordered_map<std::string, const AstNode*> functions_;
+    std::unordered_map<std::string, std::string> importedSymbols_;
     std::unordered_set<std::string> callStack_;
     BlockId current_ = 0;
     bool terminated_ = false;
@@ -495,50 +512,122 @@ private:
 };
 } // namespace
 
-std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program, std::string entryName) {
+namespace {
+std::string moduleFunctionSymbol(const std::string& moduleName, const std::string& functionName) {
+    std::string symbol = "__volt_mod_";
+    for (const unsigned char ch : moduleName)
+        symbol.push_back((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                         (ch >= '0' && ch <= '9') ? static_cast<char>(ch) : '_');
+    symbol += "__" + functionName;
+    return symbol;
+}
+
+std::string importQualifier(const AstNode& import) {
+    if (!import.children.empty()) return import.children.front()->value;
+    const auto separator = import.value.find_last_of('.');
+    return import.value.substr(separator == std::string::npos ? 0 : separator + 1);
+}
+
+std::unordered_map<std::string, std::string> importedSymbolsFor(
+    const frontend::AstProgram& source, const module::Resolution* resolution) {
+    std::unordered_map<std::string, std::string> symbols;
+    if (resolution == nullptr || source.root == nullptr) return symbols;
+    for (const auto& child : source.root->children) {
+        if (child->kind != AstKind::ImportDecl) continue;
+        const auto imported = std::find_if(resolution->modules.begin(), resolution->modules.end(),
+            [&](const auto& candidate) { return candidate.name == child->value; });
+        if (imported == resolution->modules.end()) continue;
+        const std::string qualifier = importQualifier(*child);
+        for (const auto& function : imported->functions)
+            symbols.emplace(qualifier + "." + function.name,
+                            moduleFunctionSymbol(imported->name, function.name));
+    }
+    return symbols;
+}
+} // namespace
+
+std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
+                                          std::string entryName,
+                                          const module::Resolution* resolution) {
     if (program.root == nullptr || program.root->kind != AstKind::Program)
         throw std::invalid_argument("VCFGLOW025: expected a Program AST root");
+    sema::BasicSemanticOptions entryOptions{true, {}};
+    if (resolution != nullptr)
+        entryOptions.importedFunctions = sema::collectImportedFunctionInterfaces(program, *resolution);
     sema::BasicSemanticAnalyzer semanticAnalyzer;
-    const auto semantic = semanticAnalyzer.analyze(program, {true, {}});
+    const auto semantic = semanticAnalyzer.analyze(program, std::move(entryOptions));
     for (const auto& diagnostic : semantic.diagnostics) {
         if (diagnostic.severity == sema::Diagnostic::Severity::Error)
             throw std::invalid_argument(diagnostic.code + ": " + diagnostic.message);
     }
+
     const AstNode* main = nullptr;
-    std::unordered_map<std::string, const AstNode*> functions;
-    std::vector<const AstNode*> declarations;
+    std::unordered_map<std::string, const AstNode*> entryFunctions;
+    std::vector<const AstNode*> entryDeclarations;
     for (const auto& child : program.root->children) {
         if (child->kind == AstKind::MainDecl) {
             if (main != nullptr)
                 throw std::invalid_argument("VCFGLOW026: exactly one @main declaration is required");
             main = child.get();
         } else if (child->kind == AstKind::FunctionDecl) {
-            if (!functions.emplace(child->value, child.get()).second)
+            if (!entryFunctions.emplace(child->value, child.get()).second)
                 throw std::invalid_argument("VCFGLOW042: duplicate function declaration in CFG module");
-            declarations.push_back(child.get());
-        } else {
-            throw std::invalid_argument("VCFGLOW026: CFG module accepts only function declarations and @main");
+            entryDeclarations.push_back(child.get());
+        } else if (child->kind != AstKind::ImportDecl && child->kind != AstKind::ModuleDecl) {
+            throw std::invalid_argument("VCFGLOW026: unsupported top-level declaration in CFG module");
         }
     }
     if (main == nullptr || main->children.size() != 1)
         throw std::invalid_argument("VCFGLOW026: expected one @main block and optional function declarations");
 
-    std::vector<Function> module;
-    AstCfgLowerer mainLowerer(entryName, functions);
-    module.push_back(mainLowerer.lower(*main->children.front()));
-    for (const AstNode* declaration : declarations) {
+    std::vector<Function> moduleFunctions;
+    AstCfgLowerer mainLowerer(entryName, entryFunctions, importedSymbolsFor(program, resolution));
+    moduleFunctions.push_back(mainLowerer.lower(*main->children.front()));
+
+    const auto lowerDeclaration = [&](const AstNode& declaration, const std::string& symbol,
+                                      const frontend::AstProgram& source,
+                                      const std::unordered_map<std::string, const AstNode*>& localFunctions) {
         const AstNode* body = nullptr;
         bool returnsI32 = false;
-        for (const auto& child : declaration->children) {
+        for (const auto& child : declaration.children) {
             if (child->kind == AstKind::TypeExpr) returnsI32 = child->value == "i32";
             else if (child->kind == AstKind::BlockStmt) body = child.get();
         }
         if (!returnsI32 || body == nullptr)
             throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32 result and a body");
-        AstCfgLowerer functionLowerer(declaration->value, functions);
-        module.push_back(functionLowerer.lower(*body, declaration));
+        AstCfgLowerer functionLowerer(symbol, localFunctions, importedSymbolsFor(source, resolution));
+        moduleFunctions.push_back(functionLowerer.lower(*body, &declaration));
+    };
+
+    for (const AstNode* declaration : entryDeclarations)
+        lowerDeclaration(*declaration, declaration->value, program, entryFunctions);
+
+    if (resolution != nullptr) {
+        for (const auto& resolved : resolution->modules) {
+            if (!resolved.ast || resolved.ast->root == nullptr) continue;
+            const auto& source = *resolved.ast;
+            sema::BasicSemanticOptions moduleOptions{false, resolved.path.generic_string()};
+            moduleOptions.importedFunctions = sema::collectImportedFunctionInterfaces(source, *resolution);
+            sema::BasicSemanticAnalyzer moduleAnalyzer;
+            const auto moduleSemantic = moduleAnalyzer.analyze(source, std::move(moduleOptions));
+            for (const auto& diagnostic : moduleSemantic.diagnostics) {
+                if (diagnostic.severity == sema::Diagnostic::Severity::Error)
+                    throw std::invalid_argument(diagnostic.code + ": " + diagnostic.message);
+            }
+            std::unordered_map<std::string, const AstNode*> localFunctions;
+            std::vector<const AstNode*> declarations;
+            for (const auto& child : source.root->children) {
+                if (child->kind != AstKind::FunctionDecl) continue;
+                if (!localFunctions.emplace(child->value, child.get()).second)
+                    throw std::invalid_argument("VCFGLOW042: duplicate function declaration in imported module");
+                declarations.push_back(child.get());
+            }
+            for (const AstNode* declaration : declarations)
+                lowerDeclaration(*declaration, moduleFunctionSymbol(resolved.name, declaration->value),
+                                 source, localFunctions);
+        }
     }
-    return module;
+    return moduleFunctions;
 }
 
 Function lowerAstToCfg(const frontend::AstProgram& program, std::string functionName) {
