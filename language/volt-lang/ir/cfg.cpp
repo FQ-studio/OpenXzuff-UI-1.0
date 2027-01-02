@@ -291,7 +291,7 @@ Verification verify(const Function& function) {
                 report(out, "VCFG023", "value return requires a value matching the function result type", block.id);
             else checkUse(term.return_value, term.return_type, block.id, block.instructions.size(), false);
         } else if (term.kind == TerminatorKind::ReturnVoid) {
-            if (term.return_value != 0 || term.return_type != Type::Invalid || function.returnType != Type::Void)
+            if (term.return_value != 0 || term.return_type != Type::Invalid || function.returnType != Type::Invalid)
                 report(out, "VCFG024", "void return requires a void function and cannot carry a value or type", block.id);
         }
     }
