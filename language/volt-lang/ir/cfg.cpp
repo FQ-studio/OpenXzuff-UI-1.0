@@ -395,9 +395,13 @@ ValueId Builder::parameter(Type type, std::uint32_t index) {
     return define(std::move(ins));
 }
 ValueId Builder::call(Type type, std::string callee, std::vector<ValueId> arguments) {
-    if (type != Type::I32 || callee.empty() || arguments.size() > 256)
-        throw std::invalid_argument("CFG builder: calls require a named i32 function with at most 256 arguments");
-    for (ValueId argument : arguments) requireValue(argument, Type::I32);
+    if ((type != Type::I32 && type != Type::I64) || callee.empty() || arguments.size() > 256)
+        throw std::invalid_argument("CFG builder: calls require a named i32/i64 function with at most 256 arguments");
+    for (ValueId argument : arguments) {
+        const auto found = values_.find(argument);
+        if (found == values_.end() || (found->second != Type::I32 && found->second != Type::I64))
+            throw std::invalid_argument("CFG builder: call arguments must be i32 or i64 values");
+    }
     Instruction ins; ins.op = Op::Call; ins.type = type;
     ins.callee = std::move(callee); ins.arguments = std::move(arguments);
     return define(std::move(ins));

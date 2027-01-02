@@ -184,7 +184,7 @@ private:
                     }
                 }
             }
-            if (!parameterTypes.empty() && parameterTypes.size() != node.children.size() - 1)
+            if (targetDeclaration != nullptr && parameterTypes.size() != node.children.size() - 1)
                 throw std::invalid_argument("VCFGLOW048: call argument count does not match callee signature");
             std::vector<ValueId> arguments;
             arguments.reserve(node.children.size() - 1);
@@ -193,7 +193,7 @@ private:
                 const Type argumentType = builder_.valueType(argument);
                 if (argumentType != kI32 && argumentType != kI64)
                     throw std::invalid_argument("VCFGLOW039: RV64 ABI supports i32 and i64 arguments only");
-                if (!parameterTypes.empty() && argumentType != parameterTypes[i - 1])
+                if (targetDeclaration != nullptr && argumentType != parameterTypes[i - 1])
                     throw std::invalid_argument("VCFGLOW049: call argument type does not match callee parameter");
                 arguments.push_back(argument);
             }
