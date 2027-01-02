@@ -460,6 +460,16 @@ target_link_libraries(volt-ir-cfg-test PRIVATE volt-ir-cfg)
 target_compile_options(volt-ir-cfg-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-control-flow-ir COMMAND volt-ir-cfg-test)
 
+# Verified CFG constant folding for integer arithmetic and comparisons.
+add_library(volt-ir-cfg-optimizer language/volt-lang/ir/cfg_optimizer.cpp)
+target_include_directories(volt-ir-cfg-optimizer PUBLIC language/volt-lang/ir)
+target_link_libraries(volt-ir-cfg-optimizer PUBLIC volt-ir-cfg)
+target_compile_options(volt-ir-cfg-optimizer PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_executable(volt-ir-cfg-optimizer-test language/volt-lang/ir/cfg_optimizer_test.cpp)
+target_link_libraries(volt-ir-cfg-optimizer-test PRIVATE volt-ir-cfg-optimizer)
+target_compile_options(volt-ir-cfg-optimizer-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-cfg-constant-folding COMMAND volt-ir-cfg-optimizer-test)
+
 # AST-to-CFG lowering for Volt Basic control flow and loop-carried SSA values.
 add_library(volt-ir-cfg-lowering language/volt-lang/ir/cfg_lowering.cpp)
 target_include_directories(volt-ir-cfg-lowering PUBLIC
