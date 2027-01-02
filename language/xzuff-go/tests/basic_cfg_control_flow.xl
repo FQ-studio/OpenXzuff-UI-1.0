@@ -16,6 +16,9 @@
     if not ready {
         ready = true;
     }
+    while ready {
+        ready = false;
+    }
     if ready {
         count = count + 0;
     }
