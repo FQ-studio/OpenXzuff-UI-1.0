@@ -1,7 +1,9 @@
 @main {
+    constant step: i32 = 1;
+    constant enabled: bool = true;
     variable count: i32 = 0;
     while count < 5 and count != 6 {
-        count = count + 1;
+        count = count + step;
         if count == 3 {
             break;
         } else {
@@ -22,7 +24,7 @@
     if ready {
         count = count + 0;
     }
-    variable gate: bool = ready or not ready;
+    variable gate: bool = ready or enabled;
     gate = gate and (count >= 0);
     if gate {
         count = count + 0;
