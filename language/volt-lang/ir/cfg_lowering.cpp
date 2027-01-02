@@ -43,6 +43,11 @@ std::int64_t integerLiteral(const AstNode& node) {
     return value;
 }
 
+struct FunctionSignature {
+    std::vector<Type> parameterTypes;
+    Type resultType = kI32;
+};
+
 struct EdgeState {
     BlockId predecessor = 0;
     Environment values;
@@ -60,9 +65,11 @@ class AstCfgLowerer final {
 public:
     AstCfgLowerer(std::string name,
                   std::unordered_map<std::string, const AstNode*> functions,
-                  std::unordered_map<std::string, std::string> importedSymbols = {})
+                  std::unordered_map<std::string, std::string> importedSymbols = {},
+                  std::unordered_map<std::string, FunctionSignature> importedSignatures = {})
         : builder_(std::move(name)), functions_(std::move(functions)),
-          importedSymbols_(std::move(importedSymbols)) {
+          importedSymbols_(std::move(importedSymbols)),
+          importedSignatures_(std::move(importedSignatures)) {
         current_ = builder_.createBlock();
     }
 
@@ -166,11 +173,21 @@ private:
                 throw std::invalid_argument("VCFGLOW032: unsupported call target during CFG lowering");
             }
             const AstNode* targetDeclaration = nullptr;
+            const FunctionSignature* importedSignature = nullptr;
             if (callee.kind == AstKind::IdentifierExpr) {
                 targetDeclaration = functions_.at(callee.value);
+            } else if (callee.kind == AstKind::MemberExpr && !callee.children.empty() &&
+                       callee.children.front()->kind == AstKind::IdentifierExpr) {
+                const std::string key = callee.children.front()->value + "." + callee.value;
+                const auto found = importedSignatures_.find(key);
+                if (found != importedSignatures_.end()) importedSignature = &found->second;
             }
             std::vector<Type> parameterTypes;
             Type resultType = kI32;
+            if (importedSignature != nullptr) {
+                parameterTypes = importedSignature->parameterTypes;
+                resultType = importedSignature->resultType;
+            }
             if (targetDeclaration != nullptr) {
                 for (const auto& child : targetDeclaration->children) {
                     if (child->kind == AstKind::ParameterDecl) {
@@ -184,7 +201,8 @@ private:
                     }
                 }
             }
-            if (targetDeclaration != nullptr && parameterTypes.size() != node.children.size() - 1)
+            const bool hasSignature = targetDeclaration != nullptr || importedSignature != nullptr;
+            if (hasSignature && parameterTypes.size() != node.children.size() - 1)
                 throw std::invalid_argument("VCFGLOW048: call argument count does not match callee signature");
             std::vector<ValueId> arguments;
             arguments.reserve(node.children.size() - 1);
@@ -193,7 +211,7 @@ private:
                 const Type argumentType = builder_.valueType(argument);
                 if (argumentType != kI32 && argumentType != kI64)
                     throw std::invalid_argument("VCFGLOW039: RV64 ABI supports i32 and i64 arguments only");
-                if (targetDeclaration != nullptr && argumentType != parameterTypes[i - 1])
+                if (hasSignature && argumentType != parameterTypes[i - 1])
                     throw std::invalid_argument("VCFGLOW049: call argument type does not match callee parameter");
                 arguments.push_back(argument);
             }
@@ -544,6 +562,7 @@ private:
     Builder builder_;
     std::unordered_map<std::string, const AstNode*> functions_;
     std::unordered_map<std::string, std::string> importedSymbols_;
+    std::unordered_map<std::string, FunctionSignature> importedSignatures_;
     std::unordered_set<std::string> callStack_;
     BlockId current_ = 0;
     bool terminated_ = false;
@@ -585,6 +604,33 @@ std::unordered_map<std::string, std::string> importedSymbolsFor(
     }
     return symbols;
 }
+
+Type importedType(const std::string& name) {
+    if (name == "i32") return kI32;
+    if (name == "i64") return kI64;
+    return Type::Invalid;
+}
+
+std::unordered_map<std::string, FunctionSignature> importedSignaturesFor(
+    const frontend::AstProgram& source, const module::Resolution* resolution) {
+    std::unordered_map<std::string, FunctionSignature> signatures;
+    if (resolution == nullptr || source.root == nullptr) return signatures;
+    for (const auto& child : source.root->children) {
+        if (child->kind != AstKind::ImportDecl) continue;
+        const auto imported = std::find_if(resolution->modules.begin(), resolution->modules.end(),
+            [&](const auto& candidate) { return candidate.name == child->value; });
+        if (imported == resolution->modules.end()) continue;
+        const std::string qualifier = importQualifier(*child);
+        for (const auto& function : imported->functions) {
+            FunctionSignature signature;
+            for (const auto& parameter : function.parameter_types)
+                signature.parameterTypes.push_back(importedType(parameter));
+            signature.resultType = importedType(function.result_type);
+            signatures.emplace(qualifier + "." + function.name, std::move(signature));
+        }
+    }
+    return signatures;
+}
 } // namespace
 
 std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
@@ -622,7 +668,8 @@ std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
         throw std::invalid_argument("VCFGLOW026: expected one @main block and optional function declarations");
 
     std::vector<Function> moduleFunctions;
-    AstCfgLowerer mainLowerer(entryName, entryFunctions, importedSymbolsFor(program, resolution));
+    AstCfgLowerer mainLowerer(entryName, entryFunctions, importedSymbolsFor(program, resolution),
+        importedSignaturesFor(program, resolution));
     moduleFunctions.push_back(mainLowerer.lower(*main->children.front()));
 
     const auto lowerDeclaration = [&](const AstNode& declaration, const std::string& symbol,
@@ -638,7 +685,8 @@ std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
         }
         if ((resultType != kI32 && resultType != kI64) || body == nullptr)
             throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32/i64 result and a body");
-        AstCfgLowerer functionLowerer(symbol, localFunctions, importedSymbolsFor(source, resolution));
+        AstCfgLowerer functionLowerer(symbol, localFunctions, importedSymbolsFor(source, resolution),
+            importedSignaturesFor(source, resolution));
         moduleFunctions.push_back(functionLowerer.lower(*body, &declaration));
     };
 
