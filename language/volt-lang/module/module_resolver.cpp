@@ -228,7 +228,7 @@ private:
                 continue;
             }
             auto retainedProgram = std::make_shared<frontend::AstProgram>(std::move(parsed.program));
-            visitImports(importedPath, *retainedProgram, depth + 1, std::move(retainedProgram));
+            visitImports(importedPath, *retainedProgram, depth + 1, retainedProgram);
         }
 
         active_.erase(canonical);
