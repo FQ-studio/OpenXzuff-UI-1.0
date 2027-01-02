@@ -1,4 +1,5 @@
 #include "basic_semantic.hpp"
+#include "../module/module_resolver.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -37,6 +38,34 @@ std::size_t BasicSemanticResult::error_count() const noexcept {
     for (const auto& diagnostic : diagnostics)
         if (diagnostic.severity == Diagnostic::Severity::Error) ++count;
     return count;
+}
+
+std::vector<ImportedFunctionSignature> collectImportedFunctionInterfaces(
+    const frontend::AstProgram& program, const module::Resolution& resolution) {
+    std::vector<ImportedFunctionSignature> interfaces;
+    if (program.root == nullptr) return interfaces;
+    for (const auto& import : program.root->children) {
+        if (import->kind != frontend::AstKind::ImportDecl) continue;
+        const std::string moduleName = import->value;
+        const std::size_t separator = moduleName.find_last_of('.');
+        const std::string qualifier = import->children.empty()
+            ? moduleName.substr(separator == std::string::npos ? 0 : separator + 1)
+            : import->children.front()->value;
+        const auto module = std::find_if(resolution.modules.begin(), resolution.modules.end(),
+            [&](const auto& candidate) { return candidate.name == moduleName; });
+        if (module == resolution.modules.end()) continue;
+        for (const auto& function : module->functions) {
+            ImportedFunctionSignature signature;
+            signature.qualifier = qualifier;
+            signature.name = function.name;
+            signature.result = builtinType(function.result_type);
+            signature.location = {module->path.generic_string(), 1, 1};
+            for (const auto& parameter : function.parameter_types)
+                signature.parameters.push_back(builtinType(parameter));
+            interfaces.push_back(std::move(signature));
+        }
+    }
+    return interfaces;
 }
 
 BasicSemanticResult BasicSemanticAnalyzer::analyze(
