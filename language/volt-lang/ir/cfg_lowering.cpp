@@ -64,7 +64,8 @@ public:
         current_ = builder_.createBlock();
     }
 
-    Function lower(const AstNode& body, const AstNode* declaration = nullptr) {
+    Function lower(const AstNode& body, const AstNode* declaration = nullptr, bool returnsVoid = false) {
+        returnsVoid_ = returnsVoid;
         Environment values;
         if (declaration != nullptr) {
             std::uint32_t parameterIndex = 0;
@@ -137,6 +138,11 @@ private:
             const auto found = functions_.find(name);
             if (found == functions_.end())
                 throw std::invalid_argument("VCFGLOW033: unknown function '" + name + "' during CFG lowering");
+            bool returnsI32 = false;
+            for (const auto& child : found->second->children)
+                if (child->kind == AstKind::TypeExpr) returnsI32 = child->value == "i32";
+            if (!returnsI32)
+                throw std::invalid_argument("VCFGLOW044: void function call cannot be used as a value");
             std::vector<ValueId> arguments;
             arguments.reserve(node.children.size() - 1);
             for (std::size_t i = 1; i < node.children.size(); ++i) {
@@ -441,12 +447,48 @@ private:
             break;
         }
         case AstKind::ReturnStmt:
-            if (node.children.size() != 1)
-                throw std::invalid_argument("VCFGLOW019: @main return requires exactly one i32 expression");
-            returnValue(expression(*node.children.front(), values));
+            if (node.children.empty()) {
+                if (!returnsVoid_)
+                    throw std::invalid_argument("VCFGLOW019: non-void function return requires an i32 expression");
+                builder_.returnVoid();
+                terminated_ = true;
+            } else {
+                if (returnsVoid_)
+                    throw std::invalid_argument("VCFGLOW045: void function cannot return a value");
+                if (node.children.size() != 1)
+                    throw std::invalid_argument("VCFGLOW019: return requires exactly one i32 expression");
+                returnValue(expression(*node.children.front(), values));
+            }
             break;
         case AstKind::ExprStmt:
-            throw std::invalid_argument("VCFGLOW020: expression statements are not yet supported by CFG lowering");
+            if (node.children.size() != 1)
+                throw std::invalid_argument("VCFGLOW020: malformed expression statement");
+            if (node.children.front()->kind == AstKind::CallExpr &&
+                !node.children.front()->children.empty() &&
+                node.children.front()->children.front()->kind == AstKind::IdentifierExpr) {
+                const std::string& callee = node.children.front()->children.front()->value;
+                const auto function = functions_.find(callee);
+                bool returnsVoid = false;
+                if (function != functions_.end()) {
+                    for (const auto& child : function->second->children)
+                        if (child->kind == AstKind::TypeExpr) returnsVoid = child->value == "void";
+                }
+                if (returnsVoid) {
+                    std::vector<ValueId> arguments;
+                    for (std::size_t i = 1; i < node.children.front()->children.size(); ++i) {
+                        const ValueId argument = expression(*node.children.front()->children[i], values);
+                        if (builder_.valueType(argument) != kI32)
+                            throw std::invalid_argument("VCFGLOW039: RV64 ABI currently requires i32 arguments");
+                        arguments.push_back(argument);
+                    }
+                    builder_.callVoid(callee, std::move(arguments));
+                } else {
+                    (void)expression(*node.children.front(), values);
+                }
+            } else {
+                (void)expression(*node.children.front(), values);
+            }
+            break;
         default:
             throw std::invalid_argument("VCFGLOW021: unsupported statement node '" +
                 std::string(frontend::astKindName(node.kind)) + "'");
@@ -490,6 +532,7 @@ private:
     std::unordered_set<std::string> callStack_;
     BlockId current_ = 0;
     bool terminated_ = false;
+    bool returnsVoid_ = false;
     std::vector<LoopState*> loops_;
     std::vector<std::unordered_set<std::string>> scopeDeclarations_;
 };
@@ -529,14 +572,17 @@ std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program, s
     for (const AstNode* declaration : declarations) {
         const AstNode* body = nullptr;
         bool returnsI32 = false;
+        bool returnsVoid = false;
         for (const auto& child : declaration->children) {
-            if (child->kind == AstKind::TypeExpr) returnsI32 = child->value == "i32";
-            else if (child->kind == AstKind::BlockStmt) body = child.get();
+            if (child->kind == AstKind::TypeExpr) {
+                returnsI32 = child->value == "i32";
+                returnsVoid = child->value == "void";
+            } else if (child->kind == AstKind::BlockStmt) body = child.get();
         }
-        if (!returnsI32 || body == nullptr)
-            throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32 result and a body");
+        if ((!returnsI32 && !returnsVoid) || body == nullptr)
+            throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32 or void result and a body");
         AstCfgLowerer functionLowerer(declaration->value, functions);
-        module.push_back(functionLowerer.lower(*body, declaration));
+        module.push_back(functionLowerer.lower(*body, declaration, returnsVoid));
     }
     return module;
 }
