@@ -391,7 +391,7 @@ add_test(NAME volt-compiler-basic-function-inline
         -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake
 )
 add_test(NAME volt-basic-function-inline-executable-validation
-    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_function_runtime_inline.exl 42 function-inline
+    COMMAND xexe-loader-test ${CMAKE_CURRENT_BINARY_DIR}/basic_function_runtime_inline.exl 42 expression
 )
 set_tests_properties(volt-basic-function-inline-executable-validation PROPERTIES
     DEPENDS volt-compiler-basic-function-inline
