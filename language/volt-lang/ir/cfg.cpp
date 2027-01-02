@@ -287,12 +287,12 @@ Verification verify(const Function& function) {
         if (term.kind == TerminatorKind::ConditionalBranch)
             checkUse(term.condition, Type::I1, block.id, block.instructions.size(), false);
         if (term.kind == TerminatorKind::Return) {
-            if (term.return_value == 0 || term.return_type == Type::Invalid || term.return_type != function.returnType)
-                report(out, "VCFG023", "value return requires a value matching the function result type", block.id);
+            if (term.return_value == 0 || term.return_type == Type::Invalid)
+                report(out, "VCFG023", "value return requires a value and valid type", block.id);
             else checkUse(term.return_value, term.return_type, block.id, block.instructions.size(), false);
         } else if (term.kind == TerminatorKind::ReturnVoid) {
-            if (term.return_value != 0 || term.return_type != Type::Invalid || function.returnType != Type::Invalid)
-                report(out, "VCFG024", "void return requires a void function and cannot carry a value or type", block.id);
+            if (term.return_value != 0 || term.return_type != Type::Invalid)
+                report(out, "VCFG024", "void return cannot carry a value or type", block.id);
         }
     }
     return out;
@@ -311,6 +311,13 @@ Verification verify(const Module& module) {
             report(out, "VCFG032", "module contains duplicate function names", 0);
         const auto checked = verify(function);
         out.diagnostics.insert(out.diagnostics.end(), checked.diagnostics.begin(), checked.diagnostics.end());
+        for (const auto& block : function.blocks) {
+            const auto& term = block.terminator;
+            if (term.kind == TerminatorKind::Return && term.return_type != function.returnType)
+                report(out, "VCFG039", "return type does not match function signature for '" + function.name + "'", block.id);
+            if (term.kind == TerminatorKind::ReturnVoid && function.returnType != Type::Invalid)
+                report(out, "VCFG040", "void return does not match function signature for '" + function.name + "'", block.id);
+        }
     }
     const auto entry = functions.find(module.entry);
     if (entry == functions.end())
