@@ -367,7 +367,6 @@ private:
                 for (auto& [name, value] : values) value = nested.at(name);
             break;
         }
-        case AstKind::ConstantDecl:
         case AstKind::VariableDecl:
             declaration(node, values, true);
             break;
