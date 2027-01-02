@@ -5,6 +5,7 @@
 
 #include <charconv>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <utility>
@@ -29,6 +30,19 @@ Type builtinType(std::string_view name) {
 }
 bool isNumericLiteral(std::string_view value) {
     return !value.empty() && value.front() >= '0' && value.front() <= '9';
+}
+bool isFloatingLiteral(std::string_view value) {
+    return value.find('.') != std::string_view::npos ||
+           value.find('e') != std::string_view::npos ||
+           value.find('E') != std::string_view::npos;
+}
+bool isValidFloatingLiteral(std::string_view value) {
+    if (value.empty()) return false;
+    double parsedValue = 0.0;
+    const auto parsed = std::from_chars(value.data(), value.data() + value.size(),
+        parsedValue, std::chars_format::general);
+    return parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size() &&
+           std::isfinite(parsedValue);
 }
 }
 
@@ -332,6 +346,13 @@ Type BasicSemanticAnalyzer::analyzeExpression(const frontend::AstNode& node) {
         if (node.value == "true" || node.value == "false") return {TypeKind::Bool};
         if (!node.value.empty() && node.value.front() == '"') return {TypeKind::String};
         if (isNumericLiteral(node.value)) {
+            if (isFloatingLiteral(node.value)) {
+                if (!isValidFloatingLiteral(node.value)) {
+                    reportError("VSEMA141", "floating-point literal is malformed or outside the finite f64 range", node);
+                    return {};
+                }
+                return {TypeKind::F64};
+            }
             std::int64_t value = 0;
             const auto* begin = node.value.data();
             const auto* end = begin + node.value.size();
