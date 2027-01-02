@@ -516,9 +516,11 @@ void testI64StackPassedArgumentsUseTheRv64Abi() {
         return a0 + a9;
     }
     @main {
-        return tenth(4294967296, 8589934592, 12884901888, 17179869184,
+        variable result: i64 = tenth(4294967296, 8589934592, 12884901888, 17179869184,
             21474836480, 25769803776, 30064771072, 34359738368,
             38654705664, 42949672960);
+        if result == 47244640256 { return 0; }
+        return 1;
     })");
     require(parsed.valid(), "ten-i64-argument function sample must parse");
     const auto module = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
