@@ -336,6 +336,44 @@ void testImmutableConstantAssignmentRejected() {
     require(rejected, "semantic analysis must reject mutation of immutable constants");
 }
 
+
+void testRuntimeValueDependentFunctionInlining() {
+    auto parsed = parse(R"(function increment(value: i32) returns i32 {
+        return value + 1;
+    }
+    function twice(value: i32) returns i32 {
+        return increment(increment(value));
+    }
+    @main {
+        variable input: i32 = 40;
+        return twice(input);
+    })");
+    require(parsed.valid(), "function-call sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "inlined function-call CFG must verify");
+    const auto emitted = volt::backend::rv64::emitCfg(function);
+    require(emitted.valid(), "inlined function calls with runtime local arguments must emit RV64IM");
+    std::size_t additions = 0;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            if (instruction.op == volt::ir::cfg::Op::Add) ++additions;
+    require(additions == 2, "nested function calls must lower both runtime additions into SSA");
+}
+
+void testRecursiveFunctionCallRejectedByInlineBackend() {
+    auto parsed = parse(R"(function recurse(value: i32) returns i32 {
+        return recurse(value);
+    }
+    @main { return recurse(1); })");
+    require(parsed.valid(), "recursive function sample must parse structurally");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VCFGLOW034") != std::string::npos;
+    }
+    require(rejected, "recursive calls must be rejected explicitly until the RV64 function ABI exists");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -366,6 +404,8 @@ int main() {
         testDuplicateDeclarationInSameScopeRejected();
         testImmutableConstantLocalLowering();
         testImmutableConstantAssignmentRejected();
+        testRuntimeValueDependentFunctionInlining();
+        testRecursiveFunctionCallRejectedByInlineBackend();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
