@@ -64,8 +64,25 @@ public:
         current_ = builder_.createBlock();
     }
 
-    Function lower(const AstNode& body) {
+    AstCfgLowerer(std::string name, std::vector<Type> parameterTypes, Type returnType,
+                  bool entryPoint,
+                  std::unordered_map<std::string, std::pair<std::vector<Type>, Type>> signatures)
+        : builder_(std::move(name), parameterTypes, returnType, entryPoint),
+          parameterTypes_(std::move(parameterTypes)), signatures_(std::move(signatures)),
+          emitCalls_(true) {
+        current_ = builder_.createBlock();
+    }
+
+    Function lower(const AstNode& body, const std::vector<const AstNode*>& parameters = {}) {
         Environment values;
+        if (emitCalls_) {
+            if (parameters.size() != parameterTypes_.size())
+                throw std::invalid_argument("VCFGLOW041: function parameter metadata is inconsistent");
+            for (std::size_t i = 0; i < parameters.size(); ++i) {
+                const ValueId value = builder_.argument(parameterTypes_[i], static_cast<std::uint32_t>(i));
+                values.emplace(parameters[i]->value, Binding{value, parameterTypes_[i], true});
+            }
+        }
         lowerBlock(body, values, true);
         if (!terminated_)
             throw std::invalid_argument("VCFGLOW002: every reachable @main path must return");
@@ -119,6 +136,25 @@ private:
             throw std::invalid_argument("VCFGLOW005: unsupported unary operator '" + node.value + "'");
         }
         if (node.kind == AstKind::CallExpr) {
+            if (emitCalls_) {
+                if (node.children.empty() || node.children.front()->kind != AstKind::IdentifierExpr)
+                    throw std::invalid_argument("VCFGLOW042: function call target must be a direct identifier");
+                const std::string& name = node.children.front()->value;
+                const auto signature = signatures_.find(name);
+                if (signature == signatures_.end())
+                    throw std::invalid_argument("VCFGLOW043: unknown function '" + name + "' during module lowering");
+                if (node.children.size() - 1 != signature->second.first.size())
+                    throw std::invalid_argument("VCFGLOW044: function '" + name + "' argument count mismatch");
+                std::vector<ValueId> arguments;
+                arguments.reserve(node.children.size() - 1);
+                for (std::size_t i = 1; i < node.children.size(); ++i) {
+                    const ValueId argument = expression(*node.children[i], values);
+                    if (builder_.valueType(argument) != signature->second.first[i - 1])
+                        throw std::invalid_argument("VCFGLOW045: function argument type mismatch during module lowering");
+                    arguments.push_back(argument);
+                }
+                return builder_.call(signature->second.second, name, std::move(arguments));
+            }
             if (node.children.empty() || node.children.front()->kind != AstKind::IdentifierExpr)
                 throw std::invalid_argument("VCFGLOW032: only direct calls to local Volt functions can be lowered");
             const std::string& name = node.children.front()->value;
@@ -508,6 +544,9 @@ private:
 
     Builder builder_;
     std::unordered_map<std::string, const AstNode*> functions_;
+    std::unordered_map<std::string, std::pair<std::vector<Type>, Type>> signatures_;
+    std::vector<Type> parameterTypes_;
+    bool emitCalls_ = false;
     std::unordered_set<std::string> callStack_;
     BlockId current_ = 0;
     bool terminated_ = false;
@@ -554,4 +593,89 @@ Function lowerAstToCfg(const frontend::AstProgram& program, std::string function
     AstCfgLowerer lowerer(std::move(functionName), std::move(functions));
     return lowerer.lower(*main->children.front());
 }
+
+Module lowerAstToCfgModule(const frontend::AstProgram& program, std::string entryFunction) {
+    const auto ast = frontend::validateAst(program);
+    if (!ast.valid())
+        throw std::invalid_argument(ast.diagnostics.front().code + ": " + ast.diagnostics.front().message);
+    if (entryFunction.empty())
+        throw std::invalid_argument("VCFGLOW046: module entry function cannot be empty");
+
+    sema::BasicSemanticAnalyzer analyzer;
+    const auto semantic = analyzer.analyze(program);
+    if (!semantic.valid()) {
+        const auto found = std::find_if(semantic.diagnostics.begin(), semantic.diagnostics.end(),
+            [](const sema::Diagnostic& item) {
+                return item.severity == sema::Diagnostic::Severity::Error;
+            });
+        if (found != semantic.diagnostics.end())
+            throw std::invalid_argument(found->code + ": " + found->message);
+        throw std::invalid_argument("VCFGLOW025: semantic analysis rejected the source");
+    }
+
+    const AstNode* main = nullptr;
+    std::vector<const AstNode*> declarations;
+    std::unordered_map<std::string, std::pair<std::vector<Type>, Type>> signatures;
+    for (const auto& child : program.root->children) {
+        if (child->kind == AstKind::MainDecl) {
+            if (main != nullptr)
+                throw std::invalid_argument("VCFGLOW026: exactly one @main declaration is required");
+            main = child.get();
+        } else if (child->kind == AstKind::FunctionDecl) {
+            std::vector<Type> parameters;
+            Type result = Type::Invalid;
+            for (const auto& part : child->children) {
+                if (part->kind == AstKind::ParameterDecl) {
+                    if (part->children.size() != 1 || part->children.front()->value != "i32")
+                        throw std::invalid_argument("VCFGLOW047: RV64 function ABI currently supports i32 parameters only");
+                    parameters.push_back(Type::I32);
+                } else if (part->kind == AstKind::TypeExpr) {
+                    result = part->value == "i32" ? Type::I32 : Type::Invalid;
+                }
+            }
+            if (result != Type::I32)
+                throw std::invalid_argument("VCFGLOW048: RV64 function ABI currently supports i32 results only");
+            if (parameters.size() > 8)
+                throw std::invalid_argument("VCFGLOW049: RV64 function ABI currently supports at most eight parameters");
+            if (!signatures.emplace(child->value, std::make_pair(parameters, result)).second)
+                throw std::invalid_argument("VCFGLOW050: duplicate function declaration '" + child->value + "'");
+            declarations.push_back(child.get());
+        } else {
+            throw std::invalid_argument("VCFGLOW051: RV64 function module currently accepts only function declarations and @main");
+        }
+    }
+    if (main == nullptr || main->children.size() != 1)
+        throw std::invalid_argument("VCFGLOW026: expected one @main block and function declarations");
+    if (entryFunction != "main")
+        throw std::invalid_argument("VCFGLOW052: the source @main entry symbol must be named 'main'");
+
+    Module module;
+    module.entry = entryFunction;
+    {
+        AstCfgLowerer lowerer(entryFunction, {}, Type::I32, true, signatures);
+        module.functions.push_back(lowerer.lower(*main->children.front()));
+    }
+    for (const AstNode* declaration : declarations) {
+        std::vector<Type> parameters;
+        std::vector<const AstNode*> parameterNodes;
+        const AstNode* body = nullptr;
+        for (const auto& part : declaration->children) {
+            if (part->kind == AstKind::ParameterDecl) {
+                parameters.push_back(Type::I32);
+                parameterNodes.push_back(part.get());
+            } else if (part->kind == AstKind::BlockStmt) {
+                body = part.get();
+            }
+        }
+        if (body == nullptr)
+            throw std::invalid_argument("VCFGLOW053: function '" + declaration->value + "' has no body");
+        AstCfgLowerer lowerer(declaration->value, parameters, Type::I32, false, signatures);
+        module.functions.push_back(lowerer.lower(*body, parameterNodes));
+    }
+    const auto verified = verify(module);
+    if (!verified.valid())
+        throw std::invalid_argument(verified.diagnostics.front().code + ": " + verified.diagnostics.front().message);
+    return module;
+}
+
 } // namespace volt::ir::cfg
