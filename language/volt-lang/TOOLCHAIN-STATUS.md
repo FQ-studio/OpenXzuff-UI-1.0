@@ -45,7 +45,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 
 ## Not implemented yet
 
-The current frontend is not a complete implementation of Volt Lang. The legacy linear IR path still handles the constant-expression entry-point subset; single-`@main` Basic programs with supported `i32` locals and control flow now use the verified CFG-to-RV64IM path. General runtime expressions, logical values outside branch conditions, and full language/runtime support remain incomplete. In particular, do not claim the following are finished:
+The current frontend is not a complete implementation of Volt Lang. The legacy linear IR path still handles the constant-expression entry-point subset; single-`@main` Basic programs with supported `i32`/`bool` locals, short-circuit logical values and control flow now use the verified CFG-to-RV64IM path. General runtime expressions beyond that subset and full language/runtime support remain incomplete. In particular, do not claim the following are finished:
 
 - Full Volt Basic grammar, modules, functions, variables, expressions, generics and standard library.
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
