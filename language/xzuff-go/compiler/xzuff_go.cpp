@@ -1498,8 +1498,11 @@ int main(int argc, char** argv) {
                 return 1;
             }
             dispatchPlugins(volt::plugin::Event::AfterParse);
+            volt::sema::BasicSemanticOptions semanticOptions{true, inputPath};
+            semanticOptions.importedFunctions =
+                volt::sema::collectImportedFunctionInterfaces(parsed.program, moduleGraph);
             volt::sema::BasicSemanticAnalyzer analyzer;
-            auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
+            auto semantic = analyzer.analyze(parsed.program, std::move(semanticOptions));
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (semantic.valid() && isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
@@ -1563,8 +1566,11 @@ int main(int argc, char** argv) {
                 throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
             }
             dispatchPlugins(volt::plugin::Event::AfterParse);
+            volt::sema::BasicSemanticOptions semanticOptions{true, inputPath};
+            semanticOptions.importedFunctions =
+                volt::sema::collectImportedFunctionInterfaces(parsed.program, moduleGraph);
             volt::sema::BasicSemanticAnalyzer analyzer;
-            auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
+            auto semantic = analyzer.analyze(parsed.program, std::move(semanticOptions));
             if (!semantic.valid()) {
                 for (const auto& diagnostic : semantic.diagnostics) {
                     if (diagnostic.severity == volt::sema::Diagnostic::Severity::Error)
