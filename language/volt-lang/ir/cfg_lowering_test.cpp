@@ -374,6 +374,58 @@ void testRecursiveFunctionCallRejectedByInlineBackend() {
     require(rejected, "recursive calls must be rejected explicitly until the RV64 function ABI exists");
 }
 
+
+void testRecursiveFunctionModuleAndRv64Abi() {
+    auto parsed = parse(R"(function countdown(value: i32) returns i32 {
+        if value == 0 {
+            return 0;
+        }
+        return countdown(value - 1);
+    }
+    @main {
+        return countdown(3);
+    })");
+    require(parsed.valid(), "recursive function module must parse");
+    const auto module = volt::ir::cfg::lowerAstToCfgModule(parsed.program);
+    require(volt::ir::cfg::verify(module).valid(), "recursive function module CFG must verify");
+    require(module.functions.size() == 2, "module must contain @main and countdown");
+    bool hasRecursiveCall = false;
+    for (const auto& function : module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (function.name == "countdown" &&
+                    instruction.op == volt::ir::cfg::Op::Call &&
+                    instruction.callee == "countdown")
+                    hasRecursiveCall = true;
+            }
+        }
+    }
+    require(hasRecursiveCall, "recursive source call must remain a real CFG call instruction");
+
+    const auto emitted = volt::backend::rv64::emitModule(module);
+    require(emitted.valid(), "recursive function module must emit RV64IM");
+    bool hasJalRa = false;
+    bool hasJalrRa = false;
+    bool hasStoreDouble = false;
+    bool hasLoadDouble = false;
+    bool hasExitEcall = false;
+    for (const auto word : emitted.instructions) {
+        const auto opcode = word & 0x7FU;
+        const auto rd = (word >> 7U) & 0x1FU;
+        const auto rs1 = (word >> 15U) & 0x1FU;
+        const auto funct3 = (word >> 12U) & 0x7U;
+        hasJalRa |= opcode == 0x6FU && rd == 1U;
+        hasJalrRa |= opcode == 0x67U && rd == 0U && rs1 == 1U;
+        hasStoreDouble |= opcode == 0x23U && funct3 == 3U;
+        hasLoadDouble |= opcode == 0x03U && funct3 == 3U;
+        hasExitEcall |= word == 0x00000073U;
+    }
+    require(hasJalRa, "function calls must emit JAL with ra");
+    require(hasJalrRa, "function returns must emit JALR through ra");
+    require(hasStoreDouble && hasLoadDouble, "non-entry functions must save and restore ra in aligned stack frames");
+    require(hasExitEcall, "@main must retain the Gravity exit ecall");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -406,6 +458,7 @@ int main() {
         testImmutableConstantAssignmentRejected();
         testRuntimeValueDependentFunctionInlining();
         testRecursiveFunctionCallRejectedByInlineBackend();
+        testRecursiveFunctionModuleAndRv64Abi();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
