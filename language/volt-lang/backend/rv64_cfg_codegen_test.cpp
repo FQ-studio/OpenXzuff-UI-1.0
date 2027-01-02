@@ -181,9 +181,17 @@ void testBoolValuedLogicalCodegen() {
     const auto emitted = volt::backend::rv64::emitCfg(cfg);
     require(emitted.valid(), "bool-valued logical CFG must emit RV64IM");
     std::size_t branchCount = 0;
-    for (const auto word : emitted.instructions)
-        if ((word & 0x7FU) == 0x63U) ++branchCount;
+    bool hasBooleanBne = false;
+    for (const auto word : emitted.instructions) {
+        if ((word & 0x7FU) != 0x63U) continue;
+        ++branchCount;
+        const auto rs1 = (word >> 15U) & 0x1FU;
+        const auto rs2 = (word >> 20U) & 0x1FU;
+        const auto funct3 = (word >> 12U) & 0x7U;
+        hasBooleanBne |= rs1 == 5U && rs2 == 0U && funct3 == 1U;
+    }
     require(branchCount >= 4, "short-circuit bool expressions must emit conditional branches");
+    require(hasBooleanBne, "bool conditions must branch on nonzero values using BNE");
 }
 
 void testRejectsI1Arithmetic() {
