@@ -38,9 +38,12 @@ const char* opName(Op op) noexcept {
     case Op::Subtract: return "sub";
     case Op::Multiply: return "mul";
     case Op::Divide: return "div";
+    case Op::Remainder: return "rem";
     case Op::Negate: return "neg";
     case Op::CompareEqual: return "icmp.eq";
+    case Op::CompareNotEqual: return "icmp.ne";
     case Op::CompareLess: return "icmp.lt";
+    case Op::CompareLessEqual: return "icmp.le";
     case Op::Phi: return "phi";
     }
     return "invalid";
@@ -155,11 +158,11 @@ Verification verify(const Function& function) {
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
                     report(out, "VCFG012", "negate requires one integer operand", block.id, i);
                 break;
-            case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide:
+            case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs == 0 || !ins.incoming.empty())
                     report(out, "VCFG013", "arithmetic requires two integer operands", block.id, i);
                 break;
-            case Op::CompareEqual: case Op::CompareLess:
+            case Op::CompareEqual: case Op::CompareNotEqual: case Op::CompareLess: case Op::CompareLessEqual:
                 if (ins.type != Type::I1 || ins.lhs == 0 || ins.rhs == 0 || !ins.incoming.empty())
                     report(out, "VCFG014", "comparison requires two operands and an i1 result", block.id, i);
                 break;
@@ -241,7 +244,8 @@ Verification verify(const Function& function) {
                 }
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
-            } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareLess) {
+            } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareNotEqual ||
+                       ins.op == Op::CompareLess || ins.op == Op::CompareLessEqual) {
                 const auto lhs = definitions.find(ins.lhs);
                 const Type operandType = lhs == definitions.end() ? Type::Invalid : lhs->second.type;
                 checkUse(ins.lhs, operandType, block.id, i, false);
@@ -249,7 +253,7 @@ Verification verify(const Function& function) {
             } else {
                 if (ins.op != Op::Constant) checkUse(ins.lhs, ins.type, block.id, i, false);
                 if (ins.op == Op::Add || ins.op == Op::Subtract ||
-                    ins.op == Op::Multiply || ins.op == Op::Divide)
+                    ins.op == Op::Multiply || ins.op == Op::Divide || ins.op == Op::Remainder)
                     checkUse(ins.rhs, ins.type, block.id, i, false);
             }
         }
@@ -357,7 +361,7 @@ ValueId Builder::negate(Type type, ValueId operand) {
     return define(std::move(ins));
 }
 ValueId Builder::binary(Op op, Type type, ValueId lhs, ValueId rhs) {
-    if (op != Op::Add && op != Op::Subtract && op != Op::Multiply && op != Op::Divide)
+    if (op != Op::Add && op != Op::Subtract && op != Op::Multiply && op != Op::Divide && op != Op::Remainder)
         throw std::invalid_argument("CFG builder: invalid arithmetic opcode");
     if (!integer(type)) throw std::invalid_argument("CFG builder: arithmetic requires an integer type");
     requireValue(lhs, type); requireValue(rhs, type);
@@ -365,7 +369,8 @@ ValueId Builder::binary(Op op, Type type, ValueId lhs, ValueId rhs) {
     return define(std::move(ins));
 }
 ValueId Builder::compare(Op op, ValueId lhs, ValueId rhs) {
-    if (op != Op::CompareEqual && op != Op::CompareLess)
+    if (op != Op::CompareEqual && op != Op::CompareNotEqual &&
+        op != Op::CompareLess && op != Op::CompareLessEqual)
         throw std::invalid_argument("CFG builder: invalid comparison opcode");
     const auto found = values_.find(lhs);
     if (found == values_.end() || !integer(found->second))
@@ -379,6 +384,20 @@ ValueId Builder::phi(Type type, std::vector<PhiIncoming> incoming) {
     for (const auto& item : incoming) requireValue(item.value, type);
     Instruction ins; ins.op = Op::Phi; ins.type = type; ins.incoming = std::move(incoming);
     return define(std::move(ins));
+}
+void Builder::setPhiIncoming(ValueId result, std::vector<PhiIncoming> incoming) {
+    const auto value = values_.find(result);
+    if (value == values_.end()) throw std::invalid_argument("CFG builder: phi result is undefined");
+    for (const auto& item : incoming) requireValue(item.value, value->second);
+    for (auto& block : function_.blocks) {
+        for (auto& instruction : block.instructions) {
+            if (instruction.result != result) continue;
+            if (instruction.op != Op::Phi) throw std::invalid_argument("CFG builder: result is not a phi instruction");
+            instruction.incoming = std::move(incoming);
+            return;
+        }
+    }
+    throw std::invalid_argument("CFG builder: phi instruction was not found");
 }
 void Builder::branch(BlockId target) {
     requireOpen(); currentBlock().terminator = {TerminatorKind::Branch, 0, target, 0, 0, Type::Invalid};

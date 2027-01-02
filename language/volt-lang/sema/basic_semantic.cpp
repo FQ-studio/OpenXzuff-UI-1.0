@@ -300,6 +300,11 @@ Type BasicSemanticAnalyzer::analyzeExpression(const frontend::AstNode& node) {
             reportError("VSEMA121", "malformed unary expression", node);
             return {};
         }
+        // The magnitude 2147483648 is valid only as the operand of unary minus,
+        // where it represents the minimum signed i32 value.
+        if (node.value == "-" && node.children.front()->kind == AstKind::LiteralExpr &&
+            node.children.front()->value == "2147483648")
+            return {TypeKind::I32};
         const Type operand = analyzeExpression(*node.children.front());
         if (node.value == "not") {
             if (operand.kind != TypeKind::Bool)

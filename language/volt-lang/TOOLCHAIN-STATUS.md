@@ -22,7 +22,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Compile-time validation for division by zero and signed `i32` arithmetic overflow.
 - Explicit expression-tree AST nodes for integer literals, unary negation, addition, subtraction, multiplication and division.
 - Semantic `i32` checks for the entry point and expression tree.
-- Volt Basic frontend parses `break` and `continue` statements and semantic analysis rejects their use outside a `while` loop; loop-control code generation is not yet implemented.
+- Volt Basic frontend parses `break` and `continue` statements and semantic analysis rejects their use outside a `while` loop. The AST-to-CFG lowerer and RV64IM CFG backend now compile the supported `@main` runtime-control-flow subset; this does not imply full language or backend coverage.
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
 - Type-checked IR construction API with monotonic SSA value IDs, operand validation, explicit return termination and verified function finalization.
 - Deterministic textual IR formatter for constants, arithmetic operations and value/void returns, with regression tests for construction failures and output stability.
@@ -45,13 +45,13 @@ VCook is not a separate build system, compiler driver, project manager or second
 
 ## Not implemented yet
 
-The current frontend is not a complete implementation of Volt Lang. Arithmetic expressions now build a real AST and typed operation IR, and the RV64 backend emits instructions for those operations. The frontend still accepts only compile-time integer expressions in the entry-point return; runtime variables and general runtime expressions are not implemented. In particular, do not claim the following are finished:
+The current frontend is not a complete implementation of Volt Lang. The legacy linear IR path still handles the constant-expression entry-point subset; single-`@main` Basic programs with supported `i32` locals and control flow now use the verified CFG-to-RV64IM path. General runtime expressions, logical values outside branch conditions, and full language/runtime support remain incomplete. In particular, do not claim the following are finished:
 
 - Full Volt Basic grammar, modules, functions, variables, expressions, generics and standard library.
 - Full Volt AI syntax, model/data APIs, training and inference runtime.
 - Full Volt Hardware syntax, register/MMIO semantics, driver ABI and SystemVerilog generation.
 - Full Volt Game syntax integration, 2D/2.5D/3D runtime, renderer, physics and packaging.
-- General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers only the constant-return entry-point subset.
+- General-purpose typed intermediate representation (IR), full type checker, expression/type system and module/name resolution. The current AST/IR pipeline covers the constant-expression entry-point path plus a bounded single-`@main` runtime CFG subset; it does not yet cover general modules/functions or the full Basic language.
 - General RV64 instruction selection, register coalescing, rematerialization, full calling conventions, object files, relocations and linking.
 - Advanced optimization passes such as loop transformations, inlining, vectorization and target-aware instruction scheduling; debug information, formatter, linter, debugger and language server.
 - Self-hosting Volt Compiler implementation in Volt itself.
@@ -94,7 +94,7 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Integrated the extended parser and semantic pass into Coder Checker for Basic sources. The existing narrow parser remains active for the address-alias source form and legacy expression-only path.
 - Added parser, semantic-analysis, and Coder Checker end-to-end regression tests.
 - Latest Volt Toolchain CI on commit `c3be7a4`: 54/54 CTest tests passed. VisionFive 2 Kernel Readiness also passed. Runtime/OS/3D validation remains in progress.
-- The compiler backend still emits only the existing supported RV64 entry/return subset. Parsing and checking a function, mutable local, conditional, loop, or imported call does not imply that the RV64 backend can yet generate executable code for it.
+- The compiler backend emits executable RV64IM for the documented single-`@main` CFG subset (initialized `i32` locals, assignments, supported arithmetic/comparisons, short-circuit branch conditions, `if/else`, `while`, `break`, `continue`, and `i32` returns). Other parsed constructs—including general functions, modules, imported calls, arrays and member access—are not thereby supported by code generation.
 
 
 ## Versioned C plugin ABI milestone
@@ -112,7 +112,11 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added `volt::ir::cfg` with basic blocks, explicit terminators, conditional branches, comparisons and SSA phi nodes.
 - Added a CFG verifier with control-flow reachability, dominance checks, typed operand validation and exact phi/predecessor validation.
 - Added a checked builder and deterministic formatter, with a diamond CFG regression suite.
-- RV64 instruction selection and register allocation have not yet been migrated to CFG IR; current native code generation remains linear.
+- Added deferred SSA phi-input completion and a separate AST-to-CFG lowerer for `i32` locals, arithmetic including remainder, `==`/`!=`/`<`/`<=`/`>`/`>=` conditions, `if/else`, `while`, `break`, `continue`, nested loops and integer returns.
+- Added CFG lowering tests for branch merges, loop-carried values, nested loop targets, all scalar comparisons, bool literal equality, short-circuit conditions, the minimum signed i32 literal and semantic rejection of invalid loop control.
+- Branch conditions support short-circuit `and`/`or`/`not` plus all six scalar comparisons; logical operators are not yet materialized as standalone bool-valued expressions.
+- Added a separate RV64IM CFG code generator for i32/i1 values, signed division/remainder, stack-slot SSA storage, edge-specific phi parallel copies, conditional/unconditional branches and i32 returns. Large signed i32 constants use LUI+ADDIW so their 32-bit sign-extended values are preserved; unsupported value types and oversized stack frames fail with explicit diagnostics.
+- The CFG code generator is covered by machine-word emission tests and is now wired into the production compiler/checker for single-`@main` Basic programs that use runtime locals and supported control flow. The compiler packages emitted RV64IM CFG code into the existing Gravity `.exl` v1 container; constant-expression and multi-declaration/function paths retain the existing linear pipeline.
 
 
 ## Native dynamic plugin loading milestone

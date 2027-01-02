@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -19,6 +20,8 @@
 #include "../../volt-lang/frontend/ast.hpp"
 #include "../../volt-lang/frontend/ast_validation.hpp"
 #include "../../volt-lang/ir/lowering.hpp"
+#include "../../volt-lang/ir/cfg_lowering.hpp"
+#include "../../volt-lang/backend/rv64_cfg_codegen.hpp"
 #include "../../volt-lang/ir/optimizer.hpp"
 #include "../../volt-lang/plugin/plugin.hpp"
 #include "../../volt-lang/plugin/plugin_loader.hpp"
@@ -1313,7 +1316,7 @@ int main(int argc, char** argv) {
                   << "  --check <input.xl>        Validate source without code generation\n"
                   << "  -o <output.exl>           Set output file\n"
                   << "  --plugin <module>         Load a trusted native plugin module\n"
-                  << "Current frontend subset: @main with compile-time i32 arithmetic expressions.\n";
+                  << "Current frontend: constant i32 expressions plus a bounded single-@main CFG subset (i32 locals, comparisons, branches and loops).\n";
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
@@ -1483,6 +1486,13 @@ int main(int argc, char** argv) {
             volt::sema::BasicSemanticAnalyzer analyzer;
             auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+            if (semantic.valid() && parsed.program.root &&
+                parsed.program.root->children.size() == 1 &&
+                parsed.program.root->children.front()->kind == volt::frontend::AstKind::MainDecl) {
+                dispatchPlugins(volt::plugin::Event::BeforeLowering);
+                (void)volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                dispatchPlugins(volt::plugin::Event::AfterLowering);
+            }
             if (json) {
                 std::cout << "{\"ok\":" << (semantic.valid() ? "true" : "false")
                           << ",\"file\":\"" << jsonEscape(inputPath)
@@ -1517,6 +1527,7 @@ int main(int argc, char** argv) {
 #endif
         std::unique_ptr<AstExpression> parsedExpression;
 #ifndef XZUFF_CHECKER_MODE
+        std::optional<volt::ir::cfg::Function> cfgFunction;
         const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
             (source.find("module ") != std::string::npos ||
              source.find("import ") != std::string::npos ||
@@ -1548,7 +1559,14 @@ int main(int argc, char** argv) {
                 }
             }
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
-            parsedExpression = lowerBasicProgram(parsed.program);
+            if (parsed.program.root && parsed.program.root->children.size() == 1 &&
+                parsed.program.root->children.front()->kind == volt::frontend::AstKind::MainDecl) {
+                dispatchPlugins(volt::plugin::Event::BeforeLowering);
+                cfgFunction = volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                dispatchPlugins(volt::plugin::Event::AfterLowering);
+            } else {
+                parsedExpression = lowerBasicProgram(parsed.program);
+            }
             semanticAlreadyChecked = true;
         } else {
             Parser parser(Lexer(source).scan());
@@ -1559,6 +1577,40 @@ int main(int argc, char** argv) {
         Parser parser(Lexer(source).scan());
         parsedExpression = parser.parseMainReturn();
         dispatchPlugins(volt::plugin::Event::AfterParse);
+#endif
+#ifndef XZUFF_CHECKER_MODE
+        if (cfgFunction.has_value()) {
+            if (checkOnly) {
+                std::cout << "Volt Compiler check: PASS (" << inputPath << ", verified CFG)\n";
+                return 0;
+            }
+            dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
+            const auto emitted = volt::backend::rv64::emitCfg(*cfgFunction);
+            if (!emitted.valid()) {
+                throw std::runtime_error(emitted.diagnostics.empty()
+                    ? "RV64 CFG code generation failed"
+                    : emitted.diagnostics.front());
+            }
+            std::vector<std::uint8_t> code;
+            code.reserve(emitted.instructions.size() * 4U);
+            for (const std::uint32_t word : emitted.instructions) {
+                code.push_back(static_cast<std::uint8_t>(word & 0xFFU));
+                code.push_back(static_cast<std::uint8_t>((word >> 8U) & 0xFFU));
+                code.push_back(static_cast<std::uint8_t>((word >> 16U) & 0xFFU));
+                code.push_back(static_cast<std::uint8_t>((word >> 24U) & 0xFFU));
+            }
+            dispatchPlugins(volt::plugin::Event::AfterCodeGeneration);
+            const auto executable = makeGravityXexe(code);
+            std::ofstream output(outputPath, std::ios::binary);
+            if (!output) throw std::runtime_error("cannot create output file");
+            output.write(reinterpret_cast<const char*>(executable.data()),
+                         static_cast<std::streamsize>(executable.size()));
+            if (!output) throw std::runtime_error("failed while writing output file");
+            std::cout << "Generated Gravity Kernel .exl executable (" << executable.size()
+                      << " bytes) from verified CFG for target " << target << ".\n";
+            std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
+            return 0;
+        }
 #endif
         const VoltAstModule ast = buildAstForSupportedMain(std::move(parsedExpression));
 #ifndef XZUFF_CHECKER_MODE

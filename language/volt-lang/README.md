@@ -29,13 +29,9 @@ The preserved Hardware declarations are recorded in [HARDWARE-SYNTAX-REFERENCE.m
 
 ## Current implementation boundary
 
-The existing compiler is a deliberately narrow native-code milestone. It currently accepts only:
+The compiler is a deliberately bounded native-code implementation, not a complete Volt Lang compiler. It supports the constant-expression `@main` path and a separate single-`@main` runtime CFG subset.
 
-```volt
-@main
-```
-
-`@main` is a complete entry-point declaration: its return type is implicitly `i32` and its default exit value is `0`. A custom exit value can be supplied with `@main { return 42; }`.
+The runtime CFG subset includes initialized `i32` locals, assignments, integer arithmetic including remainder, all six scalar comparisons, short-circuit `and`/`or`/`not` branch conditions, `if/else`, `while`, `break`, `continue`, nested loops and `i32` returns. Volt Compiler lowers this subset through verified SSA CFG and RV64IM code generation; Volt Checker runs the same AST-to-CFG validation. The current CFG backend uses stack-slot SSA storage, edge-specific phi copies and a 2032-byte stack-frame limit. Functions/modules, arrays, strings, bool-valued logical expressions outside branch conditions, full runtime semantics and the complete Basic grammar remain incomplete.
 
 It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` filename extension with the existing Gravity Kernel executable payload/ABI. The wider Basic syntax catalogue and AI/Hardware language sections are not fully implemented. Volt Lang Game has an initial standalone syntax parser/validator and a `volt game check` command; scene execution, rendering, asset import, physics and game packaging are not implemented yet. The AI and Hardware sections must be integrated from their author-defined specifications without inventing replacement syntax.
 
@@ -55,9 +51,9 @@ It emits Gravity Kernel RV64 executable payloads; Volt projects use the `.exl` f
 **Volt Compiler is the compiler. VCook is only its nickname**—not a separate compiler, build system, executable or product. The repository builds one compiler executable: `volt-compiler`.
 
 The current compiler milestone is deliberately limited:
-- Lexer and parser for the implemented `@main` entry-point subset.
-- Expression-tree AST, `i32` entry-point/type checks, typed operation IR and IR verification for compile-time integer expressions.
-- RV64IM instruction selection for integer constants, unary negation, addition, subtraction, multiplication and division; arithmetic is emitted as machine instructions rather than replaced by a folded constant.
+- Lexer and parser for the implemented `@main` entry-point and bounded Basic subset.
+- Expression-tree AST, `i32` entry-point/type checks, typed linear IR for constant expressions, and verified SSA CFG lowering for runtime locals and supported control flow.
+- RV64IM instruction selection for the existing linear arithmetic path and the CFG path, including constants, unary negation, addition, subtraction, multiplication, division, remainder, comparisons, conditional branches, jumps and integer returns.
 - Typed IR builder with checked SSA value construction, type-safe operands and explicit function termination.
 - Deterministic textual IR formatter for debugging and diagnostics.
 - Typed-IR optimization pipeline: common subexpression elimination (CSE), dead code elimination (DCE) and constant folding, with verification before and after optimization.
@@ -79,9 +75,7 @@ Volt Compiler and Coder Checker include a versioned in-process plugin host. The 
 
 ## Volt Basic parser and semantic analysis
 
-The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions, including `break` and `continue` statements. Semantic analysis validates built-in scalar types, scopes, function calls, return types, mutability, boolean conditions, and rejects loop-control statements used outside a `while` loop. Loop-control parsing and semantic validation do not yet imply RV64 code generation support. Coder Checker uses this pipeline for Basic source files.
-
-The current compiler backend is still narrower than the parser and semantic checker: support for parsing and checking a construct is not a claim that RV64 code generation supports it.
+The shared frontend parser and semantic checker are now built as `volt-basic-frontend` and `volt-basic-sema`. The parser handles module/import declarations, functions, typed declarations, control-flow syntax and expressions, including `break` and `continue` statements. Semantic analysis validates built-in scalar types, scopes, function calls, return types, mutability, boolean conditions, and rejects loop-control statements used outside a `while` loop. Loop-control parsing and semantic validation are connected to CFG lowering and RV64IM code generation for the documented single-`@main` subset. Coder Checker runs CFG lowering for that subset. The parser and semantic checker still accept constructs beyond the backend boundary: successful parsing/checking is not a claim that every accepted construct can be emitted as RV64 code.
 
 
 ## Control-flow graph IR milestone
@@ -91,4 +85,6 @@ The current compiler backend is still narrower than the parser and semantic chec
 - Added verification for unique SSA definitions, typed operands, block reachability, branch targets, terminators, phi predecessor sets and dominance.
 - Added a checked CFG builder and deterministic textual formatter.
 - Added diamond-control-flow regression tests, including malformed branch, phi and terminator rejection.
-- Backend boundary: the current RV64 code generator still consumes the existing linear entry-point IR; CFG IR construction and verification do not yet imply CFG machine-code emission.
+- RV64IM CFG backend emits stack-slot SSA values, conditional/unconditional branches, edge-specific phi parallel copies and signed remainder for the documented integer subset.
+- Volt Compiler packages CFG-generated code in Gravity `.exl` v1 for single-`@main` Basic programs in that subset.
+- Backend boundary: general functions/modules, complete ABI and calling conventions, register allocation across CFG, full type coverage and full runtime semantics remain unimplemented.

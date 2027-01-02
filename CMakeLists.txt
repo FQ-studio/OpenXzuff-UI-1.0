@@ -382,6 +382,25 @@ add_test(NAME volt-compiler-basic-inline
         -o ${CMAKE_CURRENT_BINARY_DIR}/basic_compile.exl
 )
 
+# End-to-end compiler and checker path for runtime locals and CFG control flow.
+add_test(NAME volt-check-basic-cfg-control-flow
+    COMMAND volt-check ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl)
+set_tests_properties(volt-check-basic-cfg-control-flow PROPERTIES
+    PASS_REGULAR_EXPRESSION "Volt Lang check: PASS")
+
+add_test(NAME volt-compiler-basic-cfg-check
+    COMMAND volt-compiler --check
+        ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl)
+set_tests_properties(volt-compiler-basic-cfg-check PROPERTIES
+    PASS_REGULAR_EXPRESSION "verified CFG")
+
+add_test(NAME volt-compiler-basic-cfg-executable-container
+    COMMAND ${CMAKE_COMMAND}
+        -DVOLT=$<TARGET_FILE:volt-compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/basic_cfg_control_flow.xl
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/basic_cfg_control_flow.exl
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/language/xzuff-go/tests/validate_exl.cmake)
+
 target_link_libraries(volt-compiler PRIVATE volt-basic-sema volt-module-resolver)
 
 
@@ -405,6 +424,37 @@ add_executable(volt-ir-cfg-test language/volt-lang/ir/cfg_test.cpp)
 target_link_libraries(volt-ir-cfg-test PRIVATE volt-ir-cfg)
 target_compile_options(volt-ir-cfg-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 add_test(NAME volt-control-flow-ir COMMAND volt-ir-cfg-test)
+
+# AST-to-CFG lowering for Volt Basic control flow and loop-carried SSA values.
+add_library(volt-ir-cfg-lowering language/volt-lang/ir/cfg_lowering.cpp)
+target_include_directories(volt-ir-cfg-lowering PUBLIC
+    language/volt-lang/ir
+    language/volt-lang/frontend
+)
+target_link_libraries(volt-ir-cfg-lowering PUBLIC volt-ir-cfg volt-basic-sema)
+target_compile_options(volt-ir-cfg-lowering PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-ir-cfg-lowering-test language/volt-lang/ir/cfg_lowering_test.cpp)
+target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-ir-cfg-lowering volt-basic-frontend)
+target_compile_options(volt-ir-cfg-lowering-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-ast-to-cfg-control-flow COMMAND volt-ir-cfg-lowering-test)
+
+# RV64IM machine-code emission from verified Volt control-flow graphs.
+add_library(volt-rv64-cfg-codegen language/volt-lang/backend/rv64_cfg_codegen.cpp)
+target_include_directories(volt-rv64-cfg-codegen PUBLIC language/volt-lang/backend)
+target_link_libraries(volt-rv64-cfg-codegen PUBLIC volt-ir-cfg)
+target_compile_options(volt-rv64-cfg-codegen PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+
+add_executable(volt-rv64-cfg-codegen-test language/volt-lang/backend/rv64_cfg_codegen_test.cpp)
+target_link_libraries(volt-rv64-cfg-codegen-test PRIVATE
+    volt-rv64-cfg-codegen volt-ir-cfg-lowering volt-basic-frontend)
+target_compile_options(volt-rv64-cfg-codegen-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
+add_test(NAME volt-rv64-cfg-code-generation COMMAND volt-rv64-cfg-codegen-test)
+
+# Production Volt Compiler and Coder Checker now consume verified AST-to-CFG lowering.
+target_link_libraries(volt-compiler PRIVATE volt-ir-cfg-lowering volt-rv64-cfg-codegen)
+target_link_libraries(volt-check PRIVATE volt-ir-cfg-lowering)
+target_link_libraries(volt-compiler-plugin-test PRIVATE volt-ir-cfg-lowering volt-rv64-cfg-codegen)
 
 
 # Native dynamic plugin loading over the versioned C ABI.
