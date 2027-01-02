@@ -91,9 +91,9 @@ Clang/GCC comparability is a long-term quality target measured by language cover
 - Added `BasicParser` over the shared lexer. It parses module/import declarations, constants, variables, typed functions, `@main`, blocks, returns, assignments, `if/else`, `while`, unary/binary expressions, calls, member access and array syntax.
 - Added typed semantic analysis for built-in scalar types, lexical scopes, declarations, immutable constants, assignment compatibility, function signatures and arguments, return values, and boolean control-flow conditions.
 - The module resolver now extracts exported function names, parameter types and result types into each resolved module record.
-- Semantic analysis accepts imported function interfaces, validates imported call arity and argument types, and returns the declared imported result type. A bridge converts resolved module exports plus import aliases into semantic interfaces; calls without a loaded interface retain an explicit warning.
+- Semantic analysis accepts imported function interfaces, validates imported call arity and argument types, and returns the declared imported result type. A bridge converts resolved module exports plus import aliases into semantic interfaces, and both compiler/checker semantic-analysis paths inject those interfaces before lowering; calls without a loaded interface retain an explicit warning.
 - Imported interface regression tests cover alias resolution, valid calls, wrong argument types and wrong argument counts.
-- Imported member calls without an explicitly supplied resolved interface are still accepted with a warning; compiler-driver automatic interface injection remains a remaining integration task.
+- Imported member calls without a resolved exported interface are still accepted with a warning. Imported function code generation and external linking remain unsupported.
 - Integrated the extended parser and semantic pass into Coder Checker for Basic sources. The existing narrow parser remains active for the address-alias source form and legacy expression-only path.
 - Added parser, semantic-analysis, and Coder Checker end-to-end regression tests.
 - Latest Volt Toolchain CI on commit `c3be7a4`: 54/54 CTest tests passed. VisionFive 2 Kernel Readiness also passed. Runtime/OS/3D validation remains in progress.
