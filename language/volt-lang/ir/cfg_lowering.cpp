@@ -18,7 +18,7 @@ namespace volt::ir::cfg {
 namespace {
 using frontend::AstKind;
 using frontend::AstNode;
-struct Binding { ValueId value = 0; Type type = Type::Invalid; };
+struct Binding { ValueId value = 0; Type type = Type::Invalid; bool mutableValue = true; };
 using Environment = std::unordered_map<std::string, Binding>;
 
 constexpr Type kI32 = Type::I32;
@@ -207,7 +207,7 @@ private:
         if (falsePredecessors) falsePredecessors->push_back(predecessor);
     }
 
-    void declaration(const AstNode& node, Environment& values) {
+    void declaration(const AstNode& node, Environment& values, bool mutableValue) {
         if (scopeDeclarations_.empty())
             throw std::logic_error("VCFGLOW027: declaration emitted outside a lexical scope");
         if (scopeDeclarations_.back().contains(node.value))
@@ -229,7 +229,7 @@ private:
         if (declaredType == Type::Invalid) declaredType = initialType;
         if (initialType != declaredType)
             throw std::invalid_argument("VCFGLOW028: local initializer type does not match its declaration");
-        values.insert_or_assign(node.value, Binding{initialValue, declaredType});
+        values.insert_or_assign(node.value, Binding{initialValue, declaredType, mutableValue});
     }
 
     void restoreShadowedBindings(Environment& current, const Environment& outer,
@@ -367,9 +367,11 @@ private:
                 for (auto& [name, value] : values) value = nested.at(name);
             break;
         }
-        case AstKind::ConstantDecl:
         case AstKind::VariableDecl:
-            declaration(node, values);
+            declaration(node, values, true);
+            break;
+        case AstKind::ConstantDecl:
+            declaration(node, values, false);
             break;
         case AstKind::AssignmentStmt: {
             if (node.children.size() != 2 || node.children[0]->kind != AstKind::IdentifierExpr)
@@ -377,6 +379,9 @@ private:
             const auto found = values.find(node.children[0]->value);
             if (found == values.end())
                 throw std::invalid_argument("VCFGLOW017: assignment target is not a lowered local");
+            if (!found->second.mutableValue)
+                throw std::invalid_argument("VCFGLOW031: cannot assign to immutable constant '" +
+                    node.children[0]->value + "'");
             const ValueId assigned = expression(*node.children[1], values);
             if (builder_.valueType(assigned) != found->second.type)
                 throw std::invalid_argument("VCFGLOW029: assignment value type does not match its local");

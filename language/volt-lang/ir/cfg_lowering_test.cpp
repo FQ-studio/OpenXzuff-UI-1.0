@@ -304,6 +304,38 @@ void testDuplicateDeclarationInSameScopeRejected() {
     require(rejected, "semantic analysis must reject duplicate declarations in one scope");
 }
 
+void testImmutableConstantLocalLowering() {
+    auto parsed = parse(R"(@main {
+        constant base: i32 = 40;
+        variable result: i32 = base + 2;
+        return result;
+    })");
+    require(parsed.valid(), "constant local sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "constant local CFG must verify");
+    bool hasConstantForty = false;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            hasConstantForty |= instruction.op == volt::ir::cfg::Op::Constant &&
+                                instruction.type == volt::ir::Type::I32 && instruction.immediate == 40;
+    require(hasConstantForty, "immutable local initializer must lower into an SSA constant");
+}
+
+void testImmutableConstantAssignmentRejected() {
+    auto parsed = parse(R"(@main {
+        constant limit: i32 = 10;
+        limit = 11;
+        return limit;
+    })");
+    require(parsed.valid(), "constant assignment sample must parse structurally");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA") != std::string::npos;
+    }
+    require(rejected, "semantic analysis must reject mutation of immutable constants");
+}
+
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -332,6 +364,8 @@ int main() {
         testShadowingInsideConditionalBranches();
         testShadowedBindingOnLoopExit();
         testDuplicateDeclarationInSameScopeRejected();
+        testImmutableConstantLocalLowering();
+        testImmutableConstantAssignmentRejected();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
