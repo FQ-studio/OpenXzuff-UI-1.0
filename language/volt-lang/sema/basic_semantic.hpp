@@ -25,9 +25,9 @@ struct ImportedFunctionSignature {
     const frontend::AstProgram& program, const module::Resolution& resolution);
 
 struct BasicSemanticOptions {
-    std::vector<ImportedFunctionSignature> importedFunctions;
     bool requireMain = true;
     std::string sourceFile;
+    std::vector<ImportedFunctionSignature> importedFunctions;
 };
 
 struct BasicSemanticResult {
