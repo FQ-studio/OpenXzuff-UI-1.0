@@ -110,7 +110,7 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
     const std::uint32_t scratchBase = nextSlot * 4U;
-    const std::uint32_t raOffset = scratchBase + maxPhiCopies * 4U;
+    const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 4U + 7U) & ~7U;
     const bool saveReturnAddress = returnsToCaller && hasCalls;
     const std::uint32_t rawFrame = raOffset + (saveReturnAddress ? 8U : 0U);
     const std::uint32_t frame = (rawFrame + 15U) & ~15U;
