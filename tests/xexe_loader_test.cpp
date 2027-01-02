@@ -56,12 +56,16 @@ int main(int argc, char** argv) {
         const bool expressionCode = argc == 4 && std::string(argv[3]) == "expression";
         const bool divisionCode = argc == 4 && std::string(argv[3]) == "division";
         const bool functionInlineCode = argc == 4 && std::string(argv[3]) == "function-inline";
-        if (argc == 4 && !expressionCode && !divisionCode && !functionInlineCode) {
-            std::cerr << "FAIL: fourth argument must be 'expression', 'division' or 'function-inline'\\n";
+        const bool functionAbiCode = argc == 4 && std::string(argv[3]) == "function-abi";
+        if (argc == 4 && !expressionCode && !divisionCode && !functionInlineCode && !functionAbiCode) {
+            std::cerr << "FAIL: fourth argument must be 'expression', 'division', 'function-inline' or 'function-abi'\\n";
             return 2;
         }
-        if (functionInlineCode) {
-            std::size_t addwCount = 0;
+        if (functionAbiCode) {
+            std::size_t jalRaCount = 0;
+            std::size_t jalrRaCount = 0;
+            std::size_t saveRaCount = 0;
+            std::size_t restoreRaCount = 0;
             bool hasExitEcall = false;
             for (std::size_t i = 0; i + 3 < view.code.size(); i += 4) {
                 const std::uint32_t word =
@@ -71,13 +75,19 @@ int main(int argc, char** argv) {
                     (static_cast<std::uint32_t>(view.code[i + 3]) << 24U);
                 const std::uint32_t opcode = word & 0x7FU;
                 const std::uint32_t funct3 = (word >> 12U) & 0x7U;
-                const std::uint32_t funct7 = (word >> 25U) & 0x7FU;
-                if (opcode == 0x3BU && funct3 == 0U && funct7 == 0U) ++addwCount;
+                const std::uint32_t rd = (word >> 7U) & 0x1FU;
+                const std::uint32_t rs1 = (word >> 15U) & 0x1FU;
+                if (opcode == 0x6FU && rd == 1U) ++jalRaCount;
+                if (opcode == 0x67U && rd == 0U && rs1 == 1U) ++jalrRaCount;
+                if (opcode == 0x23U && funct3 == 3U) ++saveRaCount;
+                if (opcode == 0x03U && funct3 == 3U) ++restoreRaCount;
                 if (word == 0x00000073U) hasExitEcall = true;
             }
-            ok &= check(addwCount >= 2, "nested function inlining emits both RV64 ADDW operations");
-            ok &= check(hasExitEcall, "inlined function executable retains the Gravity exit ecall");
-            if (ok) std::cout << "Compiler-produced .exl function-inline code test: PASS\\n";
+            ok &= check(jalRaCount >= 3, "nested and recursive calls emit JAL ra relocations");
+            ok &= check(jalrRaCount >= 2, "function returns emit JALR through ra");
+            ok &= check(saveRaCount >= 2 && restoreRaCount >= 2, "non-entry functions save and restore ra");
+            ok &= check(hasExitEcall, "function module retains the Gravity exit ecall");
+            if (ok) std::cout << "Compiler-produced .exl function-ABI code test: PASS\\n";
             return ok ? 0 : 1;
         }
         if (expectedReturn == 0) {

@@ -13,7 +13,7 @@ using BlockId = std::uint32_t;
 using ValueId = std::uint32_t;
 
 enum class Op : std::uint8_t {
-    Constant, Add, Subtract, Multiply, Divide, Remainder, Negate, CompareEqual, CompareNotEqual, CompareLess, CompareLessEqual, Phi
+    Constant, Add, Subtract, Multiply, Divide, Remainder, Negate, CompareEqual, CompareNotEqual, CompareLess, CompareLessEqual, Phi, Argument, Call
 };
 enum class TerminatorKind : std::uint8_t { None, Branch, ConditionalBranch, Return, ReturnVoid };
 
@@ -26,6 +26,8 @@ struct Instruction {
     ValueId rhs = 0;
     std::int64_t immediate = 0;
     std::vector<PhiIncoming> incoming;
+    std::string callee;
+    std::vector<ValueId> arguments;
 };
 struct Terminator {
     TerminatorKind kind = TerminatorKind::None;
@@ -44,6 +46,13 @@ struct Function {
     std::string name;
     BlockId entry = 0;
     std::vector<BasicBlock> blocks;
+    std::vector<Type> parameterTypes;
+    Type returnType = Type::I32;
+    bool entryPoint = true;
+};
+struct Module {
+    std::string entry;
+    std::vector<Function> functions;
 };
 struct Diagnostic {
     std::string code;
@@ -57,14 +66,19 @@ struct Verification {
 };
 
 [[nodiscard]] Verification verify(const Function& function);
+[[nodiscard]] Verification verify(const Module& module);
 [[nodiscard]] std::string format(const Function& function);
+[[nodiscard]] std::string format(const Module& module);
 
 class Builder final {
 public:
     explicit Builder(std::string name);
+    Builder(std::string name, std::vector<Type> parameterTypes, Type returnType, bool entryPoint);
     [[nodiscard]] BlockId createBlock();
     void setInsertPoint(BlockId block);
     [[nodiscard]] ValueId constant(Type type, std::int64_t value);
+    [[nodiscard]] ValueId argument(Type type, std::uint32_t index);
+    [[nodiscard]] ValueId call(Type type, std::string callee, std::vector<ValueId> arguments);
     [[nodiscard]] ValueId negate(Type type, ValueId operand);
     [[nodiscard]] ValueId binary(Op op, Type type, ValueId lhs, ValueId rhs);
     [[nodiscard]] ValueId compare(Op op, ValueId lhs, ValueId rhs);

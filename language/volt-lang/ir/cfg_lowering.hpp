@@ -12,5 +12,7 @@ namespace volt::ir::cfg {
 // and/or/not branch conditions, if/else, while, break, continue and i32 returns.
 [[nodiscard]] Function lowerAstToCfg(const frontend::AstProgram& program,
                                      std::string functionName = "main");
+[[nodiscard]] Module lowerAstToCfgModule(const frontend::AstProgram& program,
+                                         std::string entryFunction = "main");
 
 } // namespace volt::ir::cfg

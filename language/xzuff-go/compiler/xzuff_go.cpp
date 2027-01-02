@@ -1503,7 +1503,14 @@ int main(int argc, char** argv) {
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (semantic.valid() && isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
-                (void)volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                const bool hasFunctions = std::any_of(parsed.program.root->children.begin(),
+                    parsed.program.root->children.end(), [](const auto& child) {
+                        return child->kind == volt::frontend::AstKind::FunctionDecl;
+                    });
+                if (hasFunctions)
+                    (void)volt::ir::cfg::lowerAstToCfgModule(parsed.program, "main");
+                else
+                    (void)volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
             }
             if (json) {
@@ -1541,6 +1548,7 @@ int main(int argc, char** argv) {
         std::unique_ptr<AstExpression> parsedExpression;
 #ifndef XZUFF_CHECKER_MODE
         std::optional<volt::ir::cfg::Function> cfgFunction;
+        std::optional<volt::ir::cfg::Module> cfgModule;
         const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
             (source.find("module ") != std::string::npos ||
              source.find("import ") != std::string::npos ||
@@ -1574,7 +1582,14 @@ int main(int argc, char** argv) {
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
-                cfgFunction = volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                const bool hasFunctions = std::any_of(parsed.program.root->children.begin(),
+                    parsed.program.root->children.end(), [](const auto& child) {
+                        return child->kind == volt::frontend::AstKind::FunctionDecl;
+                    });
+                if (hasFunctions)
+                    cfgModule = volt::ir::cfg::lowerAstToCfgModule(parsed.program, "main");
+                else
+                    cfgFunction = volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
             } else {
                 parsedExpression = lowerBasicProgram(parsed.program);
@@ -1591,13 +1606,15 @@ int main(int argc, char** argv) {
         dispatchPlugins(volt::plugin::Event::AfterParse);
 #endif
 #ifndef XZUFF_CHECKER_MODE
-        if (cfgFunction.has_value()) {
+        if (cfgFunction.has_value() || cfgModule.has_value()) {
             if (checkOnly) {
                 std::cout << "Volt Compiler check: PASS (" << inputPath << ", verified CFG)\n";
                 return 0;
             }
             dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
-            const auto emitted = volt::backend::rv64::emitCfg(*cfgFunction);
+            const auto emitted = cfgModule.has_value()
+                ? volt::backend::rv64::emitModule(*cfgModule)
+                : volt::backend::rv64::emitCfg(*cfgFunction);
             if (!emitted.valid()) {
                 throw std::runtime_error(emitted.diagnostics.empty()
                     ? "RV64 CFG code generation failed"

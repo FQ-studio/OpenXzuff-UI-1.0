@@ -7,6 +7,7 @@
 #include <set>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 
 namespace volt::ir::cfg {
 namespace {
@@ -31,6 +32,11 @@ void report(Verification& out, const char* code, const char* message,
             BlockId block, std::size_t instruction = 0) {
     out.diagnostics.push_back({code, message, block, instruction});
 }
+
+void report(Verification& out, const char* code, std::string message,
+            BlockId block, std::size_t instruction = 0) {
+    out.diagnostics.push_back({code, std::move(message), block, instruction});
+}
 const char* opName(Op op) noexcept {
     switch (op) {
     case Op::Constant: return "const";
@@ -45,6 +51,8 @@ const char* opName(Op op) noexcept {
     case Op::CompareLess: return "icmp.lt";
     case Op::CompareLessEqual: return "icmp.le";
     case Op::Phi: return "phi";
+    case Op::Argument: return "arg";
+    case Op::Call: return "call";
     }
     return "invalid";
 }
@@ -167,10 +175,22 @@ Verification verify(const Function& function) {
                     report(out, "VCFG014", "comparison requires two operands and an i1 result", block.id, i);
                 break;
             case Op::Phi:
-                if (!ins.incoming.empty() && (ins.lhs != 0 || ins.rhs != 0))
+                if (!ins.incoming.empty() && (ins.lhs != 0 || ins.rhs != 0 || !ins.arguments.empty() || !ins.callee.empty()))
                     report(out, "VCFG015", "phi cannot also use ordinary operands", block.id, i);
                 if (ins.incoming.empty())
                     report(out, "VCFG016", "phi requires at least one incoming value", block.id, i);
+                break;
+            case Op::Argument:
+                if (ins.lhs != 0 || ins.rhs != 0 || !ins.incoming.empty() ||
+                    !ins.arguments.empty() || !ins.callee.empty() || ins.immediate < 0 ||
+                    static_cast<std::size_t>(ins.immediate) >= function.parameterTypes.size() ||
+                    function.parameterTypes[static_cast<std::size_t>(ins.immediate)] != ins.type)
+                    report(out, "VCFG028", "argument instruction does not match the function signature", block.id, i);
+                break;
+            case Op::Call:
+                if (ins.type != Type::I32 || ins.callee.empty() || ins.lhs != 0 || ins.rhs != 0 ||
+                    !ins.incoming.empty() || ins.arguments.size() > 8)
+                    report(out, "VCFG029", "call requires a named i32 function and at most eight arguments", block.id, i);
                 break;
             default:
                 report(out, "VCFG027", "instruction has an unknown opcode", block.id, i);
@@ -244,6 +264,12 @@ Verification verify(const Function& function) {
                 }
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
+            } else if (ins.op == Op::Call) {
+                for (const ValueId argument : ins.arguments)
+                    checkUse(argument, Type::I32, block.id, i, false);
+            } else if (ins.op == Op::Argument) {
+                if (block.id != function.entry)
+                    report(out, "VCFG030", "function arguments must be defined in the entry block", block.id, i);
             } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareNotEqual ||
                        ins.op == Op::CompareLess || ins.op == Op::CompareLessEqual) {
                 const auto lhs = definitions.find(ins.lhs);
@@ -272,6 +298,73 @@ Verification verify(const Function& function) {
     return out;
 }
 
+
+Verification verify(const Module& module) {
+    Verification out;
+    if (module.entry.empty()) {
+        report(out, "VCFG031", "module entry function cannot be empty", 0);
+        return out;
+    }
+    std::unordered_map<std::string, const Function*> functions;
+    for (const auto& function : module.functions) {
+        if (!functions.emplace(function.name, &function).second)
+            report(out, "VCFG032", "module contains duplicate function names", 0);
+        const auto checked = verify(function);
+        out.diagnostics.insert(out.diagnostics.end(), checked.diagnostics.begin(), checked.diagnostics.end());
+        for (const auto& block : function.blocks) {
+            const auto& term = block.terminator;
+            if (term.kind == TerminatorKind::Return && term.return_type != function.returnType)
+                report(out, "VCFG039", "return type does not match function signature for '" + function.name + "'", block.id);
+            if (term.kind == TerminatorKind::ReturnVoid && function.returnType != Type::Invalid)
+                report(out, "VCFG040", "void return does not match function signature for '" + function.name + "'", block.id);
+        }
+    }
+    const auto entry = functions.find(module.entry);
+    if (entry == functions.end())
+        report(out, "VCFG033", "module entry function does not exist", 0);
+    else if (!entry->second->entryPoint || !entry->second->parameterTypes.empty())
+        report(out, "VCFG034", "module entry must be an entry-point function without parameters", 0);
+
+    for (const auto& function : module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.op != Op::Call) continue;
+                const auto target = functions.find(instruction.callee);
+                if (target == functions.end()) {
+                    report(out, "VCFG035", "call references an unknown function '" + instruction.callee + "'", block.id);
+                    continue;
+                }
+                if (instruction.arguments.size() != target->second->parameterTypes.size()) {
+                    report(out, "VCFG036", "call argument count does not match function '" + instruction.callee + "'", block.id);
+                    continue;
+                }
+                if (instruction.type != target->second->returnType)
+                    report(out, "VCFG037", "call result type does not match function '" + instruction.callee + "'", block.id);
+                for (std::size_t i = 0; i < instruction.arguments.size(); ++i) {
+                    const ValueId value = instruction.arguments[i];
+                    const auto def = std::find_if(function.blocks.begin(), function.blocks.end(),
+                        [value](const BasicBlock& candidate) {
+                            return std::any_of(candidate.instructions.begin(), candidate.instructions.end(),
+                                [value](const Instruction& item) { return item.result == value; });
+                        });
+                    if (def == function.blocks.end()) continue;
+                    const auto valueDef = std::find_if(def->instructions.begin(), def->instructions.end(),
+                        [value](const Instruction& item) { return item.result == value; });
+                    if (valueDef != def->instructions.end() && valueDef->type != target->second->parameterTypes[i])
+                        report(out, "VCFG038", "call argument type does not match function '" + instruction.callee + "'", block.id);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::string format(const Module& module) {
+    std::string out = "module entry @" + module.entry + "\\n";
+    for (const auto& function : module.functions) out += format(function);
+    return out;
+}
+
 std::string format(const Function& function) {
     std::string out = "function @" + function.name + " entry bb" + std::to_string(function.entry) + "\n";
     for (const auto& block : function.blocks) {
@@ -279,7 +372,15 @@ std::string format(const Function& function) {
         for (const auto& ins : block.instructions) {
             out += "  %" + std::to_string(ins.result) + " = ";
             if (ins.op == Op::Constant) out += "const " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
-            else if (ins.op == Op::Phi) {
+            else if (ins.op == Op::Argument) out += "arg " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
+            else if (ins.op == Op::Call) {
+                out += "call " + std::string(typeName(ins.type)) + " @" + ins.callee + "(";
+                for (std::size_t i = 0; i < ins.arguments.size(); ++i) {
+                    if (i != 0) out += ", ";
+                    out += "%" + std::to_string(ins.arguments[i]);
+                }
+                out += ")";
+            } else if (ins.op == Op::Phi) {
                 out += "phi " + std::string(typeName(ins.type)) + " ";
                 for (std::size_t i = 0; i < ins.incoming.size(); ++i) {
                     if (i != 0) out += ", ";
@@ -309,6 +410,12 @@ std::string format(const Function& function) {
 }
 
 Builder::Builder(std::string name) { function_.name = std::move(name); }
+Builder::Builder(std::string name, std::vector<Type> parameterTypes, Type returnType, bool entryPoint) {
+    function_.name = std::move(name);
+    function_.parameterTypes = std::move(parameterTypes);
+    function_.returnType = returnType;
+    function_.entryPoint = entryPoint;
+}
 BlockId Builder::createBlock() {
     const BlockId id = nextBlock_++;
     function_.blocks.push_back(BasicBlock{id, {}, {}});
@@ -347,6 +454,20 @@ ValueId Builder::define(Instruction instruction) {
     values_.emplace(id, instruction.type);
     currentBlock().instructions.push_back(std::move(instruction));
     return id;
+}
+ValueId Builder::argument(Type type, std::uint32_t index) {
+    if (index >= function_.parameterTypes.size() || function_.parameterTypes[index] != type)
+        throw std::invalid_argument("CFG builder: argument does not match the function signature");
+    Instruction ins; ins.op = Op::Argument; ins.type = type; ins.immediate = index;
+    return define(std::move(ins));
+}
+ValueId Builder::call(Type type, std::string callee, std::vector<ValueId> arguments) {
+    if (type != Type::I32 || callee.empty() || arguments.size() > 8)
+        throw std::invalid_argument("CFG builder: call currently requires a named i32 function and at most eight arguments");
+    for (const ValueId argument : arguments) requireValue(argument, Type::I32);
+    Instruction ins; ins.op = Op::Call; ins.type = type;
+    ins.callee = std::move(callee); ins.arguments = std::move(arguments);
+    return define(std::move(ins));
 }
 ValueId Builder::constant(Type type, std::int64_t value) {
     if (!fitsIntegerConstant(type, value))
