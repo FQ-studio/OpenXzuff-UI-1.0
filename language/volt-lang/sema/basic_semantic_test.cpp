@@ -152,6 +152,59 @@ function add(left: i32, right: i32) returns i32 {
     if (positiveOverflow.valid() || !hasCode(positiveOverflow, "VSEMA118"))
         return fail("positive i32 overflow literal is rejected");
 
+
+    const auto forwardCall = analyze(R"(function first(value: i32) returns i32 {
+    return second(value);
+}
+function second(value: i32) returns i32 {
+    return value + 1;
+}
+@main { return first(41); })");
+    if (!forwardCall.valid())
+        return fail("forward function references resolve after collecting module signatures");
+
+    const auto recursiveCall = analyze(R"(function countdown(value: i32) returns i32 {
+    if value == 0 { return 0; }
+    return countdown(value - 1);
+}
+@main { return countdown(3); })");
+    if (!recursiveCall.valid())
+        return fail("recursive function calls resolve against the collected signature");
+
+    const auto wrongArgumentType = analyze(R"(function identity(value: i32) returns i32 {
+    return value;
+}
+@main { return identity(true); })");
+    if (wrongArgumentType.valid() || !hasCode(wrongArgumentType, "VSEMA132"))
+        return fail("function argument type mismatch is rejected");
+
+    const auto tooManyArguments = analyze(R"(function identity(value: i32) returns i32 {
+    return value;
+}
+@main { return identity(1, 2); })");
+    if (tooManyArguments.valid() || !hasCode(tooManyArguments, "VSEMA131"))
+        return fail("too many function arguments are rejected");
+
+    const auto duplicateFunction = analyze(R"(function same(value: i32) returns i32 { return value; }
+function same(value: i32) returns i32 { return value + 1; }
+@main { return same(1); })");
+    if (duplicateFunction.valid() || !hasCode(duplicateFunction, "VSEMA106"))
+        return fail("duplicate function declarations are rejected");
+
+    const auto duplicateParameter = analyze(R"(function invalid(value: i32, value: i32) returns i32 {
+    return value;
+}
+@main { return 0; })");
+    if (duplicateParameter.valid() || !hasCode(duplicateParameter, "VSEMA002"))
+        return fail("duplicate function parameter names are rejected");
+
+    const auto voidFunctionUsedAsValue = analyze(R"(function notify() returns void {
+    return;
+}
+@main { variable result: i32 = notify(); return result; })");
+    if (voidFunctionUsedAsValue.valid() || !hasCode(voidFunctionUsedAsValue, "VSEMA115"))
+        return fail("void function result cannot initialize a value local");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }
