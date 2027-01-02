@@ -1,0 +1,8 @@
+function consume(value: i32) returns void {
+    return;
+}
+
+@main {
+    consume(42);
+    return 0;
+}
