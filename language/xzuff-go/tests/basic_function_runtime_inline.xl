@@ -1,0 +1,12 @@
+function increment(value: i32) returns i32 {
+    return value + 1;
+}
+
+function twice(value: i32) returns i32 {
+    return increment(increment(value));
+}
+
+@main {
+    variable input: i32 = 40;
+    return twice(input);
+}
