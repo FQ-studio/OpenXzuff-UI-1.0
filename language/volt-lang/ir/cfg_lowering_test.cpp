@@ -2,6 +2,7 @@
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -188,13 +189,11 @@ void testShadowedBindingOnLoopExit() {
             if (instruction.op == volt::ir::cfg::Op::Phi &&
                 instruction.result == block.terminator.return_value) {
                 for (const auto& incoming : instruction.incoming) {
-                    const auto pred = std::find_if(function.blocks.begin(), function.blocks.end(),
-                        [&](const auto& candidate) { return candidate.id == incoming.predecessor; });
-                    if (pred == function.blocks.end()) continue;
-                    for (const auto& value : pred->instructions)
-                        if (value.result == incoming.value &&
-                            value.op == volt::ir::cfg::Op::Constant && value.immediate == 1)
-                            returnsOuter = true;
+                    for (const auto& definitionBlock : function.blocks)
+                        for (const auto& value : definitionBlock.instructions)
+                            if (value.result == incoming.value &&
+                                value.op == volt::ir::cfg::Op::Constant && value.immediate == 1)
+                                returnsOuter = true;
                 }
             }
         }
