@@ -150,8 +150,8 @@ function add(left: i32, right: i32) returns i32 {
         return fail("minimum signed i32 is accepted only as unary-minus literal");
 
     const auto positiveOverflow = analyze("@main { return 2147483648; }");
-    if (positiveOverflow.valid() || !hasCode(positiveOverflow, "VSEMA118"))
-        return fail("positive i32 overflow literal is rejected");
+    if (positiveOverflow.valid() || !hasCode(positiveOverflow, "VSEMA108"))
+        return fail("i64 literal cannot silently narrow into the i32 @main result");
 
 
     const auto forwardCall = analyze(R"(function first(value: i32) returns i32 {
