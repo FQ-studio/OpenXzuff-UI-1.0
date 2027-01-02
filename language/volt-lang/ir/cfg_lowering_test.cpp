@@ -191,6 +191,21 @@ void testBoolValuedLogicalExpressions() {
     require(boolPhis >= 2, "and/or expressions must materialize bool SSA phi values");
 }
 
+void testLogicalExpressionRejectsNonBooleanOperands() {
+    auto parsed = parse(R"(@main {
+        variable invalid: bool = 1 and 2;
+        if invalid { return 1; }
+        return 0;
+    })");
+    require(parsed.valid(), "non-bool logical operands must parse structurally");
+    bool rejected = false;
+    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
+    catch (const std::exception& error) {
+        rejected = std::string(error.what()).find("VSEMA125") != std::string::npos;
+    }
+    require(rejected, "semantic analysis must reject non-bool logical operands");
+}
+
 void testLexicalShadowingAndScopeExit() {
     auto parsed = parse(R"(@main {
         variable result: i32 = 1;
@@ -310,6 +325,7 @@ int main() {
         testBooleanLocalsAndBranchConditions();
         testShortCircuitBooleanConditions();
         testBoolValuedLogicalExpressions();
+        testLogicalExpressionRejectsNonBooleanOperands();
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
         testLexicalShadowingAndScopeExit();
