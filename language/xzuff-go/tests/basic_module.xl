@@ -1,0 +1,21 @@
+module Demo.Calculator;
+import System.Console;
+constant limit: i32 = 10;
+
+function add(left: i32, right: i32) returns i32 {
+    return left + right;
+}
+
+@main {
+    constant answer: i32 = add(20, 22);
+    variable current: i32 = answer;
+    if current >= limit {
+        Console.write("ready");
+    } else {
+        current = current + 1;
+    }
+    while current < 50 {
+        current = current + 1;
+    }
+    return current;
+}

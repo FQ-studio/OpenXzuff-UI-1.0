@@ -32,11 +32,33 @@ The shortest supported entry point is `@main`. It implicitly has return type `i3
 
 Only one `@main` entry point is supported. An explicit return literal must fit signed 32-bit range (-2147483648 through 2147483647). An empty `@main {}` block also defaults to 0. The compiler splits larger immediates into RV64 `lui` and `addiw` instructions; `addiw` sign-extends the final 32-bit result. The lexer handles identifiers, decimal integer literals, punctuation, whitespace and `//` comments. Unsupported statements and trailing tokens are rejected.
 
+### Runtime locals and control flow
+
+A bounded single-`@main` Basic subset also compiles through verified CFG and RV64IM code generation:
+
+```volt
+@main {
+    variable count: i32 = 0;
+    while count < 5 and count != 6 {
+        count = count + 1;
+        if count == 3 {
+            break;
+        } else {
+            continue;
+        }
+    }
+    count = count % 7;
+    return count;
+}
+```
+
+This path supports initialized `i32` locals, assignments, `+`/`-`/`*`/`/`/`%`, all six scalar comparisons, short-circuit `and`/`or`/`not` in branch conditions, `if/else`, `while`, `break`, `continue`, nested loops and `i32` returns. CFG SSA values use stack slots; phi nodes are resolved with edge-specific parallel copies. The compiler emits RV64IM instructions and packages them in the existing Gravity `.exl` v1 container. The current CFG backend has a 2032-byte stack-frame limit.
+
 ## Output: OpenXzuff `.exl`
 
 The compiler emits a 32-byte `.exl` v1 header followed by RV64 machine code. It does **not** target Linux or emit ELF. Header details and syscall rules are documented in [`Kernel/ABI/GRAVITY-RV64-USER-ABI-v1.md`](../../../Kernel/ABI/GRAVITY-RV64-USER-ABI-v1.md).
 
-The generated entry stub does three things:
+The constant-expression entry stub does three things. The CFG path emits the lowered RV64IM body and uses the same Gravity exit syscall sequence at each return:
 
 1. `addi` sets small exit values directly; `lui` plus `addiw` builds larger signed 32-bit exit values in `a0`; the word operation preserves the signed i32 result at the positive boundary.
 2. `addi a7, zero, 0` selects Gravity Kernel `Exit` (syscall ID 0).
@@ -59,9 +81,9 @@ The built-in self-test compares RV64 instruction encodings for return values 0, 
 
 ## Not implemented yet
 
-- General expressions, variables, function calls, multiple functions and modules.
-- Full grammar, AST, semantic/type checking and complete diagnostics.
-- Branches, loops, strings, records, generics, ownership and GUI syntax.
+- General function calls, multiple functions and modules in the CFG backend.
+- Full grammar, complete type system, module/name resolution and complete diagnostics.
+- Strings, records, generics, ownership, arrays and GUI syntax; bool-valued logical expressions outside branch conditions.
 - Relocations, symbol tables, linker and process-start integration.
 - Actual Gravity Kernel trap entry, syscall dispatch and process setup.
 - Standard library, memory model, stack/heap setup and broad conformance tests.
@@ -78,7 +100,11 @@ A separate `volt-check` executable is built from the same lexer and parser sourc
 ./build/volt-check --json language/xzuff-go/tests/return_42.xl
 ```
 
-The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and diagnostic message(s). The supported grammar includes an optional leading `@address_alias { ... }` block followed by `@main`, `@main {}`, or `@main { return INTEGER; }`; it is not yet a full Volt Lang linter or type checker.
+The checker returns exit code 0 for accepted source, 1 for source or file-read errors, and 2 for command-line usage errors. JSON mode emits an `ok` flag and structured diagnostics.
+
+For Basic modules without an `@address_alias` block, Coder Checker now uses the shared `BasicParser` and `BasicSemanticAnalyzer`. It checks module/import declarations, typed constants and variables, function signatures and calls, return types, lexical scopes, immutable assignment rules, arithmetic/logical operand types, and boolean conditions for `if` and `while`. Imported member calls are accepted with a warning because the external module resolver and imported function signature database are not yet implemented.
+
+The existing address-alias source form continues through its dedicated parser path. The expanded Basic parser is not yet the complete Volt Lang grammar. For single-`@main` sources in the documented CFG subset, the checker also runs CFG lowering and verification; successful checking still does not mean the backend emits code for every accepted construct.
 
 ## User-facing `volt` CLI
 

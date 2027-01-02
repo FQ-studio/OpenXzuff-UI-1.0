@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
         }
         file.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     } else if (argc != 1) {
-        std::cerr << "Usage: xexe-loader-test [program.xexe [expected-return [expression]]]\n";
+        std::cerr << "Usage: xexe-loader-test [program.xexe [expected-return [expression|division|function-inline]]]\n";
         return 2;
     }
     XexeView view{};
@@ -55,9 +55,32 @@ int main(int argc, char** argv) {
         std::vector<std::uint8_t> expectedCode;
         const bool expressionCode = argc == 4 && std::string(argv[3]) == "expression";
         const bool divisionCode = argc == 4 && std::string(argv[3]) == "division";
-        if (argc == 4 && !expressionCode && !divisionCode) {
-            std::cerr << "FAIL: fourth argument must be 'expression' or 'division'\n";
+        const bool functionInlineCode = argc == 4 && std::string(argv[3]) == "function-inline";
+        if (argc == 4 && !expressionCode && !divisionCode && !functionInlineCode) {
+            std::cerr << "FAIL: fourth argument must be 'expression', 'division' or 'function-inline'\\n";
             return 2;
+        }
+        if (functionInlineCode) {
+            std::size_t directCalls = 0;
+            std::size_t functionReturns = 0;
+            bool hasExitEcall = false;
+            for (std::size_t i = 0; i + 3 < view.code.size(); i += 4) {
+                const std::uint32_t word =
+                    static_cast<std::uint32_t>(view.code[i]) |
+                    (static_cast<std::uint32_t>(view.code[i + 1]) << 8U) |
+                    (static_cast<std::uint32_t>(view.code[i + 2]) << 16U) |
+                    (static_cast<std::uint32_t>(view.code[i + 3]) << 24U);
+                const std::uint32_t opcode = word & 0x7FU;
+                const std::uint32_t rd = (word >> 7U) & 0x1FU;
+                if (opcode == 0x6FU && rd == 1U) ++directCalls;
+                if (opcode == 0x67U && rd == 0U) ++functionReturns;
+                if (word == 0x00000073U) hasExitEcall = true;
+            }
+            ok &= check(directCalls >= 3, "nested functions emit three RV64 JAL call instructions");
+            ok &= check(functionReturns >= 2, "non-entry functions return with RV64 JALR");
+            ok &= check(hasExitEcall, "entry executable retains the Gravity exit ecall");
+            if (ok) std::cout << "Compiler-produced .exl function-call ABI test: PASS\\n";
+            return ok ? 0 : 1;
         }
         if (expectedReturn == 0) {
             expectedCode = {0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};

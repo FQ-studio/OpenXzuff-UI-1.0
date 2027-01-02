@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <charconv>
 #include <array>
 #include <cstdint>
 #include <fstream>
@@ -6,106 +7,47 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
+#include "../../volt-lang/sema/semantic.hpp"
+#include "../../volt-lang/frontend/lexer.hpp"
+#include "../../volt-lang/frontend/ast.hpp"
+#include "../../volt-lang/frontend/ast_validation.hpp"
+#include "../../volt-lang/ir/lowering.hpp"
+#include "../../volt-lang/ir/cfg_lowering.hpp"
+#include "../../volt-lang/backend/rv64_cfg_codegen.hpp"
+#include "../../volt-lang/ir/optimizer.hpp"
+#include "../../volt-lang/plugin/plugin.hpp"
+#include "../../volt-lang/plugin/plugin_loader.hpp"
+#include "../../volt-lang/frontend/parser.hpp"
+#include "../../volt-lang/sema/basic_semantic.hpp"
+#include "../../volt-lang/module/module_resolver.hpp"
 
 namespace {
 
-struct Token {
-    std::string text;
-    std::size_t line;
-    std::size_t column;
-};
+using Token = volt::frontend::Token;
+using Lexer = volt::frontend::Lexer;
 
-class Lexer {
-public:
-    explicit Lexer(std::string source) : source_(std::move(source)) {}
-
-    std::vector<Token> scan() {
-        std::vector<Token> tokens;
-        while (position_ < source_.size()) {
-            const char c = source_[position_];
-            if (c == ' ' || c == '\t' || c == '\r') { advance(); continue; }
-            if (c == '\n') { advance(); ++line_; column_ = 1; continue; }
-            if (c == '/' && peek(1) == '/') {
-                while (position_ < source_.size() && source_[position_] != '\n') advance();
-                continue;
-            }
-            const std::size_t startLine = line_;
-            const std::size_t startColumn = column_;
-            if (c == '`') {
-                advance();
-                std::string value;
-                while (position_ < source_.size() && source_[position_] != '`' && source_[position_] != '\n') {
-                    value.push_back(source_[position_]);
-                    advance();
-                }
-                if (position_ >= source_.size() || source_[position_] != '`' || value.empty()) {
-                    throw std::runtime_error("unterminated or empty backtick alias at line " + std::to_string(startLine) + ", column " + std::to_string(startColumn));
-                }
-                advance();
-                tokens.push_back({"<quoted>" + value, startLine, startColumn});
-                continue;
-            }
-            if (isAlpha(c) || c == '_') {
-                std::string value;
-                while (position_ < source_.size() && (isAlpha(source_[position_]) || isDigit(source_[position_]) || source_[position_] == '_')) {
-                    value.push_back(source_[position_]);
-                    advance();
-                }
-                tokens.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if ((c == '0' && (peek(1) == 'x' || peek(1) == 'X'))) {
-                std::string value;
-                value.push_back(c); advance();
-                value.push_back(source_[position_]); advance();
-                const std::size_t digitsStart = position_;
-                while (position_ < source_.size() && ((source_[position_] >= '0' && source_[position_] <= '9') ||
-                       (source_[position_] >= 'a' && source_[position_] <= 'f') ||
-                       (source_[position_] >= 'A' && source_[position_] <= 'F'))) {
-                    value.push_back(source_[position_]); advance();
-                }
-                if (position_ == digitsStart) throw std::runtime_error("hex address requires digits at line " + std::to_string(startLine));
-                tokens.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if (isDigit(c)) {
-                std::string value;
-                if (c == '-') { value.push_back(c); advance(); }
-                while (position_ < source_.size() && isDigit(source_[position_])) {
-                    value.push_back(source_[position_]);
-                    advance();
-                }
-                tokens.push_back({value, startLine, startColumn});
-                continue;
-            }
-            if (std::string_view("@(){}:;=+-*/").find(c) != std::string_view::npos) {
-                tokens.push_back({std::string(1, c), startLine, startColumn});
-                advance();
-                continue;
-            }
-            throw std::runtime_error("unexpected character at line " + std::to_string(line_) + ", column " + std::to_string(column_));
+bool isCfgBasicProgram(const volt::frontend::AstProgram& program) {
+    if (program.root == nullptr || program.root->kind != volt::frontend::AstKind::Program)
+        return false;
+    const volt::frontend::AstNode* main = nullptr;
+    for (const auto& child : program.root->children) {
+        if (child->kind == volt::frontend::AstKind::MainDecl) {
+            if (main != nullptr) return false;
+            main = child.get();
+        } else if (child->kind != volt::frontend::AstKind::FunctionDecl) {
+            return false;
         }
-        tokens.push_back({"<end>", line_, column_});
-        return tokens;
     }
-
-private:
-    static bool isAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
-    static bool isDigit(char c) { return c >= '0' && c <= '9'; }
-    char peek(std::size_t offset) const { return position_ + offset < source_.size() ? source_[position_ + offset] : '\0'; }
-    void advance() { ++position_; ++column_; }
-
-    std::string source_;
-    std::size_t position_ = 0;
-    std::size_t line_ = 1;
-    std::size_t column_ = 1;
-};
+    return main != nullptr && main->children.size() == 1;
+}
 
 enum class VoltType { I32 };
 enum class AstExprKind { Integer, Negate, Add, Subtract, Multiply, Divide };
@@ -113,32 +55,58 @@ enum class AstExprKind { Integer, Negate, Add, Subtract, Multiply, Divide };
 struct AstExpression {
     AstExprKind kind = AstExprKind::Integer;
     std::int64_t integer = 0;
+    volt::frontend::SourceSpan span{};
     std::unique_ptr<AstExpression> left;
     std::unique_ptr<AstExpression> right;
 };
 
-std::unique_ptr<AstExpression> astInteger(std::int64_t value) {
+volt::frontend::SourceSpan sourceSpan(const Token& token) {
+    volt::frontend::SourceSpan span{};
+    span.beginLine = token.line;
+    span.endLine = token.line;
+    span.beginColumn = token.column;
+    span.endColumn = token.column + token.text.size();
+    return span;
+}
+
+std::unique_ptr<AstExpression> astInteger(std::int64_t value, volt::frontend::SourceSpan span = {}) {
     auto node = std::make_unique<AstExpression>();
     node->kind = AstExprKind::Integer;
     node->integer = value;
+    node->span = span;
     return node;
 }
 
-std::unique_ptr<AstExpression> astUnary(AstExprKind kind, std::unique_ptr<AstExpression> operand) {
+std::unique_ptr<AstExpression> astUnary(AstExprKind kind, std::unique_ptr<AstExpression> operand,
+                                        volt::frontend::SourceSpan span = {}) {
     auto node = std::make_unique<AstExpression>();
     node->kind = kind;
+    node->span = span;
     node->left = std::move(operand);
     return node;
 }
 
 std::unique_ptr<AstExpression> astBinary(AstExprKind kind, std::unique_ptr<AstExpression> left,
-                                         std::unique_ptr<AstExpression> right) {
+                                         std::unique_ptr<AstExpression> right,
+                                         volt::frontend::SourceSpan span = {}) {
     auto node = std::make_unique<AstExpression>();
     node->kind = kind;
+    node->span = span;
     node->left = std::move(left);
     node->right = std::move(right);
     return node;
 }
+
+struct ParserDiagnostic : std::runtime_error {
+    std::string code;
+    std::size_t line;
+    std::size_t column;
+
+    ParserDiagnostic(std::string diagnosticCode, std::string message,
+                     std::size_t sourceLine, std::size_t sourceColumn)
+        : std::runtime_error(std::move(message)), code(std::move(diagnosticCode)),
+          line(sourceLine), column(sourceColumn) {}
+};
 
 class Parser {
 public:
@@ -224,10 +192,11 @@ private:
     std::unique_ptr<AstExpression> parseAdditive() {
         auto value = parseMultiplicative();
         while (current().text == "+" || current().text == "-") {
-            const bool add = current().text == "+";
+            const Token operation = current();
+            const bool add = operation.text == "+";
             ++index_;
             auto rhs = parseMultiplicative();
-            value = astBinary(add ? AstExprKind::Add : AstExprKind::Subtract, std::move(value), std::move(rhs));
+            value = astBinary(add ? AstExprKind::Add : AstExprKind::Subtract, std::move(value), std::move(rhs), sourceSpan(operation));
         }
         return value;
     }
@@ -235,20 +204,22 @@ private:
     std::unique_ptr<AstExpression> parseMultiplicative() {
         auto value = parseUnary();
         while (current().text == "*" || current().text == "/") {
-            const bool multiply = current().text == "*";
+            const Token operation = current();
+            const bool multiply = operation.text == "*";
             ++index_;
             auto rhs = parseUnary();
-            value = astBinary(multiply ? AstExprKind::Multiply : AstExprKind::Divide, std::move(value), std::move(rhs));
+            value = astBinary(multiply ? AstExprKind::Multiply : AstExprKind::Divide, std::move(value), std::move(rhs), sourceSpan(operation));
         }
         return value;
     }
 
     std::unique_ptr<AstExpression> parseUnary() {
         if (current().text == "+" || current().text == "-") {
-            const bool negative = current().text == "-";
+            const Token operation = current();
+            const bool negative = operation.text == "-";
             ++index_;
             auto operand = parseUnary();
-            return negative ? astUnary(AstExprKind::Negate, std::move(operand)) : std::move(operand);
+            return negative ? astUnary(AstExprKind::Negate, std::move(operand), sourceSpan(operation)) : std::move(operand);
         }
         return parsePrimary();
     }
@@ -271,12 +242,13 @@ private:
         }
         ++index_;
         if (value < 0 || value > I32_MAX) fail("integer literal is outside the signed i32 range");
-        return astInteger(value);
+        return astInteger(value, sourceSpan(token));
     }
 
     const Token& current() const { return tokens_.at(index_); }
     [[noreturn]] void fail(const std::string& message) const {
-        throw std::runtime_error(message + " at line " + std::to_string(current().line) + ", column " + std::to_string(current().column));
+        const Token& token = current();
+        throw ParserDiagnostic("VPARSE001", message, token.line, token.column);
     }
     void expect(const std::string& expected) {
         if (current().text != expected) fail("expected '" + expected + "', found '" + current().text + "'");
@@ -296,7 +268,43 @@ struct AstMainFunction {
 
 struct VoltAstModule {
     AstMainFunction main;
+    volt::frontend::AstProgram frontendAst;
 };
+
+std::unique_ptr<volt::frontend::AstNode> lowerExpressionToSharedAst(const AstExpression& expression) {
+    using volt::frontend::AstKind;
+    std::string value;
+    AstKind kind = AstKind::LiteralExpr;
+    switch (expression.kind) {
+    case AstExprKind::Integer:
+        value = std::to_string(expression.integer);
+        break;
+    case AstExprKind::Negate:
+        kind = AstKind::UnaryExpr;
+        value = "-";
+        break;
+    case AstExprKind::Add:
+        kind = AstKind::BinaryExpr;
+        value = "+";
+        break;
+    case AstExprKind::Subtract:
+        kind = AstKind::BinaryExpr;
+        value = "-";
+        break;
+    case AstExprKind::Multiply:
+        kind = AstKind::BinaryExpr;
+        value = "*";
+        break;
+    case AstExprKind::Divide:
+        kind = AstKind::BinaryExpr;
+        value = "/";
+        break;
+    }
+    auto node = std::make_unique<volt::frontend::AstNode>(kind, expression.span, value);
+    if (expression.left) node->append(lowerExpressionToSharedAst(*expression.left));
+    if (expression.right) node->append(lowerExpressionToSharedAst(*expression.right));
+    return node;
+}
 
 enum class IrOpcode { ConstantI32, NegateI32, AddI32, SubtractI32, MultiplyI32, DivideI32 };
 
@@ -315,58 +323,309 @@ struct VoltIrModule {
 };
 
 VoltAstModule buildAstForSupportedMain(std::unique_ptr<AstExpression> expression) {
-    return VoltAstModule{AstMainFunction{VoltType::I32, std::move(expression)}};
+    VoltAstModule module{AstMainFunction{VoltType::I32, std::move(expression)}, {}};
+    auto& program = module.frontendAst.createRoot();
+    auto main = std::make_unique<volt::frontend::AstNode>(volt::frontend::AstKind::MainDecl);
+    auto block = std::make_unique<volt::frontend::AstNode>(volt::frontend::AstKind::BlockStmt);
+    auto result = std::make_unique<volt::frontend::AstNode>(volt::frontend::AstKind::ReturnStmt);
+    if (module.main.returnExpression) {
+        result->append(lowerExpressionToSharedAst(*module.main.returnExpression));
+    }
+    block->append(std::move(result));
+    main->append(std::move(block));
+    program.append(std::move(main));
+    const auto validation = volt::frontend::validateAst(module.frontendAst);
+    if (!validation.valid()) {
+        const auto& diagnostic = validation.diagnostics.front();
+        throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+    }
+    return module;
 }
 
-void typeCheckExpression(const AstExpression& expression) {
+volt::sema::Type inferExpressionType(const AstExpression& expression,
+                                           volt::sema::DiagnosticBag& diagnostics) {
+    using volt::sema::Type;
+    using volt::sema::TypeKind;
+    const Type i32{TypeKind::I32};
+
     if (expression.kind == AstExprKind::Integer) {
         if (expression.integer < 0 || expression.integer > 2147483647LL) {
-            throw std::runtime_error("integer literal is outside the signed i32 range");
+            diagnostics.error("VSEMA101", "integer literal is outside the signed i32 range");
+            return {};
         }
-        return;
+        return i32;
     }
-    if (!expression.left) throw std::runtime_error("type checker: expression is missing an operand");
-    typeCheckExpression(*expression.left);
+
+    if (!expression.left) {
+        diagnostics.error("VSEMA102", "expression is missing an operand");
+        return {};
+    }
+
+    const Type left = inferExpressionType(*expression.left, diagnostics);
+    if (expression.kind == AstExprKind::Negate) {
+        if (!left.isNumeric()) {
+            diagnostics.error("VSEMA103", "unary negation requires a numeric operand");
+            return {};
+        }
+        return left;
+    }
+
     if (expression.kind == AstExprKind::Add || expression.kind == AstExprKind::Subtract ||
         expression.kind == AstExprKind::Multiply || expression.kind == AstExprKind::Divide) {
-        if (!expression.right) throw std::runtime_error("type checker: binary expression is missing its right operand");
-        typeCheckExpression(*expression.right);
+        if (!expression.right) {
+            diagnostics.error("VSEMA104", "binary expression is missing its right operand");
+            return {};
+        }
+        const Type right = inferExpressionType(*expression.right, diagnostics);
+        if (!left.isNumeric() || !right.isNumeric() ||
+            (!volt::sema::canImplicitlyConvert(left, right) &&
+             !volt::sema::canImplicitlyConvert(right, left))) {
+            diagnostics.error("VSEMA105", "arithmetic operands have incompatible types");
+            return {};
+        }
+        return i32;
     }
+
+    diagnostics.error("VSEMA106", "unsupported expression node");
+    return {};
+}
+
+
+using BasicExpressionEnvironment =
+    std::unordered_map<std::string, std::unique_ptr<AstExpression>>;
+using BasicMutabilityMap = std::unordered_map<std::string, bool>;
+
+struct InlineFunction {
+    const volt::frontend::AstNode* declaration = nullptr;
+    std::vector<const volt::frontend::AstNode*> parameters;
+    const volt::frontend::AstNode* body = nullptr;
+};
+
+std::unique_ptr<AstExpression> cloneExpression(const AstExpression& expression) {
+    auto copy = std::make_unique<AstExpression>();
+    copy->kind = expression.kind;
+    copy->integer = expression.integer;
+    copy->span = expression.span;
+    if (expression.left) copy->left = cloneExpression(*expression.left);
+    if (expression.right) copy->right = cloneExpression(*expression.right);
+    return copy;
+}
+
+std::unique_ptr<AstExpression> lowerBasicExpression(
+    const volt::frontend::AstNode& node,
+    const BasicExpressionEnvironment& environment,
+    const std::unordered_map<std::string, InlineFunction>& functions,
+    std::unordered_set<std::string>& callStack,
+    std::size_t depth = 0) {
+    using volt::frontend::AstKind;
+    if (depth > 64) throw std::runtime_error("VLOWER020: inline expansion exceeds 64 nested calls");
+
+    if (node.kind == AstKind::LiteralExpr) {
+        std::int64_t value = 0;
+        const auto parsed = std::from_chars(node.value.data(),
+            node.value.data() + node.value.size(), value, 10);
+        if (parsed.ec != std::errc{} || parsed.ptr != node.value.data() + node.value.size() ||
+            value < 0 || value > std::numeric_limits<std::int32_t>::max()) {
+            throw std::runtime_error("VLOWER021: only non-negative signed-i32 integer literals are supported by RV64 lowering");
+        }
+        return astInteger(value, node.span);
+    }
+    if (node.kind == AstKind::IdentifierExpr) {
+        const auto found = environment.find(node.value);
+        if (found == environment.end())
+            throw std::runtime_error("VLOWER022: identifier '" + node.value + "' has no compile-time value");
+        return cloneExpression(*found->second);
+    }
+    if (node.kind == AstKind::UnaryExpr) {
+        if (node.children.size() != 1)
+            throw std::runtime_error("VLOWER023: malformed unary expression");
+        auto operand = lowerBasicExpression(*node.children.front(), environment, functions, callStack, depth + 1);
+        if (node.value == "+") return operand;
+        if (node.value == "-") return astUnary(AstExprKind::Negate, std::move(operand), node.span);
+        throw std::runtime_error("VLOWER024: unsupported unary operator '" + node.value + "'");
+    }
+    if (node.kind == AstKind::BinaryExpr) {
+        if (node.children.size() != 2)
+            throw std::runtime_error("VLOWER025: malformed binary expression");
+        auto left = lowerBasicExpression(*node.children[0], environment, functions, callStack, depth + 1);
+        auto right = lowerBasicExpression(*node.children[1], environment, functions, callStack, depth + 1);
+        AstExprKind operation;
+        if (node.value == "+") operation = AstExprKind::Add;
+        else if (node.value == "-") operation = AstExprKind::Subtract;
+        else if (node.value == "*") operation = AstExprKind::Multiply;
+        else if (node.value == "/") operation = AstExprKind::Divide;
+        else throw std::runtime_error("VLOWER026: operator '" + node.value + "' is not supported by the RV64 entry backend");
+        return astBinary(operation, std::move(left), std::move(right), node.span);
+    }
+    if (node.kind == AstKind::CallExpr) {
+        if (node.children.empty() || node.children.front()->kind != AstKind::IdentifierExpr)
+            throw std::runtime_error("VLOWER027: only direct calls to local Volt functions can be inlined");
+        const std::string name = node.children.front()->value;
+        const auto function = functions.find(name);
+        if (function == functions.end())
+            throw std::runtime_error("VLOWER028: function '" + name + "' is not available for inline lowering");
+        if (callStack.contains(name))
+            throw std::runtime_error("VLOWER029: recursive function '" + name + "' cannot be inlined");
+        const auto& info = function->second;
+        if (node.children.size() - 1 != info.parameters.size())
+            throw std::runtime_error("VLOWER030: function '" + name + "' argument count mismatch");
+        if (info.body == nullptr || info.body->children.size() != 1 ||
+            info.body->children.front()->kind != AstKind::ReturnStmt ||
+            info.body->children.front()->children.size() != 1) {
+            throw std::runtime_error("VLOWER031: inline functions must contain exactly one return expression");
+        }
+        BasicExpressionEnvironment local;
+        for (const auto& [key, value] : environment)
+            local.emplace(key, cloneExpression(*value));
+        for (std::size_t i = 0; i < info.parameters.size(); ++i) {
+            const auto& parameter = *info.parameters[i];
+            if (parameter.children.size() != 1 ||
+                parameter.children.front()->kind != AstKind::TypeExpr ||
+                parameter.children.front()->value != "i32") {
+                throw std::runtime_error("VLOWER032: inline function parameters must use i32");
+            }
+            local[parameter.value] = lowerBasicExpression(
+                *node.children[i + 1], environment, functions, callStack, depth + 1);
+        }
+        const auto& declaration = *info.declaration;
+        bool returnsI32 = false;
+        for (const auto& child : declaration.children) {
+            if (child->kind == AstKind::TypeExpr) {
+                returnsI32 = child->value == "i32";
+                break;
+            }
+        }
+        if (!returnsI32)
+            throw std::runtime_error("VLOWER033: inline functions must return i32");
+        callStack.insert(name);
+        auto result = lowerBasicExpression(
+            *info.body->children.front()->children.front(), local, functions, callStack, depth + 1);
+        callStack.erase(name);
+        return result;
+    }
+    throw std::runtime_error("VLOWER034: AST expression '" +
+        std::string(volt::frontend::astKindName(node.kind)) + "' is not supported by the current RV64 backend");
+}
+
+[[maybe_unused]] std::unique_ptr<AstExpression> lowerBasicProgram(const volt::frontend::AstProgram& program) {
+    using volt::frontend::AstKind;
+    if (program.root == nullptr || program.root->kind != AstKind::Program)
+        throw std::runtime_error("VLOWER035: Basic source has no valid Program AST");
+
+    std::unordered_map<std::string, InlineFunction> functions;
+    const volt::frontend::AstNode* main = nullptr;
+    for (const auto& child : program.root->children) {
+        if (child->kind == AstKind::FunctionDecl) {
+            InlineFunction info;
+            info.declaration = child.get();
+            for (const auto& part : child->children) {
+                if (part->kind == AstKind::ParameterDecl) info.parameters.push_back(part.get());
+                else if (part->kind == AstKind::BlockStmt) info.body = part.get();
+            }
+            if (!functions.emplace(child->value, std::move(info)).second)
+                throw std::runtime_error("VLOWER036: duplicate function declaration '" + child->value + "'");
+        } else if (child->kind == AstKind::MainDecl) {
+            if (main != nullptr) throw std::runtime_error("VLOWER037: multiple @main declarations");
+            main = child.get();
+        }
+    }
+    if (main == nullptr) throw std::runtime_error("VLOWER038: missing @main declaration");
+
+    BasicExpressionEnvironment environment;
+    BasicMutabilityMap mutability;
+    std::unordered_set<std::string> callStack;
+    for (const auto& child : program.root->children) {
+        if (child->kind != AstKind::ConstantDecl && child->kind != AstKind::VariableDecl) continue;
+        const bool isVariable = child->kind == AstKind::VariableDecl;
+        std::size_t initializerIndex = 0;
+        if (!child->children.empty() && child->children.front()->kind == AstKind::TypeExpr) {
+            if (child->children.front()->value != "i32")
+                throw std::runtime_error("VLOWER039: current RV64 backend supports only i32 declarations");
+            initializerIndex = 1;
+        }
+        if (child->children.size() <= initializerIndex)
+            throw std::runtime_error("VLOWER040: global declaration '" + child->value + "' needs a compile-time initializer");
+        environment[child->value] = lowerBasicExpression(
+            *child->children[initializerIndex], environment, functions, callStack);
+        mutability[child->value] = isVariable;
+    }
+
+    if (main->children.empty()) return astInteger(0);
+    if (main->children.size() != 1 || main->children.front()->kind != AstKind::BlockStmt)
+        throw std::runtime_error("VLOWER041: @main must contain one block");
+    const auto& block = *main->children.front();
+    for (std::size_t i = 0; i < block.children.size(); ++i) {
+        const auto& statement = *block.children[i];
+        if (statement.kind == AstKind::ConstantDecl || statement.kind == AstKind::VariableDecl) {
+            const bool isVariable = statement.kind == AstKind::VariableDecl;
+            std::size_t initializerIndex = 0;
+            if (!statement.children.empty() && statement.children.front()->kind == AstKind::TypeExpr) {
+                if (statement.children.front()->value != "i32")
+                    throw std::runtime_error("VLOWER042: current RV64 backend supports only i32 declarations");
+                initializerIndex = 1;
+            }
+            if (statement.children.size() <= initializerIndex)
+                throw std::runtime_error("VLOWER043: local declaration '" + statement.value + "' needs an initializer");
+            environment[statement.value] = lowerBasicExpression(
+                *statement.children[initializerIndex], environment, functions, callStack);
+            mutability[statement.value] = isVariable;
+            continue;
+        }
+        if (statement.kind == AstKind::AssignmentStmt) {
+            if (statement.children.size() != 2 ||
+                statement.children.front()->kind != AstKind::IdentifierExpr)
+                throw std::runtime_error("VLOWER044: only direct variable assignments can be lowered");
+            const std::string name = statement.children.front()->value;
+            const auto found = environment.find(name);
+            if (found == environment.end() || !mutability[name])
+                throw std::runtime_error("VLOWER045: assignment target '" + name + "' is not a mutable local/global variable");
+            environment[name] = lowerBasicExpression(
+                *statement.children[1], environment, functions, callStack);
+            continue;
+        }
+        if (statement.kind == AstKind::ReturnStmt) {
+            if (i + 1 != block.children.size())
+                throw std::runtime_error("VLOWER046: no statements may follow the @main return");
+            if (statement.children.size() != 1)
+                throw std::runtime_error("VLOWER047: @main must return one i32 expression");
+            return lowerBasicExpression(*statement.children.front(), environment, functions, callStack);
+        }
+        throw std::runtime_error("VLOWER048: control-flow or statement kind '" +
+            std::string(volt::frontend::astKindName(statement.kind)) +
+            "' is not supported by the current linear RV64 backend");
+    }
+    return astInteger(0);
 }
 
 void typeCheck(const VoltAstModule& module) {
-    if (module.main.returnType != VoltType::I32) {
-        throw std::runtime_error("@main must return i32 in the current compiler ABI");
-    }
-    if (!module.main.returnExpression) throw std::runtime_error("type checker: @main has no return expression");
-    typeCheckExpression(*module.main.returnExpression);
-}
+    using namespace volt::sema;
+    DiagnosticBag diagnostics;
+    ScopeStack moduleScope;
+    const Symbol entryPoint{"main", SymbolKind::Function, {TypeKind::I32}, {}, false};
 
-std::uint32_t lowerExpressionToIr(const AstExpression& expression, VoltIrModule& module) {
-    IrInstruction instruction{};
-    switch (expression.kind) {
-    case AstExprKind::Integer:
-        instruction.opcode = IrOpcode::ConstantI32;
-        instruction.immediate = static_cast<std::int32_t>(expression.integer);
-        break;
-    case AstExprKind::Negate:
-        instruction.opcode = IrOpcode::NegateI32;
-        instruction.lhs = lowerExpressionToIr(*expression.left, module);
-        break;
-    case AstExprKind::Add:
-    case AstExprKind::Subtract:
-    case AstExprKind::Multiply:
-    case AstExprKind::Divide:
-        instruction.opcode = expression.kind == AstExprKind::Add ? IrOpcode::AddI32 :
-            expression.kind == AstExprKind::Subtract ? IrOpcode::SubtractI32 :
-            expression.kind == AstExprKind::Multiply ? IrOpcode::MultiplyI32 : IrOpcode::DivideI32;
-        instruction.lhs = lowerExpressionToIr(*expression.left, module);
-        instruction.rhs = lowerExpressionToIr(*expression.right, module);
-        break;
+    if (!moduleScope.declare(entryPoint, diagnostics)) {
+        diagnostics.error("VSEMA107", "failed to register the @main entry point");
     }
-    const auto result = static_cast<std::uint32_t>(module.instructions.size());
-    module.instructions.push_back(instruction);
-    return result;
+    const Symbol* resolvedEntry = moduleScope.lookup("main");
+    if (!resolvedEntry) diagnostics.error("VSEMA108", "unresolved @main entry point");
+
+    if (module.main.returnType != VoltType::I32) {
+        diagnostics.error("VSEMA109", "@main must return i32 in the current compiler ABI");
+    }
+    if (!module.main.returnExpression) {
+        diagnostics.error("VSEMA110", "@main has no return expression");
+    } else {
+        const Type expressionType = inferExpressionType(*module.main.returnExpression, diagnostics);
+        if (resolvedEntry) {
+            const Symbol returnValue{"@main return", SymbolKind::Variable,
+                                     resolvedEntry->type, {}, true};
+            (void)isAssignable(returnValue, expressionType, diagnostics);
+        }
+    }
+
+    if (diagnostics.hasErrors()) {
+        throw std::runtime_error(diagnostics.all().front().message);
+    }
 }
 
 std::int32_t evaluateIr(const VoltIrModule& module) {
@@ -414,8 +673,69 @@ std::int32_t evaluateIr(const VoltIrModule& module) {
 
 VoltIrModule lowerToTypedIr(const VoltAstModule& module) {
     typeCheck(module);
+
+    // The production compiler now consumes the shared AST -> typed IR pipeline.
+    const auto sharedFunction = volt::ir::lowerAst(module.frontendAst, "main");
+
     VoltIrModule ir;
-    ir.returnValue = lowerExpressionToIr(*module.main.returnExpression, ir);
+    std::unordered_map<std::uint32_t, std::uint32_t> valueIndices;
+    for (const auto& instruction : sharedFunction.instructions) {
+        if (instruction.op == volt::ir::Op::Return) {
+            if (instruction.lhs == 0)
+                throw std::runtime_error("the current RV64 entry ABI requires an i32 return value");
+            const auto found = valueIndices.find(instruction.lhs);
+            if (found == valueIndices.end())
+                throw std::runtime_error("shared IR return references an unknown value");
+            ir.returnValue = found->second;
+            continue;
+        }
+
+        IrInstruction lowered{};
+        lowered.type = VoltType::I32;
+        if (instruction.op == volt::ir::Op::Constant) {
+            lowered.opcode = IrOpcode::ConstantI32;
+            lowered.immediate = static_cast<std::int32_t>(instruction.immediate);
+        } else {
+            const auto lhs = valueIndices.find(instruction.lhs);
+            if (lhs == valueIndices.end())
+                throw std::runtime_error("shared IR left operand is not available during lowering");
+            lowered.lhs = lhs->second;
+            switch (instruction.op) {
+            case volt::ir::Op::Negate:
+                lowered.opcode = IrOpcode::NegateI32;
+                break;
+            case volt::ir::Op::Add:
+                lowered.opcode = IrOpcode::AddI32;
+                break;
+            case volt::ir::Op::Subtract:
+                lowered.opcode = IrOpcode::SubtractI32;
+                break;
+            case volt::ir::Op::Multiply:
+                lowered.opcode = IrOpcode::MultiplyI32;
+                break;
+            case volt::ir::Op::Divide:
+                lowered.opcode = IrOpcode::DivideI32;
+                break;
+            case volt::ir::Op::Constant:
+            case volt::ir::Op::Return:
+                throw std::runtime_error("unexpected shared IR opcode during RV64 lowering");
+            }
+            if (instruction.op == volt::ir::Op::Add ||
+                instruction.op == volt::ir::Op::Subtract ||
+                instruction.op == volt::ir::Op::Multiply ||
+                instruction.op == volt::ir::Op::Divide) {
+                const auto rhs = valueIndices.find(instruction.rhs);
+                if (rhs == valueIndices.end())
+                    throw std::runtime_error("shared IR right operand is not available during lowering");
+                lowered.rhs = rhs->second;
+            }
+        }
+
+        const auto index = static_cast<std::uint32_t>(ir.instructions.size());
+        ir.instructions.push_back(lowered);
+        valueIndices.emplace(instruction.result, index);
+    }
+
     ir.foldedReturn = evaluateIr(ir);
     return ir;
 }
@@ -819,6 +1139,46 @@ int selfTest() {
         std::cerr << "FAIL: linear-scan allocator emits stack spill stores and reloads\n";
         return 1;
     }
+    auto sharedAstFixture = buildAstForSupportedMain(
+        astBinary(AstExprKind::Add, astInteger(19), astInteger(23)));
+    const auto* sharedRoot = sharedAstFixture.frontendAst.root;
+    if (!sharedRoot || sharedRoot->kind != volt::frontend::AstKind::Program ||
+        sharedRoot->children.size() != 1 ||
+        sharedRoot->children[0]->kind != volt::frontend::AstKind::MainDecl ||
+        sharedRoot->children[0]->children.size() != 1 ||
+        sharedRoot->children[0]->children[0]->kind != volt::frontend::AstKind::BlockStmt ||
+        sharedRoot->children[0]->children[0]->children.size() != 1 ||
+        sharedRoot->children[0]->children[0]->children[0]->kind != volt::frontend::AstKind::ReturnStmt ||
+        sharedRoot->children[0]->children[0]->children[0]->children.size() != 1 ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->kind != volt::frontend::AstKind::BinaryExpr ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->children.size() != 2 ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->children[0]->value != "19" ||
+        sharedRoot->children[0]->children[0]->children[0]->children[0]->children[1]->value != "23") {
+        std::cerr << "FAIL: Volt Basic parser lowering creates the expected shared AST structure\n";
+        return 1;
+    }
+    Parser locationParser(Lexer("@main { return 19 + 23; }").scan());
+    auto locationExpression = locationParser.parseMainReturn();
+    const auto locationAst = buildAstForSupportedMain(std::move(locationExpression));
+    const auto* locationBinary = locationAst.frontendAst.root->children[0]->children[0]->children[0]->children[0].get();
+    if (!locationBinary || locationBinary->kind != volt::frontend::AstKind::BinaryExpr ||
+        locationBinary->span.beginLine != 1 || locationBinary->span.beginColumn != 19 ||
+        locationBinary->span.endColumn != 20) {
+        std::cerr << "FAIL: Volt Basic AST preserves operator source locations\n";
+        return 1;
+    }
+    bool parserDiagnosticVerified = false;
+    try {
+        Parser malformedParser(Lexer("@main { return 7 + ; }").scan());
+        (void)malformedParser.parseMainReturn();
+    } catch (const ParserDiagnostic& diagnostic) {
+        parserDiagnosticVerified = diagnostic.code == "VPARSE001" &&
+                                   diagnostic.line == 1 && diagnostic.column == 20;
+    }
+    if (!parserDiagnosticVerified) {
+        std::cerr << "FAIL: parser emits stable diagnostic code and source location\n";
+        return 1;
+    }
     VoltIrModule optimizerFixture;
     const auto addConstant = [&](std::int32_t value) {
         IrInstruction instruction{};
@@ -850,7 +1210,7 @@ int selfTest() {
         optimizerFixture.instructions.size() != 1 ||
         optimizerFixture.instructions[0].opcode != IrOpcode::ConstantI32 ||
         optimizerFixture.foldedReturn != 7) {
-        std::cerr << "FAIL: Volt optimizer CSE, DCE and constant folding\\n";
+        std::cerr << "FAIL: Volt optimizer CSE, DCE and constant folding\n";
         return 1;
     }
     const auto zero = emitReturn(0);
@@ -885,7 +1245,7 @@ int selfTest() {
         0x73, 0x00, 0x00, 0x00  // ecall
     };
     if (maximum != expectedMaximum) {
-        std::cerr << "FAIL: RV64 instruction encoding for INT32_MAX\\n";
+        std::cerr << "FAIL: RV64 instruction encoding for INT32_MAX\n";
         return 1;
     }
     std::cout << "Volt Lang compiler unit self-test: PASS\n";
@@ -907,13 +1267,14 @@ std::string jsonEscape(std::string_view value) {
         case '\t': escaped += "\\t"; break;
         default:
             if (ch < 0x20U) {
-                constexpr char hex[] = "0123456789abcdef";
+                constexpr char digits[] = "0123456789abcdef";
                 escaped += "\\u00";
-                escaped.push_back(hex[(ch >> 4U) & 0xFU]);
-                escaped.push_back(hex[ch & 0xFU]);
+                escaped += digits[(ch >> 4U) & 0x0fU];
+                escaped += digits[ch & 0x0fU];
             } else {
                 escaped.push_back(static_cast<char>(ch));
             }
+            break;
         }
     }
     return escaped;
@@ -922,6 +1283,7 @@ std::string jsonEscape(std::string_view value) {
 
 int main(int argc, char** argv) {
     std::string inputPath;
+    std::vector<std::string> pluginPaths;
 #ifdef XZUFF_CHECKER_MODE
     bool json = false;
     if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
@@ -932,16 +1294,29 @@ int main(int argc, char** argv) {
         std::cout << "Volt Checker 0.2.0-dev\n";
         return 0;
     }
-    int sourceArg = 1;
-    if (argc > 1 && std::string_view(argv[1]) == "--json") {
-        json = true;
-        sourceArg = 2;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg == "--json") {
+            json = true;
+        } else if (arg == "--plugin") {
+            if (i + 1 >= argc) {
+                std::cerr << "volt-check: --plugin requires a module path\n";
+                return 2;
+            }
+            pluginPaths.emplace_back(argv[++i]);
+        } else if (arg.starts_with("--plugin=")) {
+            pluginPaths.emplace_back(arg.substr(9));
+        } else if (inputPath.empty()) {
+            inputPath = std::string(arg);
+        } else {
+            std::cerr << "Usage: volt-check [--json] [--plugin <module>] <input.xl>\n";
+            return 2;
+        }
     }
-    if (argc != sourceArg + 1) {
-        std::cerr << "Usage: volt-check [--json] <input.xl>\n";
+    if (inputPath.empty()) {
+        std::cerr << "Usage: volt-check [--json] [--plugin <module>] <input.xl>\n";
         return 2;
     }
-    inputPath = argv[sourceArg];
 #else
     if (argc == 2 && std::string_view(argv[1]) == "--self-test") return selfTest();
     if (argc == 2 && (std::string_view(argv[1]) == "--help" || std::string_view(argv[1]) == "-h")) {
@@ -955,7 +1330,8 @@ int main(int argc, char** argv) {
                   << "  --emit=exl                Emit a Gravity Kernel .exl executable\n"
                   << "  --check <input.xl>        Validate source without code generation\n"
                   << "  -o <output.exl>           Set output file\n"
-                  << "Current frontend subset: @main with compile-time i32 arithmetic expressions.\n";
+                  << "  --plugin <module>         Load a trusted native plugin module\n"
+                  << "Current frontend: constant i32 expressions plus a bounded single-@main CFG subset (i32 locals, comparisons, branches and loops).\n";
         return 0;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--version") {
@@ -974,18 +1350,23 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
         if (arg == "--check") {
+            // --check is a mode switch; the source remains a positional argument.
+            // This permits options such as --plugin to appear before the source.
             checkOnly = true;
-            if (i + 1 >= argc || !inputPath.empty()) {
-                std::cerr << "volt-compiler: --check requires exactly one input.xl\n";
-                return 2;
-            }
-            inputPath = argv[++i];
         } else if (arg == "-o") {
             if (i + 1 >= argc || !outputPath.empty()) {
                 std::cerr << "volt-compiler: -o requires one output path\n";
                 return 2;
             }
             outputPath = argv[++i];
+        } else if (arg == "--plugin") {
+            if (i + 1 >= argc) {
+                std::cerr << "volt-compiler: --plugin requires a module path\n";
+                return 2;
+            }
+            pluginPaths.emplace_back(argv[++i]);
+        } else if (arg.starts_with("--plugin=")) {
+            pluginPaths.emplace_back(arg.substr(9));
         } else if (arg == "--target") {
             if (i + 1 >= argc) {
                 std::cerr << "volt-compiler: --target requires a target triple\n";
@@ -1038,10 +1419,219 @@ int main(int argc, char** argv) {
         std::ifstream input(inputPath, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open input source file");
         const std::string source((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        volt::plugin::Context pluginContext;
+        pluginContext.source_path = inputPath;
+#ifndef XZUFF_CHECKER_MODE
+        pluginContext.target = target;
+#else
+        pluginContext.target = "validation-only";
+#endif
+        auto& pluginRegistry = volt::plugin::Registry::global();
+        for (const auto& pluginPath : pluginPaths) {
+            std::string pluginError;
+            if (!volt::plugin::load_dynamic_plugin(pluginRegistry, pluginPath, pluginError))
+                throw std::runtime_error("cannot load plugin '" + pluginPath + "': " + pluginError);
+        }
+        pluginRegistry.freeze();
+        const auto dispatchPlugins = [&](volt::plugin::Event event) {
+            const std::size_t firstDiagnostic = pluginContext.diagnostics.size();
+            pluginRegistry.dispatch(event, pluginContext);
+            for (std::size_t i = firstDiagnostic; i < pluginContext.diagnostics.size(); ++i) {
+                const auto& diagnostic = pluginContext.diagnostics[i];
+                const char* severity = diagnostic.severity == volt::plugin::Severity::Error
+                    ? "error"
+                    : (diagnostic.severity == volt::plugin::Severity::Warning ? "warning" : "note");
+                std::cerr << "Volt plugin " << severity << " [" << diagnostic.code
+                          << "]: " << diagnostic.message << '\n';
+                if (diagnostic.severity == volt::plugin::Severity::Error) {
+                    throw std::runtime_error("plugin rejected compilation at " +
+                                             std::string(volt::plugin::event_name(event)));
+                }
+            }
+        };
+#ifdef XZUFF_CHECKER_MODE
+        const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
+            (source.find("module ") != std::string::npos ||
+             source.find("import ") != std::string::npos ||
+             source.find("function ") != std::string::npos ||
+             source.find("constant ") != std::string::npos ||
+             source.find("variable ") != std::string::npos ||
+             source.find("if ") != std::string::npos ||
+             source.find("while ") != std::string::npos);
+        if (extendedBasicSource) {
+            volt::frontend::BasicParser basicParser(volt::frontend::Lexer(source).scan());
+            auto parsed = basicParser.parse();
+            if (!parsed.valid()) {
+                if (json) {
+                    std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
+                              << "\",\"diagnostics\":[";
+                    for (std::size_t i = 0; i < parsed.diagnostics.size(); ++i) {
+                        if (i != 0) std::cout << ",";
+                        const auto& diagnostic = parsed.diagnostics[i];
+                        std::cout << "{\"code\":\"" << jsonEscape(diagnostic.code)
+                                  << "\",\"message\":\"" << jsonEscape(diagnostic.message)
+                                  << "\",\"line\":" << diagnostic.span.beginLine
+                                  << ",\"column\":" << diagnostic.span.beginColumn << "}";
+                    }
+                    std::cout << "]}\n";
+                } else {
+                    for (const auto& diagnostic : parsed.diagnostics) {
+                        std::cerr << "Volt Lang check: FAIL (" << inputPath << "): "
+                                  << diagnostic.code << ": " << diagnostic.message << '\n';
+                    }
+                }
+                return 1;
+            }
+            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
+            if (!moduleGraph.valid()) {
+                const auto& diagnostic = moduleGraph.diagnostics.front();
+                if (json) {
+                    std::cout << R"({"ok":false,"file":")" << jsonEscape(inputPath)
+                              << R"(","diagnostics":[{"code":")" << jsonEscape(diagnostic.code)
+                              << R"(","message":")" << jsonEscape(diagnostic.message)
+                              << R"("}]})" << std::endl;
+                } else {
+                    std::cerr << "Volt module error [" << diagnostic.code << "]: "
+                              << diagnostic.message << " (" << diagnostic.source.string() << ")"
+                              << std::endl;
+                }
+                return 1;
+            }
+            dispatchPlugins(volt::plugin::Event::AfterParse);
+            volt::sema::BasicSemanticAnalyzer analyzer;
+            auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
+            dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+            if (semantic.valid() && isCfgBasicProgram(parsed.program)) {
+                dispatchPlugins(volt::plugin::Event::BeforeLowering);
+                (void)volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main");
+                dispatchPlugins(volt::plugin::Event::AfterLowering);
+            }
+            if (json) {
+                std::cout << "{\"ok\":" << (semantic.valid() ? "true" : "false")
+                          << ",\"file\":\"" << jsonEscape(inputPath)
+                          << "\",\"diagnostics\":[";
+                for (std::size_t i = 0; i < semantic.diagnostics.size(); ++i) {
+                    if (i != 0) std::cout << ",";
+                    const auto& diagnostic = semantic.diagnostics[i];
+                    const char* severity = diagnostic.severity == volt::sema::Diagnostic::Severity::Error
+                        ? "error"
+                        : (diagnostic.severity == volt::sema::Diagnostic::Severity::Warning ? "warning" : "note");
+                    std::cout << "{\"severity\":\"" << severity
+                              << "\",\"code\":\"" << jsonEscape(diagnostic.code)
+                              << "\",\"message\":\"" << jsonEscape(diagnostic.message)
+                              << "\",\"line\":" << diagnostic.location.line
+                              << ",\"column\":" << diagnostic.location.column << "}";
+                }
+                std::cout << "]}\n";
+            } else {
+                for (const auto& diagnostic : semantic.diagnostics) {
+                    const bool error = diagnostic.severity == volt::sema::Diagnostic::Severity::Error;
+                    std::ostream& stream = error ? std::cerr : std::cout;
+                    stream << "Volt Lang " << (error ? "error" : "warning") << " ["
+                           << diagnostic.code << "]: " << diagnostic.message
+                           << " at line " << diagnostic.location.line
+                           << ", column " << diagnostic.location.column << '\n';
+                }
+                std::cout << "Volt Lang check: " << (semantic.valid() ? "PASS" : "FAIL")
+                          << " (" << inputPath << ")\n";
+            }
+            return semantic.valid() ? 0 : 1;
+        }
+#endif
+        std::unique_ptr<AstExpression> parsedExpression;
+#ifndef XZUFF_CHECKER_MODE
+        std::optional<std::vector<volt::ir::cfg::Function>> cfgModule;
+        const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
+            (source.find("module ") != std::string::npos ||
+             source.find("import ") != std::string::npos ||
+             source.find("function ") != std::string::npos ||
+             source.find("constant ") != std::string::npos ||
+             source.find("variable ") != std::string::npos ||
+             source.find("if ") != std::string::npos ||
+             source.find("while ") != std::string::npos);
+        bool semanticAlreadyChecked = false;
+        if (extendedBasicSource) {
+            volt::frontend::BasicParser basicParser(volt::frontend::Lexer(source).scan());
+            auto parsed = basicParser.parse();
+            if (!parsed.valid()) {
+                const auto& diagnostic = parsed.diagnostics.front();
+                throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+            }
+            const auto moduleGraph = volt::module::resolveModules(inputPath, parsed.program);
+            if (!moduleGraph.valid()) {
+                const auto& diagnostic = moduleGraph.diagnostics.front();
+                throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+            }
+            dispatchPlugins(volt::plugin::Event::AfterParse);
+            volt::sema::BasicSemanticAnalyzer analyzer;
+            auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
+            if (!semantic.valid()) {
+                for (const auto& diagnostic : semantic.diagnostics) {
+                    if (diagnostic.severity == volt::sema::Diagnostic::Severity::Error)
+                        throw std::runtime_error(diagnostic.code + ": " + diagnostic.message);
+                }
+            }
+            dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+            if (isCfgBasicProgram(parsed.program)) {
+                dispatchPlugins(volt::plugin::Event::BeforeLowering);
+                cfgModule = volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main");
+                dispatchPlugins(volt::plugin::Event::AfterLowering);
+            } else {
+                parsedExpression = lowerBasicProgram(parsed.program);
+            }
+            semanticAlreadyChecked = true;
+        } else {
+            Parser parser(Lexer(source).scan());
+            parsedExpression = parser.parseMainReturn();
+            dispatchPlugins(volt::plugin::Event::AfterParse);
+        }
+#else
         Parser parser(Lexer(source).scan());
-        auto parsedExpression = parser.parseMainReturn();
+        parsedExpression = parser.parseMainReturn();
+        dispatchPlugins(volt::plugin::Event::AfterParse);
+#endif
+#ifndef XZUFF_CHECKER_MODE
+        if (cfgModule.has_value()) {
+            if (checkOnly) {
+                std::cout << "Volt Compiler check: PASS (" << inputPath << ", verified CFG)\n";
+                return 0;
+            }
+            dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
+            const auto emitted = volt::backend::rv64::emitModule(*cfgModule, "main");
+            if (!emitted.valid()) {
+                throw std::runtime_error(emitted.diagnostics.empty()
+                    ? "RV64 CFG code generation failed"
+                    : emitted.diagnostics.front());
+            }
+            std::vector<std::uint8_t> code;
+            code.reserve(emitted.instructions.size() * 4U);
+            for (const std::uint32_t word : emitted.instructions) {
+                code.push_back(static_cast<std::uint8_t>(word & 0xFFU));
+                code.push_back(static_cast<std::uint8_t>((word >> 8U) & 0xFFU));
+                code.push_back(static_cast<std::uint8_t>((word >> 16U) & 0xFFU));
+                code.push_back(static_cast<std::uint8_t>((word >> 24U) & 0xFFU));
+            }
+            dispatchPlugins(volt::plugin::Event::AfterCodeGeneration);
+            const auto executable = makeGravityXexe(code);
+            std::ofstream output(outputPath, std::ios::binary);
+            if (!output) throw std::runtime_error("cannot create output file");
+            output.write(reinterpret_cast<const char*>(executable.data()),
+                         static_cast<std::streamsize>(executable.size()));
+            if (!output) throw std::runtime_error("failed while writing output file");
+            std::cout << "Generated Gravity Kernel .exl executable (" << executable.size()
+                      << " bytes) from verified CFG for target " << target << ".\n";
+            std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
+            return 0;
+        }
+#endif
         const VoltAstModule ast = buildAstForSupportedMain(std::move(parsedExpression));
+#ifndef XZUFF_CHECKER_MODE
+        if (!semanticAlreadyChecked)
+#endif
+            dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
+        dispatchPlugins(volt::plugin::Event::BeforeLowering);
         VoltIrModule ir = lowerToTypedIr(ast);
+        dispatchPlugins(volt::plugin::Event::AfterLowering);
         verifyIr(ir);
         const IrOptimizationStats optimization = optimizeIr(ir);
         (void)optimization;
@@ -1060,7 +1650,9 @@ int main(int argc, char** argv) {
             std::cout << "Volt Compiler check: PASS (" << inputPath << ", return " << returnValue << ")\n";
             return 0;
         }
+        dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
         const auto code = generateRv64(ir);
+        dispatchPlugins(volt::plugin::Event::AfterCodeGeneration);
         const auto executable = makeGravityXexe(code);
         std::ofstream output(outputPath, std::ios::binary);
         if (!output) throw std::runtime_error("cannot create output file");
@@ -1072,6 +1664,24 @@ int main(int argc, char** argv) {
         std::cout << "Target ABI is Gravity Kernel RV64 ABI v1 (Exit syscall ID 0).\n";
         return 0;
 #endif
+    } catch (const ParserDiagnostic& diagnostic) {
+#ifdef XZUFF_CHECKER_MODE
+        if (json) {
+            std::cout << "{\"ok\":false,\"file\":\"" << jsonEscape(inputPath)
+                      << "\",\"diagnostics\":[{\"code\":\"" << diagnostic.code
+                      << "\",\"message\":\"" << jsonEscape(diagnostic.what())
+                      << "\",\"line\":" << diagnostic.line
+                      << ",\"column\":" << diagnostic.column << "}]}\n";
+        } else {
+            std::cerr << "Volt Lang check: FAIL (" << inputPath << "): "
+                      << diagnostic.code << ": " << diagnostic.what()
+                      << " at line " << diagnostic.line << ", column " << diagnostic.column << '\n';
+        }
+#else
+        std::cerr << "Volt Compiler error: " << diagnostic.code << ": " << diagnostic.what()
+                  << " at line " << diagnostic.line << ", column " << diagnostic.column << '\n';
+#endif
+        return 1;
     } catch (const std::exception& error) {
 #ifdef XZUFF_CHECKER_MODE
         if (json) {

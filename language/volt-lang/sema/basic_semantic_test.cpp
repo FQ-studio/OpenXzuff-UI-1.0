@@ -1,0 +1,210 @@
+#include "basic_semantic.hpp"
+#include "../frontend/lexer.hpp"
+#include "../frontend/parser.hpp"
+
+#include <iostream>
+#include <string>
+#include <utility>
+
+namespace {
+volt::sema::BasicSemanticResult analyze(std::string source) {
+    volt::frontend::Lexer lexer(std::move(source));
+    volt::frontend::BasicParser parser(lexer.scan());
+    auto parsed = parser.parse();
+    if (!parsed.valid()) {
+        volt::sema::BasicSemanticResult result;
+        result.diagnostics.push_back({volt::sema::Diagnostic::Severity::Error,
+            "TESTPARSE", "test source failed to parse", {}});
+        return result;
+    }
+    volt::sema::BasicSemanticAnalyzer analyzer;
+    return analyzer.analyze(parsed.program);
+}
+int fail(const char* message) {
+    std::cerr << "FAIL: " << message << '\n';
+    return 1;
+}
+bool hasCode(const volt::sema::BasicSemanticResult& result, const std::string& code) {
+    for (const auto& diagnostic : result.diagnostics)
+        if (diagnostic.code == code) return true;
+    return false;
+}
+}
+int main() {
+    const auto valid = analyze(R"(module Demo;
+import System.Console;
+constant limit: i32 = 10;
+function add(left: i32, right: i32) returns i32 {
+    return left + right;
+}
+@main {
+    constant answer: i32 = add(20, 22);
+    variable current: i32 = answer;
+    if current >= limit {
+        Console.write("ready");
+    } else {
+        current = current + 1;
+    }
+    while current < 50 {
+        current = current + 1;
+    }
+    return current;
+}
+)");
+    if (!valid.valid() || !hasCode(valid, "VSEMA201"))
+        return fail("valid local declarations, function calls and control flow are accepted with external API warning");
+
+    const auto immutable = analyze(R"(@main {
+    constant score: i32 = 1;
+    score = 2;
+    return score;
+})");
+    if (immutable.valid() || !hasCode(immutable, "VSEMA004"))
+        return fail("constant assignment is rejected");
+
+    const auto unknown = analyze(R"(@main {
+    return missingValue;
+})");
+    if (unknown.valid() || !hasCode(unknown, "VSEMA120"))
+        return fail("unknown identifiers are rejected");
+
+    const auto badCondition = analyze(R"(@main {
+    if 42 {
+        return 1;
+    }
+    return 0;
+})");
+    if (badCondition.valid() || !hasCode(badCondition, "VSEMA113"))
+        return fail("non-bool conditions are rejected");
+
+    const auto badCall = analyze(R"(function add(left: i32, right: i32) returns i32 {
+    return left + right;
+}
+@main {
+    return add(1);
+})");
+    if (badCall.valid() || !hasCode(badCall, "VSEMA131"))
+        return fail("wrong function argument count is rejected");
+
+    const auto badReturn = analyze(R"(function makeFlag() returns bool {
+    return 1;
+}
+@main { return 0; })");
+    if (badReturn.valid() || !hasCode(badReturn, "VSEMA108"))
+        return fail("return type mismatch is rejected");
+
+    const auto noMain = analyze("constant limit: i32 = 5;");
+    if (noMain.valid() || !hasCode(noMain, "VSEMA103"))
+        return fail("executable module requires exactly one @main");
+
+    const auto validLoopControl = analyze(R"(@main {
+    variable index: i32 = 0;
+    while index < 10 {
+        if index == 5 { break; }
+        if index == 2 {
+            index = index + 1;
+            continue;
+        }
+        index = index + 1;
+    }
+    return index;
+})");
+    if (!validLoopControl.valid())
+        return fail("break and continue are accepted inside nested while/if blocks");
+
+    const auto invalidBreak = analyze("@main { break; return 0; }");
+    if (invalidBreak.valid() || !hasCode(invalidBreak, "VSEMA138"))
+        return fail("break outside a loop is rejected");
+
+    const auto invalidContinue = analyze("@main { continue; return 0; }");
+    if (invalidContinue.valid() || !hasCode(invalidContinue, "VSEMA139"))
+        return fail("continue outside a loop is rejected");
+
+    const auto nestedLoops = analyze(R"(@main {
+    variable outer: i32 = 0;
+    while outer < 3 {
+        variable inner: i32 = 0;
+        while inner < 3 {
+            if inner == 1 { continue; }
+            if outer == 2 { break; }
+            inner = inner + 1;
+        }
+        outer = outer + 1;
+    }
+    return outer;
+})");
+    if (!nestedLoops.valid())
+        return fail("nested loops preserve loop-control validity across nested if blocks");
+
+    const auto loopDoesNotLeak = analyze(R"(@main {
+    while true { return 0; }
+    break;
+    return 1;
+})");
+    if (loopDoesNotLeak.valid() || !hasCode(loopDoesNotLeak, "VSEMA138"))
+        return fail("loop depth must not leak after a while body");
+
+    const auto minimumI32 = analyze("@main { return -2147483648; }");
+    if (!minimumI32.valid())
+        return fail("minimum signed i32 is accepted only as unary-minus literal");
+
+    const auto positiveOverflow = analyze("@main { return 2147483648; }");
+    if (positiveOverflow.valid() || !hasCode(positiveOverflow, "VSEMA118"))
+        return fail("positive i32 overflow literal is rejected");
+
+
+    const auto forwardCall = analyze(R"(function first(value: i32) returns i32 {
+    return second(value);
+}
+function second(value: i32) returns i32 {
+    return value + 1;
+}
+@main { return first(41); })");
+    if (!forwardCall.valid())
+        return fail("forward function references resolve after collecting module signatures");
+
+    const auto recursiveCall = analyze(R"(function countdown(value: i32) returns i32 {
+    if value == 0 { return 0; }
+    return countdown(value - 1);
+}
+@main { return countdown(3); })");
+    if (!recursiveCall.valid())
+        return fail("recursive function calls resolve against the collected signature");
+
+    const auto wrongArgumentType = analyze(R"(function identity(value: i32) returns i32 {
+    return value;
+}
+@main { return identity(true); })");
+    if (wrongArgumentType.valid() || !hasCode(wrongArgumentType, "VSEMA132"))
+        return fail("function argument type mismatch is rejected");
+
+    const auto tooManyArguments = analyze(R"(function identity(value: i32) returns i32 {
+    return value;
+}
+@main { return identity(1, 2); })");
+    if (tooManyArguments.valid() || !hasCode(tooManyArguments, "VSEMA131"))
+        return fail("too many function arguments are rejected");
+
+    const auto duplicateFunction = analyze(R"(function same(value: i32) returns i32 { return value; }
+function same(value: i32) returns i32 { return value + 1; }
+@main { return same(1); })");
+    if (duplicateFunction.valid() || !hasCode(duplicateFunction, "VSEMA106"))
+        return fail("duplicate function declarations are rejected");
+
+    const auto duplicateParameter = analyze(R"(function invalid(value: i32, value: i32) returns i32 {
+    return value;
+}
+@main { return 0; })");
+    if (duplicateParameter.valid() || !hasCode(duplicateParameter, "VSEMA002"))
+        return fail("duplicate function parameter names are rejected");
+
+    const auto voidFunctionUsedAsValue = analyze(R"(function notify() returns void {
+    return;
+}
+@main { variable result: i32 = notify(); return result; })");
+    if (voidFunctionUsedAsValue.valid() || !hasCode(voidFunctionUsedAsValue, "VSEMA115"))
+        return fail("void function result cannot initialize a value local");
+
+    std::cout << "Volt Basic semantic tests: PASS\n";
+    return 0;
+}
