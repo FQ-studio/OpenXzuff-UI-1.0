@@ -7,6 +7,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace volt::module { struct Resolution; }
@@ -28,6 +29,10 @@ struct BasicSemanticOptions {
     bool requireMain = true;
     std::string sourceFile;
     std::vector<ImportedFunctionSignature> importedFunctions;
+
+    BasicSemanticOptions() = default;
+    BasicSemanticOptions(bool requireMainValue, std::string sourceFileValue)
+        : requireMain(requireMainValue), sourceFile(std::move(sourceFileValue)) {}
 };
 
 struct BasicSemanticResult {
