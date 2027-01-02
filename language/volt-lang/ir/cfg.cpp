@@ -163,9 +163,10 @@ Verification verify(const Function& function) {
                     report(out, "VCFG028", "parameter requires an i32/i64 argument index from 0 to 255", block.id, i);
                 break;
             case Op::Call:
-                if (ins.type != Type::I32 || ins.callee.empty() || ins.arguments.size() > 256 ||
+                if ((ins.type != Type::I32 && ins.type != Type::I64) ||
+                    ins.callee.empty() || ins.arguments.size() > 256 ||
                     ins.lhs != 0 || ins.rhs != 0 || !ins.incoming.empty())
-                    report(out, "VCFG029", "call requires a named callee, at most 256 arguments and an i32 result", block.id, i);
+                    report(out, "VCFG029", "call requires a named callee, at most 256 arguments and an i32/i64 result", block.id, i);
                 break;
             case Op::Negate:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
@@ -258,8 +259,15 @@ Verification verify(const Function& function) {
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
             } else if (ins.op == Op::Call) {
-                for (ValueId argument : ins.arguments)
-                    checkUse(argument, Type::I32, block.id, i, false);
+                for (ValueId argument : ins.arguments) {
+                    const auto argumentDefinition = definitions.find(argument);
+                    const Type argumentType = argumentDefinition == definitions.end()
+                        ? Type::Invalid : argumentDefinition->second.type;
+                    if (argumentType != Type::I32 && argumentType != Type::I64)
+                        report(out, "VCFG030", "call arguments must be i32 or i64 values", block.id, i);
+                    else
+                        checkUse(argument, argumentType, block.id, i, false);
+                }
             } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareNotEqual ||
                        ins.op == Op::CompareLess || ins.op == Op::CompareLessEqual) {
                 const auto lhs = definitions.find(ins.lhs);
@@ -297,7 +305,7 @@ std::string format(const Function& function) {
             if (ins.op == Op::Constant) out += "const " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
             else if (ins.op == Op::Parameter) out += "parameter " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
             else if (ins.op == Op::Call) {
-                out += "call i32 @" + ins.callee + "(";
+                out += "call " + std::string(typeName(ins.type)) + " @" + ins.callee + "(";
                 for (std::size_t i = 0; i < ins.arguments.size(); ++i) {
                     if (i) out += ", ";
                     out += "%" + std::to_string(ins.arguments[i]);

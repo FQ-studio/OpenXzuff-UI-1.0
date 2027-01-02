@@ -165,15 +165,39 @@ private:
             } else {
                 throw std::invalid_argument("VCFGLOW032: unsupported call target during CFG lowering");
             }
+            const AstNode* targetDeclaration = nullptr;
+            if (callee.kind == AstKind::IdentifierExpr) {
+                targetDeclaration = functions_.at(callee.value);
+            }
+            std::vector<Type> parameterTypes;
+            Type resultType = kI32;
+            if (targetDeclaration != nullptr) {
+                for (const auto& child : targetDeclaration->children) {
+                    if (child->kind == AstKind::ParameterDecl) {
+                        if (child->children.size() != 1)
+                            throw std::invalid_argument("VCFGLOW047: malformed callee parameter type");
+                        const auto& typeName = child->children.front()->value;
+                        parameterTypes.push_back(typeName == "i64" ? kI64 :
+                            typeName == "i32" ? kI32 : Type::Invalid);
+                    } else if (child->kind == AstKind::TypeExpr) {
+                        resultType = child->value == "i64" ? kI64 : kI32;
+                    }
+                }
+            }
+            if (!parameterTypes.empty() && parameterTypes.size() != node.children.size() - 1)
+                throw std::invalid_argument("VCFGLOW048: call argument count does not match callee signature");
             std::vector<ValueId> arguments;
             arguments.reserve(node.children.size() - 1);
             for (std::size_t i = 1; i < node.children.size(); ++i) {
                 const ValueId argument = expression(*node.children[i], values);
-                if (builder_.valueType(argument) != kI32)
-                    throw std::invalid_argument("VCFGLOW039: RV64 ABI currently requires i32 arguments");
+                const Type argumentType = builder_.valueType(argument);
+                if (argumentType != kI32 && argumentType != kI64)
+                    throw std::invalid_argument("VCFGLOW039: RV64 ABI supports i32 and i64 arguments only");
+                if (!parameterTypes.empty() && argumentType != parameterTypes[i - 1])
+                    throw std::invalid_argument("VCFGLOW049: call argument type does not match callee parameter");
                 arguments.push_back(argument);
             }
-            return builder_.call(kI32, std::move(symbol), std::move(arguments));
+            return builder_.call(resultType, std::move(symbol), std::move(arguments));
         }
         if (node.kind == AstKind::BinaryExpr) {
             if (node.children.size() != 2)
