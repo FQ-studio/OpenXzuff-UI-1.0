@@ -1,6 +1,8 @@
 #include "basic_semantic.hpp"
 #include "../module/module_resolver.hpp"
 
+#include <algorithm>
+
 #include <charconv>
 #include <cstdint>
 #include <limits>
