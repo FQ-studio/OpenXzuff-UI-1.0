@@ -156,9 +156,15 @@ void testLexicalShadowingAndScopeExit() {
     require(parsed.valid(), "lexical shadowing sample must parse");
     const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
     require(volt::ir::cfg::verify(function).valid(), "lexical shadowing CFG must verify");
-    const auto text = volt::ir::cfg::format(function);
-    require(text.find("ret i32 %") != std::string::npos, "outer value must remain available after nested scope exit");
-    require(text.find("phi i32") == std::string::npos, "straight-line nested scopes must not invent phi nodes");
+    const auto& instructions = function.blocks.front().instructions;
+    require(instructions.size() == 6, "nested declarations must not leak into the outer scope");
+    require(instructions.front().op == volt::ir::cfg::Op::Constant &&
+            instructions.front().immediate == 1, "outer declaration must remain the first binding");
+    require(instructions.back().op == volt::ir::cfg::Op::Add &&
+            instructions.back().lhs == instructions.front().result,
+            "assignment after scope exit must read the outer binding, not the shadow");
+    require(function.blocks.front().terminator.return_value == instructions.back().result,
+            "return must use the updated outer binding");
 }
 
 void testDuplicateDeclarationInSameScopeRejected() {
