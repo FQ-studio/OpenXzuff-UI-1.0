@@ -524,7 +524,7 @@ private:
         }
 
         if (entry && !terminated_)
-            throw std::invalid_argument("VCFGLOW023: @main must terminate with return");
+            throw std::invalid_argument("VCFGLOW023: function body must terminate with return");
     }
 
     Builder builder_;
