@@ -36,6 +36,7 @@ const char* opName(Op op) noexcept {
     case Op::Constant: return "const";
     case Op::Parameter: return "parameter";
     case Op::Call: return "call";
+    case Op::CallVoid: return "call.void";
     case Op::Add: return "add";
     case Op::Subtract: return "sub";
     case Op::Multiply: return "mul";
@@ -144,7 +145,10 @@ Verification verify(const Function& function) {
             if (ins.op == Op::Phi && sawNonPhi)
                 report(out, "VCFG008", "phi instructions must precede non-phi instructions", block.id, i);
             if (ins.op != Op::Phi) sawNonPhi = true;
-            if (ins.result == 0 || ins.type == Type::Invalid) {
+            if (ins.op == Op::CallVoid) {
+                if (ins.result != 0 || ins.type != Type::Invalid)
+                    report(out, "VCFG030", "void call cannot define an SSA result or value type", block.id, i);
+            } else if (ins.result == 0 || ins.type == Type::Invalid) {
                 report(out, "VCFG009", "instruction requires a nonzero result and valid type", block.id, i);
             } else if (!definitions.emplace(ins.result, Definition{ins.type, block.id, i}).second) {
                 report(out, "VCFG010", "SSA value is defined more than once", block.id, i);
@@ -166,6 +170,11 @@ Verification verify(const Function& function) {
                 if (ins.type != Type::I32 || ins.callee.empty() || ins.arguments.size() > 8 ||
                     ins.lhs != 0 || ins.rhs != 0 || !ins.incoming.empty())
                     report(out, "VCFG029", "call requires a named callee, at most eight arguments and an i32 result", block.id, i);
+                break;
+            case Op::CallVoid:
+                if (ins.type != Type::Invalid || ins.result != 0 || ins.callee.empty() ||
+                    ins.arguments.size() > 8 || ins.lhs != 0 || ins.rhs != 0 || !ins.incoming.empty())
+                    report(out, "VCFG031", "void call requires a named callee and at most eight arguments", block.id, i);
                 break;
             case Op::Negate:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
@@ -257,7 +266,7 @@ Verification verify(const Function& function) {
                 }
                 if (incomingBlocks != predecessors[block.id])
                     report(out, "VCFG022", "phi incoming blocks must exactly match CFG predecessors", block.id, i);
-            } else if (ins.op == Op::Call) {
+            } else if (ins.op == Op::Call || ins.op == Op::CallVoid) {
                 for (ValueId argument : ins.arguments)
                     checkUse(argument, Type::I32, block.id, i, false);
             } else if (ins.op == Op::CompareEqual || ins.op == Op::CompareNotEqual ||
@@ -293,11 +302,12 @@ std::string format(const Function& function) {
     for (const auto& block : function.blocks) {
         out += "bb" + std::to_string(block.id) + ":\n";
         for (const auto& ins : block.instructions) {
-            out += "  %" + std::to_string(ins.result) + " = ";
+            if (ins.op != Op::CallVoid) out += "  %" + std::to_string(ins.result) + " = ";
+            else out += "  ";
             if (ins.op == Op::Constant) out += "const " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
             else if (ins.op == Op::Parameter) out += "parameter i32 " + std::to_string(ins.immediate);
-            else if (ins.op == Op::Call) {
-                out += "call i32 @" + ins.callee + "(";
+            else if (ins.op == Op::Call || ins.op == Op::CallVoid) {
+                out += std::string(ins.op == Op::CallVoid ? "call void @" : "call i32 @") + ins.callee + "(";
                 for (std::size_t i = 0; i < ins.arguments.size(); ++i) {
                     if (i) out += ", ";
                     out += "%" + std::to_string(ins.arguments[i]);
@@ -393,6 +403,16 @@ ValueId Builder::call(Type type, std::string callee, std::vector<ValueId> argume
     Instruction ins; ins.op = Op::Call; ins.type = type;
     ins.callee = std::move(callee); ins.arguments = std::move(arguments);
     return define(std::move(ins));
+}
+
+void Builder::callVoid(std::string callee, std::vector<ValueId> arguments) {
+    requireOpen();
+    if (callee.empty() || arguments.size() > 8)
+        throw std::invalid_argument("CFG builder: void calls require a named function with at most eight arguments");
+    for (ValueId argument : arguments) requireValue(argument, Type::I32);
+    Instruction ins; ins.op = Op::CallVoid; ins.callee = std::move(callee);
+    ins.arguments = std::move(arguments);
+    currentBlock().instructions.push_back(std::move(ins));
 }
 ValueId Builder::negate(Type type, ValueId operand) {
     if (!integer(type)) throw std::invalid_argument("CFG builder: negate requires an integer type");
