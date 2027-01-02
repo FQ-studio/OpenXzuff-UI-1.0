@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
         }
         file.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     } else if (argc != 1) {
-        std::cerr << "Usage: xexe-loader-test [program.xexe [expected-return [expression|division|function-inline]]]\n";
+        std::cerr << "Usage: xexe-loader-test [program.xexe [expected-return [expression|division|function-inline|void-call]]]\n";
         return 2;
     }
     XexeView view{};
@@ -56,11 +56,12 @@ int main(int argc, char** argv) {
         const bool expressionCode = argc == 4 && std::string(argv[3]) == "expression";
         const bool divisionCode = argc == 4 && std::string(argv[3]) == "division";
         const bool functionInlineCode = argc == 4 && std::string(argv[3]) == "function-inline";
-        if (argc == 4 && !expressionCode && !divisionCode && !functionInlineCode) {
-            std::cerr << "FAIL: fourth argument must be 'expression', 'division' or 'function-inline'\\n";
+        const bool voidCallCode = argc == 4 && std::string(argv[3]) == "void-call";
+        if (argc == 4 && !expressionCode && !divisionCode && !functionInlineCode && !voidCallCode) {
+            std::cerr << "FAIL: fourth argument must be 'expression', 'division', 'function-inline' or 'void-call'\\n";
             return 2;
         }
-        if (functionInlineCode) {
+        if (functionInlineCode || voidCallCode) {
             std::size_t directCalls = 0;
             std::size_t functionReturns = 0;
             bool hasExitEcall = false;
@@ -76,10 +77,10 @@ int main(int argc, char** argv) {
                 if (opcode == 0x67U && rd == 0U) ++functionReturns;
                 if (word == 0x00000073U) hasExitEcall = true;
             }
-            ok &= check(directCalls >= 3, "nested functions emit three RV64 JAL call instructions");
-            ok &= check(functionReturns >= 2, "non-entry functions return with RV64 JALR");
+            ok &= check(directCalls >= (voidCallCode ? 1U : 3U), voidCallCode ? "void function emits RV64 JAL" : "nested functions emit three RV64 JAL call instructions");
+            ok &= check(functionReturns >= (voidCallCode ? 1U : 2U), voidCallCode ? "void function returns with RV64 JALR" : "non-entry functions return with RV64 JALR");
             ok &= check(hasExitEcall, "entry executable retains the Gravity exit ecall");
-            if (ok) std::cout << "Compiler-produced .exl function-call ABI test: PASS\\n";
+            if (ok) std::cout << (voidCallCode ? "Compiler-produced .exl void-call ABI test: PASS\\n" : "Compiler-produced .exl function-call ABI test: PASS\\n");
             return ok ? 0 : 1;
         }
         if (expectedReturn == 0) {
