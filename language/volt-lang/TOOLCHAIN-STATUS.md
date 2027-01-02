@@ -22,7 +22,7 @@ VCook is not a separate build system, compiler driver, project manager or second
 - Compile-time validation for division by zero and signed `i32` arithmetic overflow.
 - Explicit expression-tree AST nodes for integer literals, unary negation, addition, subtraction, multiplication and division.
 - Semantic `i32` checks for the entry point and expression tree.
-- Volt Basic frontend parses `break` and `continue` statements and semantic analysis rejects their use outside a `while` loop. The AST-to-CFG lowerer and RV64IM CFG backend now compile the supported `@main` runtime-control-flow subset, including lexical shadowing across nested blocks and scope-safe loop exits; this does not imply full language or backend coverage.
+- Volt Basic frontend parses `break` and `continue` statements and semantic analysis rejects their use outside a `while` loop. The AST-to-CFG lowerer and RV64IM CFG backend now compile the supported `@main` runtime-control-flow subset with typed `i32` and `bool` locals, bool-valued branch conditions, lexical shadowing across nested blocks and scope-safe loop exits; this does not imply full language or backend coverage.
 - Typed SSA-like IR instruction sequence with `i32` constant, negate, add, subtract, multiply and divide operations.
 - Type-checked IR construction API with monotonic SSA value IDs, operand validation, explicit return termination and verified function finalization.
 - Deterministic textual IR formatter for constants, arithmetic operations and value/void returns, with regression tests for construction failures and output stability.
