@@ -385,6 +385,12 @@ ValueId Builder::phi(Type type, std::vector<PhiIncoming> incoming) {
     Instruction ins; ins.op = Op::Phi; ins.type = type; ins.incoming = std::move(incoming);
     return define(std::move(ins));
 }
+Type Builder::valueType(ValueId value) const {
+    const auto found = values_.find(value);
+    if (value == 0 || found == values_.end())
+        throw std::invalid_argument("CFG builder: requested type for an undefined value");
+    return found->second;
+}
 void Builder::setPhiIncoming(ValueId result, std::vector<PhiIncoming> incoming) {
     const auto value = values_.find(result);
     if (value == values_.end()) throw std::invalid_argument("CFG builder: phi result is undefined");
