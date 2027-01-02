@@ -44,6 +44,16 @@ BasicSemanticResult BasicSemanticAnalyzer::analyze(
     diagnostics_ = DiagnosticBag{};
     scopes_ = ScopeStack{};
     functions_.clear();
+    importedFunctions_.clear();
+    for (const auto& imported : options.importedFunctions) {
+        if (imported.qualifier.empty() || imported.name.empty() || !imported.result.valid()) {
+            diagnostics_.error("VSEMA202", "imported function interface contains an invalid name or result type", imported.location);
+            continue;
+        }
+        const std::string key = imported.qualifier + "." + imported.name;
+        if (!importedFunctions_.emplace(key, imported).second)
+            diagnostics_.error("VSEMA203", "duplicate imported function interface '" + key + "'", imported.location);
+    }
     imports_.clear();
     options_ = std::move(options);
     mainCount_ = 0;
@@ -389,10 +399,28 @@ Type BasicSemanticAnalyzer::analyzeExpression(const frontend::AstNode& node) {
             return signature.result;
         }
         if (callee.kind == AstKind::MemberExpr && isImportedQualifier(callee)) {
-            for (std::size_t i = 1; i < node.children.size(); ++i)
-                (void)analyzeExpression(*node.children[i]);
-            reportWarning("VSEMA201", "imported member call is not signature-checked until module resolution is implemented", node);
-            return {TypeKind::Void};
+            const auto* qualifier = rootIdentifier(callee);
+            const std::string key = qualifier == nullptr ? std::string{} :
+                qualifier->value + "." + callee.value;
+            const auto imported = importedFunctions_.find(key);
+            if (imported == importedFunctions_.end()) {
+                for (std::size_t i = 1; i < node.children.size(); ++i)
+                    (void)analyzeExpression(*node.children[i]);
+                reportWarning("VSEMA201", "imported member call has no loaded interface; signature checking was skipped", node);
+                return {TypeKind::Void};
+            }
+            const auto& signature = imported->second;
+            if (node.children.size() - 1 != signature.parameters.size())
+                reportError("VSEMA131", "imported function '" + key + "' called with the wrong argument count", node);
+            for (std::size_t i = 1; i < node.children.size(); ++i) {
+                const Type argument = analyzeExpression(*node.children[i]);
+                const std::size_t parameter = i - 1;
+                if (parameter < signature.parameters.size() &&
+                    !sameOrConvertible(argument, signature.parameters[parameter]))
+                    reportError("VSEMA132", "argument type does not match parameter " +
+                        std::to_string(parameter + 1) + " of imported function '" + key + "'", *node.children[i]);
+            }
+            return signature.result;
         }
         reportError("VSEMA133", "call target must be a declared function or imported member", callee);
         return {};
