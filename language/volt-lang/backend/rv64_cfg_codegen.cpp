@@ -241,7 +241,7 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                         instruction.type == ir::Type::I64 ? 0x33U : 0x3BU));
                     emitStore(kT1, slots.at(instruction.result));
                     break;
-                case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder:
+                case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder: {
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
                     const std::uint32_t opcode = instruction.type == ir::Type::I64 ? 0x33U : 0x3BU;
@@ -252,6 +252,7 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                     if (instruction.op == Op::Remainder) emit(encodeR(1U, kT1, kT0, 6U, kT2, opcode));
                     emitStore(kT2, slots.at(instruction.result));
                     break;
+                }
                 case Op::CompareEqual: case Op::CompareNotEqual:
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
