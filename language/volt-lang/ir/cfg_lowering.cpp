@@ -211,7 +211,10 @@ private:
                 const Type argumentType = builder_.valueType(argument);
                 if (argumentType != kI32 && argumentType != kI64)
                     throw std::invalid_argument("VCFGLOW039: RV64 ABI supports i32 and i64 arguments only");
-                if (hasSignature && argumentType != parameterTypes[i - 1])
+                const Type parameterType = hasSignature ? parameterTypes[i - 1] : Type::Invalid;
+                const bool validArgumentType = !hasSignature || argumentType == parameterType ||
+                    (argumentType == kI32 && parameterType == kI64);
+                if (!validArgumentType)
                     throw std::invalid_argument("VCFGLOW049: call argument type does not match callee parameter");
                 arguments.push_back(argument);
             }
