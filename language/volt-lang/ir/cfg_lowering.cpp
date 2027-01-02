@@ -80,7 +80,7 @@ public:
         }
         lowerBlock(body, values, true);
         if (!terminated_)
-            throw std::invalid_argument("VCFGLOW002: every reachable @main path must return");
+            throw std::invalid_argument("VCFGLOW002: every reachable function path must return");
         return builder_.finish();
     }
 
