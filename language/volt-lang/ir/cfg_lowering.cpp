@@ -498,6 +498,12 @@ private:
 std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program, std::string entryName) {
     if (program.root == nullptr || program.root->kind != AstKind::Program)
         throw std::invalid_argument("VCFGLOW025: expected a Program AST root");
+    sema::BasicSemanticAnalyzer semanticAnalyzer;
+    const auto semantic = semanticAnalyzer.analyze(program, {true, {}});
+    for (const auto& diagnostic : semantic.diagnostics) {
+        if (diagnostic.severity == sema::Diagnostic::Severity::Error)
+            throw std::invalid_argument(diagnostic.code + ": " + diagnostic.message);
+    }
     const AstNode* main = nullptr;
     std::unordered_map<std::string, const AstNode*> functions;
     std::vector<const AstNode*> declarations;
