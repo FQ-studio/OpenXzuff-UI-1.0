@@ -337,7 +337,7 @@ void testImmutableConstantAssignmentRejected() {
 }
 
 
-void testRuntimeValueDependentFunctionInlining() {
+void testRuntimeValueDependentFunctionCallAbi() {
     auto parsed = parse(R"(function increment(value: i32) returns i32 {
         return value + 1;
     }
@@ -349,31 +349,44 @@ void testRuntimeValueDependentFunctionInlining() {
         return twice(input);
     })");
     require(parsed.valid(), "function-call sample must parse");
-    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
-    require(volt::ir::cfg::verify(function).valid(), "inlined function-call CFG must verify");
-    const auto emitted = volt::backend::rv64::emitCfg(function);
-    require(emitted.valid(), "inlined function calls with runtime local arguments must emit RV64IM");
-    std::size_t additions = 0;
-    for (const auto& block : function.blocks)
-        for (const auto& instruction : block.instructions)
-            if (instruction.op == volt::ir::cfg::Op::Add) ++additions;
-    require(additions == 2, "nested function calls must lower both runtime additions into SSA");
+    const auto module = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(module.size() == 3, "module must lower @main and both function definitions");
+    std::size_t calls = 0;
+    std::size_t parameters = 0;
+    for (const auto& function : module) {
+        require(volt::ir::cfg::verify(function).valid(), "each function CFG must verify");
+        for (const auto& block : function.blocks)
+            for (const auto& instruction : block.instructions) {
+                if (instruction.op == volt::ir::cfg::Op::Call) ++calls;
+                if (instruction.op == volt::ir::cfg::Op::Parameter) ++parameters;
+            }
+    }
+    require(calls == 3, "nested functions must remain real call instructions in CFG");
+    require(parameters == 2, "both function parameters must map to ABI argument registers");
+    const auto emitted = volt::backend::rv64::emitModule(module);
+    require(emitted.valid(), "RV64 module linker must resolve direct function-call relocations");
+    std::size_t jalCalls = 0;
+    std::size_t jalrReturns = 0;
+    for (std::uint32_t word : emitted.instructions) {
+        if ((word & 0x7FU) == 0x6FU && ((word >> 7U) & 0x1FU) == 1U) ++jalCalls;
+        if ((word & 0x7FU) == 0x67U && ((word >> 7U) & 0x1FU) == 0U) ++jalrReturns;
+    }
+    require(jalCalls == 3, "linked RV64 code must contain all direct JAL calls");
+    require(jalrReturns == 2, "non-entry functions must return through JALR");
 }
 
-void testRecursiveFunctionCallRejectedByInlineBackend() {
+void testRecursiveFunctionCallsUseTheAbi() {
     auto parsed = parse(R"(function recurse(value: i32) returns i32 {
-        return recurse(value);
+        if value == 0 { return 0; }
+        return recurse(value - 1);
     }
-    @main { return recurse(1); })");
-    require(parsed.valid(), "recursive function sample must parse structurally");
-    bool rejected = false;
-    try { (void)volt::ir::cfg::lowerAstToCfg(parsed.program); }
-    catch (const std::exception& error) {
-        rejected = std::string(error.what()).find("VCFGLOW034") != std::string::npos;
-    }
-    require(rejected, "recursive calls must be rejected explicitly until the RV64 function ABI exists");
+    @main { return recurse(3); })");
+    require(parsed.valid(), "recursive function sample must parse");
+    const auto module = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(module.size() == 2, "recursive module must include entry and recursive function");
+    const auto emitted = volt::backend::rv64::emitModule(module);
+    require(emitted.valid(), "recursive direct calls must link through the RV64 ABI");
 }
-
 void testSemanticGateRejectsBreakOutsideLoop() {
     auto parsed = parse("@main { break; return 0; }");
     require(parsed.valid(), "out-of-loop break sample must parse structurally");
@@ -404,8 +417,8 @@ int main() {
         testDuplicateDeclarationInSameScopeRejected();
         testImmutableConstantLocalLowering();
         testImmutableConstantAssignmentRejected();
-        testRuntimeValueDependentFunctionInlining();
-        testRecursiveFunctionCallRejectedByInlineBackend();
+        testRuntimeValueDependentFunctionCallAbi();
+        testRecursiveFunctionCallsUseTheAbi();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
         std::cerr << "Volt AST-to-CFG lowering tests failed: " << error.what() << '\n';
