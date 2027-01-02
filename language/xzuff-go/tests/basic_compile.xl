@@ -1,0 +1,12 @@
+module Demo.Inline;
+constant base: i32 = 40;
+
+function addTwo(value: i32) returns i32 {
+    return value + 2;
+}
+
+@main {
+    variable result: i32 = addTwo(base);
+    result = result * 1;
+    return result;
+}

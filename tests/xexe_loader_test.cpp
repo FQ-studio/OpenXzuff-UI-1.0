@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <string>
 #include <vector>
 
 namespace {
@@ -31,7 +32,12 @@ int main(int argc, char** argv) {
     using openxzuff::kernel::validate_xexe;
     bool ok = true;
     auto file = validFile();
-    if (argc == 2) {
+    std::int32_t expectedReturn = 42;
+    if (argc >= 3) {
+        try { expectedReturn = static_cast<std::int32_t>(std::stoi(argv[2])); }
+        catch (...) { std::cerr << "FAIL: expected return value must be an integer" << std::endl; return 2; }
+    }
+    if (argc == 2 || argc == 3 || argc == 4) {
         std::ifstream input(argv[1], std::ios::binary);
         if (!input) {
             std::cerr << "FAIL: cannot open .xexe input file\n";
@@ -39,25 +45,60 @@ int main(int argc, char** argv) {
         }
         file.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
     } else if (argc != 1) {
-        std::cerr << "Usage: xexe-loader-test [program.xexe]\n";
+        std::cerr << "Usage: xexe-loader-test [program.xexe [expected-return [expression|division|function-inline]]]\n";
         return 2;
     }
     XexeView view{};
     ok &= check(validate_xexe(file, view) == XexeValidationError::None, "valid image accepted");
     ok &= check(!view.code.empty() && view.entry_offset == 32, "code view and entry offset");
-    if (argc == 2) {
-        const std::array<std::uint8_t, 12> expectedReturn42{
-            0x13, 0x05, 0xA0, 0x02, // addi a0, zero, 42
-            0x93, 0x08, 0x00, 0x00, // addi a7, zero, Exit syscall 0
-            0x73, 0x00, 0x00, 0x00  // ecall
-        };
-        ok &= check(view.code.size() == expectedReturn42.size(), "return_42 machine-code size");
-        if (view.code.size() == expectedReturn42.size()) {
-            for (std::size_t i = 0; i < expectedReturn42.size(); ++i) {
-                ok &= check(view.code[i] == expectedReturn42[i], "return_42 RV64 instruction bytes");
+    if (argc == 2 || argc == 3 || argc == 4) {
+        std::vector<std::uint8_t> expectedCode;
+        const bool expressionCode = argc == 4 && std::string(argv[3]) == "expression";
+        const bool divisionCode = argc == 4 && std::string(argv[3]) == "division";
+        const bool functionInlineCode = argc == 4 && std::string(argv[3]) == "function-inline";
+        if (argc == 4 && !expressionCode && !divisionCode && !functionInlineCode) {
+            std::cerr << "FAIL: fourth argument must be 'expression', 'division' or 'function-inline'\\n";
+            return 2;
+        }
+        if (functionInlineCode) {
+            std::size_t directCalls = 0;
+            std::size_t functionReturns = 0;
+            bool hasExitEcall = false;
+            for (std::size_t i = 0; i + 3 < view.code.size(); i += 4) {
+                const std::uint32_t word =
+                    static_cast<std::uint32_t>(view.code[i]) |
+                    (static_cast<std::uint32_t>(view.code[i + 1]) << 8U) |
+                    (static_cast<std::uint32_t>(view.code[i + 2]) << 16U) |
+                    (static_cast<std::uint32_t>(view.code[i + 3]) << 24U);
+                const std::uint32_t opcode = word & 0x7FU;
+                const std::uint32_t rd = (word >> 7U) & 0x1FU;
+                if (opcode == 0x6FU && rd == 1U) ++directCalls;
+                if (opcode == 0x67U && rd == 0U) ++functionReturns;
+                if (word == 0x00000073U) hasExitEcall = true;
+            }
+            ok &= check(directCalls >= 3, "nested functions emit three RV64 JAL call instructions");
+            ok &= check(functionReturns >= 2, "non-entry functions return with RV64 JALR");
+            ok &= check(hasExitEcall, "entry executable retains the Gravity exit ecall");
+            if (ok) std::cout << "Compiler-produced .exl function-call ABI test: PASS\\n";
+            return ok ? 0 : 1;
+        }
+        if (expectedReturn == 0) {
+            expectedCode = {0x13, 0x05, 0x00, 0x00, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
+        } else if (expectedReturn == 42) {
+            expectedCode = {0x13, 0x05, 0xA0, 0x02, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
+        } else if (expectedReturn == -42) {
+            expectedCode = {0x13, 0x05, 0x60, 0xFD, 0x93, 0x08, 0x00, 0x00, 0x73, 0x00, 0x00, 0x00};
+        } else {
+            std::cerr << "FAIL: no machine-code fixture for expected return " << expectedReturn << std::endl;
+            return 2;
+        }
+        ok &= check(view.code.size() == expectedCode.size(), "expected RV64 machine-code size");
+        if (view.code.size() == expectedCode.size()) {
+            for (std::size_t i = 0; i < expectedCode.size(); ++i) {
+                ok &= check(view.code[i] == expectedCode[i], "RV64 instruction bytes");
             }
         }
-        if (ok) std::cout << "Compiler-produced return_42.xexe validation and machine-code test: PASS\n";
+        if (ok) std::cout << "Compiler-produced .exl validation and machine-code test: PASS\\n";
         return ok ? 0 : 1;
     }
     auto shortFile = std::vector<std::uint8_t>(10, 0);

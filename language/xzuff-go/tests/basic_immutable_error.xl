@@ -1,0 +1,5 @@
+@main {
+    constant score: i32 = 1;
+    score = 2;
+    return score;
+}
