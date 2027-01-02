@@ -31,6 +31,11 @@ void report(Verification& out, const char* code, const char* message,
             BlockId block, std::size_t instruction = 0) {
     out.diagnostics.push_back({code, message, block, instruction});
 }
+
+void report(Verification& out, const char* code, std::string message,
+            BlockId block, std::size_t instruction = 0) {
+    out.diagnostics.push_back({code, std::move(message), block, instruction});
+}
 const char* opName(Op op) noexcept {
     switch (op) {
     case Op::Constant: return "const";
