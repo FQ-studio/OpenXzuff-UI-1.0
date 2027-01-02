@@ -157,10 +157,10 @@ Verification verify(const Function& function) {
                     report(out, "VCFG025", "constant value is invalid or outside its integer type range", block.id, i);
                 break;
             case Op::Parameter:
-                if (ins.type != Type::I32 || ins.immediate < 0 || ins.immediate > 255 ||
+                if ((ins.type != Type::I32 && ins.type != Type::I64) || ins.immediate < 0 || ins.immediate > 255 ||
                     ins.lhs != 0 || ins.rhs != 0 || !ins.arguments.empty() ||
                     !ins.callee.empty() || !ins.incoming.empty())
-                    report(out, "VCFG028", "parameter requires an i32 argument index from 0 to 255", block.id, i);
+                    report(out, "VCFG028", "parameter requires an i32/i64 argument index from 0 to 255", block.id, i);
                 break;
             case Op::Call:
                 if (ins.type != Type::I32 || ins.callee.empty() || ins.arguments.size() > 256 ||
@@ -295,7 +295,7 @@ std::string format(const Function& function) {
         for (const auto& ins : block.instructions) {
             out += "  %" + std::to_string(ins.result) + " = ";
             if (ins.op == Op::Constant) out += "const " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
-            else if (ins.op == Op::Parameter) out += "parameter i32 " + std::to_string(ins.immediate);
+            else if (ins.op == Op::Parameter) out += "parameter " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
             else if (ins.op == Op::Call) {
                 out += "call i32 @" + ins.callee + "(";
                 for (std::size_t i = 0; i < ins.arguments.size(); ++i) {
@@ -381,8 +381,8 @@ ValueId Builder::constant(Type type, std::int64_t value) {
 }
 
 ValueId Builder::parameter(Type type, std::uint32_t index) {
-    if (type != Type::I32 || index > 255)
-        throw std::invalid_argument("CFG builder: parameters support i32 argument indices from 0 through 255");
+    if ((type != Type::I32 && type != Type::I64) || index > 255)
+        throw std::invalid_argument("CFG builder: parameters support i32/i64 argument indices from 0 through 255");
     Instruction ins; ins.op = Op::Parameter; ins.type = type; ins.immediate = index;
     return define(std::move(ins));
 }
