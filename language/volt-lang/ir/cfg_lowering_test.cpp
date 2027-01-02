@@ -168,6 +168,27 @@ void testLexicalShadowingAndScopeExit() {
             "return must use the updated outer binding");
 }
 
+void testShadowingInsideConditionalBranches() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 1;
+        if true {
+            variable result: i32 = 20;
+            result = result + 1;
+        } else {
+            result = 5;
+        }
+        return result;
+    })");
+    require(parsed.valid(), "conditional shadowing sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "conditional shadowing CFG must verify");
+    bool hasMerge = false;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            if (instruction.op == volt::ir::cfg::Op::Phi) hasMerge = true;
+    require(hasMerge, "outer variable assignments must merge after conditional scope exit");
+}
+
 void testShadowedBindingOnLoopExit() {
     auto parsed = parse(R"(@main {
         variable result: i32 = 1;
@@ -238,6 +259,7 @@ int main() {
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
         testLexicalShadowingAndScopeExit();
+        testShadowingInsideConditionalBranches();
         testShadowedBindingOnLoopExit();
         testDuplicateDeclarationInSameScopeRejected();
         testSemanticGateRejectsBreakOutsideLoop();
