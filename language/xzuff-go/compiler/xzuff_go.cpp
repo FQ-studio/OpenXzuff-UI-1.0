@@ -34,6 +34,21 @@ namespace {
 using Token = volt::frontend::Token;
 using Lexer = volt::frontend::Lexer;
 
+bool isCfgBasicProgram(const volt::frontend::AstProgram& program) {
+    if (program.root == nullptr || program.root->kind != volt::frontend::AstKind::Program)
+        return false;
+    const volt::frontend::AstNode* main = nullptr;
+    for (const auto& child : program.root->children) {
+        if (child->kind == volt::frontend::AstKind::MainDecl) {
+            if (main != nullptr) return false;
+            main = child.get();
+        } else if (child->kind != volt::frontend::AstKind::FunctionDecl) {
+            return false;
+        }
+    }
+    return main != nullptr && main->children.size() == 1;
+}
+
 enum class VoltType { I32 };
 enum class AstExprKind { Integer, Negate, Add, Subtract, Multiply, Divide };
 
@@ -1486,9 +1501,7 @@ int main(int argc, char** argv) {
             volt::sema::BasicSemanticAnalyzer analyzer;
             auto semantic = analyzer.analyze(parsed.program, {true, inputPath});
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
-            if (semantic.valid() && parsed.program.root &&
-                parsed.program.root->children.size() == 1 &&
-                parsed.program.root->children.front()->kind == volt::frontend::AstKind::MainDecl) {
+            if (semantic.valid() && isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
                 (void)volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
@@ -1559,8 +1572,7 @@ int main(int argc, char** argv) {
                 }
             }
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
-            if (parsed.program.root && parsed.program.root->children.size() == 1 &&
-                parsed.program.root->children.front()->kind == volt::frontend::AstKind::MainDecl) {
+            if (isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
                 cfgFunction = volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
