@@ -96,20 +96,30 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
         }
     }
 
+    std::uint32_t maxOutgoingStackArguments = 0;
+    bool hasCalls = false;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions) {
+            if (instruction.op != Op::Call) continue;
+            hasCalls = true;
+            if (instruction.arguments.size() > 8)
+                maxOutgoingStackArguments = std::max(maxOutgoingStackArguments,
+                    static_cast<std::uint32_t>(instruction.arguments.size() - 8));
+        }
+    const std::uint32_t outgoingArea =
+        (maxOutgoingStackArguments * 8U + 15U) & ~15U;
     std::unordered_map<ValueId, std::uint32_t> slots;
     std::uint32_t nextSlot = 0;
     std::uint32_t maxPhiCopies = 0;
-    bool hasCalls = false;
     for (const auto& block : function.blocks) {
         std::uint32_t phiCount = 0;
         for (const auto& instruction : block.instructions) {
-            slots.emplace(instruction.result, nextSlot++ * 4U);
+            slots.emplace(instruction.result, outgoingArea + nextSlot++ * 4U);
             if (instruction.op == Op::Phi) ++phiCount;
-            if (instruction.op == Op::Call) hasCalls = true;
         }
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
-    const std::uint32_t scratchBase = nextSlot * 4U;
+    const std::uint32_t scratchBase = outgoingArea + nextSlot * 4U;
     const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 4U + 7U) & ~7U;
     const bool saveReturnAddress = returnsToCaller && hasCalls;
     const std::uint32_t rawFrame = raOffset + (saveReturnAddress ? 8U : 0U);
@@ -182,12 +192,29 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                     emitI32(kT0, static_cast<std::int32_t>(instruction.immediate));
                     emitStore(kT0, slots.at(instruction.result));
                     break;
-                case Op::Parameter:
-                    emitStore(kA0 + static_cast<std::uint32_t>(instruction.immediate), slots.at(instruction.result));
+                case Op::Parameter: {
+                    const auto index = static_cast<std::uint32_t>(instruction.immediate);
+                    if (index < 8U) {
+                        emitStore(kA0 + index, slots.at(instruction.result));
+                    } else {
+                        const std::uint64_t incomingOffset =
+                            static_cast<std::uint64_t>(frame) + static_cast<std::uint64_t>(index - 8U) * 8U;
+                        if (incomingOffset > 2047U)
+                            throw std::runtime_error("VRCFG019: stack-passed parameter exceeds RV64 load-immediate range");
+                        emitLoad(kT0, static_cast<std::uint32_t>(incomingOffset));
+                        emitStore(kT0, slots.at(instruction.result));
+                    }
                     break;
+                }
                 case Op::Call:
-                    for (std::size_t i = 0; i < instruction.arguments.size(); ++i)
-                        emitLoad(kA0 + static_cast<std::uint32_t>(i), slots.at(instruction.arguments[i]));
+                    for (std::size_t i = 0; i < instruction.arguments.size(); ++i) {
+                        if (i < 8U) {
+                            emitLoad(kA0 + static_cast<std::uint32_t>(i), slots.at(instruction.arguments[i]));
+                        } else {
+                            emitLoad(kT0, slots.at(instruction.arguments[i]));
+                            emitStore(kT0, static_cast<std::uint32_t>(i - 8U) * 8U);
+                        }
+                    }
                     result.callRelocations.push_back({code.size(), instruction.callee});
                     emit(encodeJal(0, 1U));
                     emitStore(kA0, slots.at(instruction.result));
