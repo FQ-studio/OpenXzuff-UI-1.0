@@ -359,7 +359,15 @@ std::string format(const Function& function) {
         for (const auto& ins : block.instructions) {
             out += "  %" + std::to_string(ins.result) + " = ";
             if (ins.op == Op::Constant) out += "const " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
-            else if (ins.op == Op::Phi) {
+            else if (ins.op == Op::Argument) out += "arg " + std::string(typeName(ins.type)) + " " + std::to_string(ins.immediate);
+            else if (ins.op == Op::Call) {
+                out += "call " + std::string(typeName(ins.type)) + " @" + ins.callee + "(";
+                for (std::size_t i = 0; i < ins.arguments.size(); ++i) {
+                    if (i != 0) out += ", ";
+                    out += "%" + std::to_string(ins.arguments[i]);
+                }
+                out += ")";
+            } else if (ins.op == Op::Phi) {
                 out += "phi " + std::string(typeName(ins.type)) + " ";
                 for (std::size_t i = 0; i < ins.incoming.size(); ++i) {
                     if (i != 0) out += ", ";
