@@ -10,7 +10,7 @@
 namespace volt::ir::cfg {
 
 // Lowers checked Volt Basic entry and function bodies into verified SSA CFGs.
-// Direct calls use the RV64 integer ABI (up to eight i32 arguments and i32 results).
+// Direct and imported calls use the RV64 integer ABI for i32/i64 signatures.
 // Function bodies support the checked local, arithmetic and control-flow subset.
 [[nodiscard]] Function lowerAstToCfg(const frontend::AstProgram& program,
                                      std::string functionName = "main");
