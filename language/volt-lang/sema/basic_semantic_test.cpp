@@ -268,7 +268,7 @@ function same(value: i32) returns i32 { return value + 1; }
 
     volt::module::Resolution resolvedModules;
     resolvedModules.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
-        {{"add", {"i32", "i32"}, "i32"}}});
+        {{"add", {"i32", "i32"}, "i32"}}, {}});
     const auto collectedInterfaces =
         volt::sema::collectImportedFunctionInterfaces(importedProgram.program, resolvedModules);
     if (collectedInterfaces.size() != 1 ||

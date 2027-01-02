@@ -153,7 +153,8 @@ private:
     }
 
     void visitImports(const std::filesystem::path& path,
-                      const frontend::AstProgram& program, std::size_t depth) {
+                      const frontend::AstProgram& program, std::size_t depth,
+                      std::shared_ptr<const frontend::AstProgram> retainedAst = {}) {
         if (depth > options_.maximum_modules || result_.modules.size() >= options_.maximum_modules) {
             report("VMOD003", "module graph exceeds the configured module limit", path);
             return;
@@ -166,7 +167,7 @@ private:
         }
 
         const std::string currentName = declaredModule(program);
-        ModuleRecord record{currentName, path, importsOf(program), exportedFunctionsOf(program)};
+        ModuleRecord record{currentName, path, importsOf(program), exportedFunctionsOf(program), std::move(retainedAst)};
         if (!currentName.empty()) {
             const auto existing = names_.find(currentName);
             if (existing != names_.end() && existing->second != canonical) {
@@ -187,7 +188,7 @@ private:
                           options_.built_in_modules.end(), imported) != options_.built_in_modules.end()) {
                 if (!names_.contains(imported)) {
                     names_[imported] = "<builtin>";
-                    result_.modules.push_back({imported, {}, {}, {}});
+                    result_.modules.push_back({imported, {}, {}, {}, {}});
                 }
                 continue;
             }
@@ -226,7 +227,8 @@ private:
                     "' but source declares module '" + actualName + "'", importedPath);
                 continue;
             }
-            visitImports(importedPath, parsed.program, depth + 1);
+            auto retainedProgram = std::make_shared<frontend::AstProgram>(std::move(parsed.program));
+            visitImports(importedPath, *retainedProgram, depth + 1, retainedProgram);
         }
 
         active_.erase(canonical);

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,7 @@ struct ModuleRecord {
     std::filesystem::path path;
     std::vector<std::string> imports;
     std::vector<ExportedFunction> functions;
+    std::shared_ptr<const frontend::AstProgram> ast;
 };
 
 struct Resolution {

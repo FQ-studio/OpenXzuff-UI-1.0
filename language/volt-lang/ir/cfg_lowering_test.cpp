@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -17,6 +18,37 @@ volt::frontend::ParseResult parse(const std::string& source) {
     volt::frontend::Lexer lexer(source);
     volt::frontend::BasicParser parser(lexer.scan());
     return parser.parse();
+}
+
+void testImportedFunctionLowersAndLinksIntoModule() {
+    auto entry = parse(R"(module App.Main;
+        import Math.Basic as Math;
+        @main { return Math.add(20, 22); }
+    )");
+    auto imported = parse(R"(module Math.Basic;
+        function add(left: i32, right: i32) returns i32 {
+            return left + right;
+        }
+    )");
+    require(entry.valid() && imported.valid(), "imported-call fixtures must parse");
+    auto retained = std::make_shared<volt::frontend::AstProgram>(std::move(imported.program));
+    volt::module::Resolution graph;
+    graph.modules.push_back({"Math.Basic", "Math/Basic.xl", {},
+        {{"add", {"i32", "i32"}, "i32"}}, retained});
+    const auto functions =
+        volt::ir::cfg::lowerAstModuleToCfg(entry.program, "main", &graph);
+    require(functions.size() == 2,
+        "entry point and imported module function must both lower into the CFG module");
+    require(functions[1].name == "__volt_mod_Math_Basic__add",
+        "imported function must receive a stable qualified linker symbol");
+    for (const auto& function : functions)
+        require(volt::ir::cfg::verify(function).valid(),
+            "entry and imported function CFGs must verify");
+    const auto emitted = volt::backend::rv64::emitModule(functions, "main");
+    require(emitted.valid(),
+        "RV64 module codegen must resolve imported calls against compiled module functions");
+    require(emitted.callRelocations.empty(),
+        "all imported function call relocations must be resolved inside the module");
 }
 
 void testIfElsePhi() {
@@ -444,6 +476,7 @@ void testSemanticGateRejectsBreakOutsideLoop() {
 
 int main() {
     try {
+        testImportedFunctionLowersAndLinksIntoModule();
         testIfElsePhi();
         testWhileBreakContinueAndLoopPhi();
         testNestedLoopTargets();

@@ -1506,7 +1506,7 @@ int main(int argc, char** argv) {
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (semantic.valid() && isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
-                (void)volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main");
+                (void)volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main", &moduleGraph);
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
             }
             if (json) {
@@ -1580,7 +1580,7 @@ int main(int argc, char** argv) {
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
-                cfgModule = volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main");
+                cfgModule = volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main", &moduleGraph);
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
             } else {
                 parsedExpression = lowerBasicProgram(parsed.program);

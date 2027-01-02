@@ -41,6 +41,8 @@ void testResolvesTransitiveImports(const fs::path& root) {
     const auto math = std::find_if(result.modules.begin(), result.modules.end(),
         [](const auto& module) { return module.name == "math"; });
     require(math != result.modules.end(), "math module must be present");
+    require(math->ast != nullptr && math->ast->root != nullptr,
+        "resolved source modules must retain their parsed AST for compilation");
     require(math->functions.size() == 1, "math exported function interface must be collected");
     require(math->functions.front().name == "add" &&
         math->functions.front().parameter_types == std::vector<std::string>{"i32", "i32"} &&
