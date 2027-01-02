@@ -7,6 +7,7 @@
 #include <set>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 
 namespace volt::ir::cfg {
 namespace {
