@@ -12,6 +12,13 @@
         variable count: i32 = 100;
         count = count + 1;
     }
+    variable ready: bool = false;
+    if not ready {
+        ready = true;
+    }
+    if ready {
+        count = count + 0;
+    }
     count = count % 7;
     return count;
 }
