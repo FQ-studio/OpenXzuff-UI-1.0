@@ -18,7 +18,8 @@ namespace volt::ir::cfg {
 namespace {
 using frontend::AstKind;
 using frontend::AstNode;
-using Environment = std::unordered_map<std::string, ValueId>;
+struct Binding { ValueId value = 0; Type type = Type::Invalid; };
+using Environment = std::unordered_map<std::string, Binding>;
 
 constexpr Type kI32 = Type::I32;
 
@@ -96,7 +97,7 @@ private:
             const auto found = values.find(node.value);
             if (found == values.end())
                 throw std::invalid_argument("VCFGLOW003: local value is unavailable: '" + node.value + "'");
-            return found->second;
+            return found->second.value;
         }
         if (node.kind == AstKind::UnaryExpr) {
             if (node.children.size() != 1)
@@ -132,14 +133,10 @@ private:
     }
 
     ValueId condition(const AstNode& node, const Environment& values) {
-        if (node.kind == AstKind::LiteralExpr &&
-            (node.value == "true" || node.value == "false"))
-            return builder_.constant(Type::I1, node.value == "true" ? 1 : 0);
-        if (node.kind == AstKind::BinaryExpr &&
-            (node.value == "==" || node.value == "!=" || node.value == "<" ||
-             node.value == "<=" || node.value == ">" || node.value == ">="))
-            return expression(node, values);
-        throw std::invalid_argument("VCFGLOW009: condition must be a bool literal or supported comparison");
+        const ValueId test = expression(node, values);
+        if (builder_.valueType(test) != Type::I1)
+            throw std::invalid_argument("VCFGLOW009: condition expression must have bool type");
+        return test;
     }
 
     void branchCondition(const AstNode& node, const Environment& values,
@@ -186,15 +183,22 @@ private:
             throw std::invalid_argument("VCFGLOW010: duplicate local in the current lowered scope: '" + node.value + "'");
         scopeDeclarations_.back().insert(node.value);
         const AstNode* initializer = nullptr;
+        Type declaredType = Type::Invalid;
         for (const auto& child : node.children) {
             if (child->kind == AstKind::TypeExpr) {
-                if (child->value != "i32")
-                    throw std::invalid_argument("VCFGLOW011: CFG lowering currently supports i32 locals only");
+                if (child->value == "i32") declaredType = Type::I32;
+                else if (child->value == "bool") declaredType = Type::I1;
+                else throw std::invalid_argument("VCFGLOW011: CFG lowering currently supports i32 and bool locals only");
             } else initializer = child.get();
         }
         if (!initializer)
             throw std::invalid_argument("VCFGLOW012: local requires an initializer for CFG lowering");
-        values.insert_or_assign(node.value, expression(*initializer, values));
+        const ValueId initialValue = expression(*initializer, values);
+        const Type initialType = builder_.valueType(initialValue);
+        if (declaredType == Type::Invalid) declaredType = initialType;
+        if (initialType != declaredType)
+            throw std::invalid_argument("VCFGLOW028: local initializer type does not match its declaration");
+        values.insert_or_assign(node.value, Binding{initialValue, declaredType});
     }
 
     void restoreShadowedBindings(Environment& current, const Environment& outer,
@@ -219,11 +223,13 @@ private:
                 const auto found = edge.values.find(name);
                 if (found == edge.values.end())
                     throw std::invalid_argument("VCFGLOW013: control-flow edge lost a visible local");
-                incoming.push_back({edge.predecessor, found->second});
-                if (first == 0) first = found->second;
-                else if (first != found->second) differs = true;
+                incoming.push_back({edge.predecessor, found->second.value});
+                if (first == 0) first = found->second.value;
+                else if (first != found->second.value) differs = true;
             }
-            result[name] = differs ? builder_.phi(kI32, std::move(incoming)) : first;
+            result[name].value = differs
+                ? builder_.phi(visible.at(name).type, std::move(incoming))
+                : first;
         }
         return result;
     }
@@ -287,9 +293,9 @@ private:
         loop.exit = exit;
         Environment loopValues = initial;
         for (const auto& name : sortedNames(initial)) {
-            const ValueId phi = builder_.phi(kI32, {});
+            const ValueId phi = builder_.phi(initial.at(name).type, {});
             loop.headerValues.emplace(name, phi);
-            loopValues[name] = phi;
+            loopValues[name].value = phi;
         }
         std::vector<BlockId> conditionExitPredecessors;
         branchCondition(*node.children[0], loopValues, body, exit,
@@ -307,9 +313,9 @@ private:
         loops_.pop_back();
 
         for (const auto& [name, phi] : loop.headerValues) {
-            std::vector<PhiIncoming> incoming{{preheader, initial.at(name)}};
+            std::vector<PhiIncoming> incoming{{preheader, initial.at(name).value}};
             for (const auto& edge : loop.backedges)
-                incoming.push_back({edge.predecessor, edge.values.at(name)});
+                incoming.push_back({edge.predecessor, edge.values.at(name).value});
             builder_.setPhiIncoming(phi, std::move(incoming));
         }
 
@@ -340,7 +346,10 @@ private:
             const auto found = values.find(node.children[0]->value);
             if (found == values.end())
                 throw std::invalid_argument("VCFGLOW017: assignment target is not a lowered local");
-            found->second = expression(*node.children[1], values);
+            const ValueId assigned = expression(*node.children[1], values);
+            if (builder_.valueType(assigned) != found->second.type)
+                throw std::invalid_argument("VCFGLOW029: assignment value type does not match its local");
+            found->second.value = assigned;
             break;
         }
         case AstKind::IfStmt:
