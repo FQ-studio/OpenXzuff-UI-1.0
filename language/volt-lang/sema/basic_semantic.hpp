@@ -11,7 +11,16 @@
 
 namespace volt::sema {
 
+struct ImportedFunctionSignature {
+    std::string qualifier;
+    std::string name;
+    std::vector<Type> parameters;
+    Type result;
+    SourceLocation location;
+};
+
 struct BasicSemanticOptions {
+    std::vector<ImportedFunctionSignature> importedFunctions;
     bool requireMain = true;
     std::string sourceFile;
 };
@@ -56,6 +65,7 @@ private:
     DiagnosticBag diagnostics_;
     ScopeStack scopes_;
     std::unordered_map<std::string, FunctionSignature> functions_;
+    std::unordered_map<std::string, ImportedFunctionSignature> importedFunctions_;
     std::unordered_set<std::string> imports_;
     BasicSemanticOptions options_;
     std::size_t mainCount_ = 0;
