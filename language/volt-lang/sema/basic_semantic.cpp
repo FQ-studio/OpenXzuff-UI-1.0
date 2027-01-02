@@ -336,12 +336,13 @@ Type BasicSemanticAnalyzer::analyzeExpression(const frontend::AstNode& node) {
             const auto* begin = node.value.data();
             const auto* end = begin + node.value.size();
             const auto parsed = std::from_chars(begin, end, value);
-            if (parsed.ec != std::errc{} || parsed.ptr != end ||
-                value < std::numeric_limits<std::int32_t>::min() ||
-                value > std::numeric_limits<std::int32_t>::max()) {
-                reportError("VSEMA118", "integer literal is outside the supported i32 range", node);
+            if (parsed.ec != std::errc{} || parsed.ptr != end) {
+                reportError("VSEMA118", "integer literal is outside the supported signed i64 range", node);
                 return {};
             }
+            if (value < std::numeric_limits<std::int32_t>::min() ||
+                value > std::numeric_limits<std::int32_t>::max())
+                return {TypeKind::I64};
             return {TypeKind::I32};
         }
         reportError("VSEMA119", "unsupported literal form", node);
@@ -364,6 +365,9 @@ Type BasicSemanticAnalyzer::analyzeExpression(const frontend::AstNode& node) {
         if (node.value == "-" && node.children.front()->kind == AstKind::LiteralExpr &&
             node.children.front()->value == "2147483648")
             return {TypeKind::I32};
+        if (node.value == "-" && node.children.front()->kind == AstKind::LiteralExpr &&
+            node.children.front()->value == "9223372036854775808")
+            return {TypeKind::I64};
         const Type operand = analyzeExpression(*node.children.front());
         if (node.value == "not") {
             if (operand.kind != TypeKind::Bool)

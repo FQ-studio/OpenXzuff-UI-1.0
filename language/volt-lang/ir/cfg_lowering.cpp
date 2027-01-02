@@ -23,6 +23,7 @@ struct Binding { ValueId value = 0; Type type = Type::Invalid; bool mutableValue
 using Environment = std::unordered_map<std::string, Binding>;
 
 constexpr Type kI32 = Type::I32;
+constexpr Type kI64 = Type::I64;
 
 std::vector<std::string> sortedNames(const Environment& values) {
     std::vector<std::string> names;
@@ -37,10 +38,8 @@ std::int64_t integerLiteral(const AstNode& node) {
     const auto parsed = std::from_chars(node.value.data(),
         node.value.data() + node.value.size(), value, 10);
     if (node.value.empty() || parsed.ec != std::errc{} ||
-        parsed.ptr != node.value.data() + node.value.size() ||
-        value < std::numeric_limits<std::int32_t>::min() ||
-        value > std::numeric_limits<std::int32_t>::max())
-        throw std::invalid_argument("VCFGLOW001: invalid i32 literal");
+        parsed.ptr != node.value.data() + node.value.size())
+        throw std::invalid_argument("VCFGLOW001: invalid signed integer literal");
     return value;
 }
 
@@ -69,16 +68,21 @@ public:
 
     Function lower(const AstNode& body, const AstNode* declaration = nullptr) {
         Environment values;
+        returnType_ = kI32;
         if (declaration != nullptr) {
             std::uint32_t parameterIndex = 0;
             for (const auto& child : declaration->children) {
+                if (child->kind == AstKind::TypeExpr)
+                    returnType_ = child->value == "i64" ? kI64 : kI32;
                 if (child->kind != AstKind::ParameterDecl) continue;
-                if (child->children.size() != 1 ||
-                    child->children.front()->kind != AstKind::TypeExpr ||
-                    child->children.front()->value != "i32")
-                    throw std::invalid_argument("VCFGLOW041: RV64 function ABI currently supports i32 parameters only");
-                const ValueId value = builder_.parameter(kI32, parameterIndex++);
-                values.emplace(child->value, Binding{value, kI32, false});
+                if (child->children.size() != 1 || child->children.front()->kind != AstKind::TypeExpr)
+                    throw std::invalid_argument("VCFGLOW041: function parameter requires a scalar type");
+                const Type parameterType = child->children.front()->value == "i64" ? kI64 :
+                    child->children.front()->value == "i32" ? kI32 : Type::Invalid;
+                if (parameterType == Type::Invalid)
+                    throw std::invalid_argument("VCFGLOW041: RV64 function ABI currently supports i32 and i64 parameters only");
+                const ValueId value = builder_.parameter(parameterType, parameterIndex++);
+                values.emplace(child->value, Binding{value, parameterType, false});
             }
         }
         lowerBlock(body, values, true);
@@ -100,7 +104,9 @@ private:
     }
 
     void returnValue(ValueId value) {
-        builder_.returnValue(kI32, value);
+        if (builder_.valueType(value) != returnType_)
+            throw std::invalid_argument("VCFGLOW045: return value does not match the function result type");
+        builder_.returnValue(returnType_, value);
         terminated_ = true;
     }
 
@@ -108,7 +114,10 @@ private:
         if (node.kind == AstKind::LiteralExpr) {
             if (node.value == "true" || node.value == "false")
                 return builder_.constant(Type::I1, node.value == "true" ? 1 : 0);
-            return builder_.constant(kI32, integerLiteral(node));
+            const std::int64_t literal = integerLiteral(node);
+            const Type literalType = literal < std::numeric_limits<std::int32_t>::min() ||
+                literal > std::numeric_limits<std::int32_t>::max() ? kI64 : kI32;
+            return builder_.constant(literalType, literal);
         }
         if (node.kind == AstKind::IdentifierExpr) {
             const auto found = values.find(node.value);
@@ -122,9 +131,12 @@ private:
             if (node.value == "-" && node.children.front()->kind == AstKind::LiteralExpr &&
                 node.children.front()->value == "2147483648")
                 return builder_.constant(kI32, std::numeric_limits<std::int32_t>::min());
+            if (node.value == "-" && node.children.front()->kind == AstKind::LiteralExpr &&
+                node.children.front()->value == "9223372036854775808")
+                return builder_.constant(kI64, std::numeric_limits<std::int64_t>::min());
             const ValueId operand = expression(*node.children.front(), values);
             if (node.value == "+") return operand;
-            if (node.value == "-") return builder_.negate(kI32, operand);
+            if (node.value == "-") return builder_.negate(builder_.valueType(operand), operand);
             if (node.value == "not") {
                 if (builder_.valueType(operand) != Type::I1)
                     throw std::invalid_argument("VCFGLOW030: 'not' requires a bool operand");
@@ -170,11 +182,14 @@ private:
                 return logicalValue(node, values);
             const ValueId lhs = expression(*node.children[0], values);
             const ValueId rhs = expression(*node.children[1], values);
-            if (node.value == "+") return builder_.binary(Op::Add, kI32, lhs, rhs);
-            if (node.value == "-") return builder_.binary(Op::Subtract, kI32, lhs, rhs);
-            if (node.value == "*") return builder_.binary(Op::Multiply, kI32, lhs, rhs);
-            if (node.value == "/") return builder_.binary(Op::Divide, kI32, lhs, rhs);
-            if (node.value == "%") return builder_.binary(Op::Remainder, kI32, lhs, rhs);
+            const Type operandType = builder_.valueType(lhs);
+            if (builder_.valueType(rhs) != operandType)
+                throw std::invalid_argument("VCFGLOW046: arithmetic operands must have matching integer types");
+            if (node.value == "+") return builder_.binary(Op::Add, operandType, lhs, rhs);
+            if (node.value == "-") return builder_.binary(Op::Subtract, operandType, lhs, rhs);
+            if (node.value == "*") return builder_.binary(Op::Multiply, operandType, lhs, rhs);
+            if (node.value == "/") return builder_.binary(Op::Divide, operandType, lhs, rhs);
+            if (node.value == "%") return builder_.binary(Op::Remainder, operandType, lhs, rhs);
             if (node.value == "==") return builder_.compare(Op::CompareEqual, lhs, rhs);
             if (node.value == "!=") return builder_.compare(Op::CompareNotEqual, lhs, rhs);
             if (node.value == "<") return builder_.compare(Op::CompareLess, lhs, rhs);
@@ -265,6 +280,7 @@ private:
         for (const auto& child : node.children) {
             if (child->kind == AstKind::TypeExpr) {
                 if (child->value == "i32") declaredType = Type::I32;
+                else if (child->value == "i64") declaredType = Type::I64;
                 else if (child->value == "bool") declaredType = Type::I1;
                 else throw std::invalid_argument("VCFGLOW011: CFG lowering currently supports i32 and bool locals only");
             } else initializer = child.get();
@@ -509,6 +525,7 @@ private:
     bool terminated_ = false;
     std::vector<LoopState*> loops_;
     std::vector<std::unordered_set<std::string>> scopeDeclarations_;
+    Type returnType_ = kI32;
 };
 } // namespace
 
@@ -588,13 +605,15 @@ std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
                                       const frontend::AstProgram& source,
                                       const std::unordered_map<std::string, const AstNode*>& localFunctions) {
         const AstNode* body = nullptr;
-        bool returnsI32 = false;
+        Type resultType = Type::Invalid;
         for (const auto& child : declaration.children) {
-            if (child->kind == AstKind::TypeExpr) returnsI32 = child->value == "i32";
-            else if (child->kind == AstKind::BlockStmt) body = child.get();
+            if (child->kind == AstKind::TypeExpr)
+                resultType = child->value == "i64" ? kI64 : child->value == "i32" ? kI32 : Type::Invalid;
+            else if (child->kind == AstKind::BlockStmt)
+                body = child.get();
         }
-        if (!returnsI32 || body == nullptr)
-            throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32 result and a body");
+        if ((resultType != kI32 && resultType != kI64) || body == nullptr)
+            throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32/i64 result and a body");
         AstCfgLowerer functionLowerer(symbol, localFunctions, importedSymbolsFor(source, resolution));
         moduleFunctions.push_back(functionLowerer.lower(*body, &declaration));
     };

@@ -2,6 +2,7 @@
 #include "../backend/rv64_cfg_codegen.hpp"
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
+#include "../sema/basic_semantic.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -18,6 +19,24 @@ volt::frontend::ParseResult parse(const std::string& source) {
     volt::frontend::Lexer lexer(source);
     volt::frontend::BasicParser parser(lexer.scan());
     return parser.parse();
+}
+
+void testI64FunctionLowersAndEmits() {
+    auto parsed = parse(R"(function widen(value: i64) returns i64 {
+        return value + 5000000000;
+    }
+    @main { return 0; })");
+    require(parsed.valid(), "i64 function source must parse");
+    const auto checked = [&] {
+        volt::sema::BasicSemanticAnalyzer analyzer;
+        return analyzer.analyze(parsed.program);
+    }();
+    require(checked.valid(), "i64 parameter, literal and result must pass semantic analysis");
+    const auto functions = volt::ir::cfg::lowerAstModuleToCfg(parsed.program);
+    require(functions.size() == 2, "i64 module must lower entry and function");
+    require(volt::ir::cfg::verify(functions[1]).valid(), "i64 function CFG must verify");
+    const auto emitted = volt::backend::rv64::emitModule(functions);
+    require(emitted.valid(), "i64 Volt function must link into RV64 module code");
 }
 
 void testImportedFunctionLowersAndLinksIntoModule() {
@@ -441,9 +460,9 @@ void testStackPassedFunctionArgumentsUseTheRv64Abi() {
         const std::uint32_t immediateS =
             ((word >> 25U) << 5U) | ((word >> 7U) & 0x1FU);
         const std::uint32_t immediateI = (word >> 20U) & 0xFFFU;
-        if (opcode == 0x23U && funct3 == 2U && rs1 == 2U && immediateS == 0U)
+        if (opcode == 0x23U && funct3 == 3U && rs1 == 2U && immediateS == 0U)
             hasOutgoingStackStore = true;
-        if (opcode == 0x03U && funct3 == 2U && rs1 == 2U && immediateI >= 16U)
+        if (opcode == 0x03U && funct3 == 3U && rs1 == 2U && immediateI >= 16U)
             hasIncomingStackLoad = true;
     }
     require(hasOutgoingStackStore, "caller must write the ninth and tenth arguments to its outgoing stack area");
@@ -476,6 +495,7 @@ void testSemanticGateRejectsBreakOutsideLoop() {
 
 int main() {
     try {
+        testI64FunctionLowersAndEmits();
         testImportedFunctionLowersAndLinksIntoModule();
         testIfElsePhi();
         testWhileBreakContinueAndLoopPhi();

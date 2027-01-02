@@ -94,15 +94,27 @@ void testAllScalarComparisonMachineOps() {
     require(hasRemw, "remainder must emit RV64 REMW");
 }
 
-void testRejectsUnsupportedTypeAndMalformedCfg() {
-    volt::ir::cfg::Builder builder("bad_type");
-    const auto entry = builder.createBlock();
-    (void)entry;
-    const auto value = builder.constant(volt::ir::Type::I64, 7);
-    builder.returnValue(volt::ir::Type::I64, value);
+void testI64ArithmeticAndAbiCodegen() {
+    volt::ir::cfg::Builder builder("i64_arithmetic");
+    (void)builder.createBlock();
+    const auto left = builder.parameter(volt::ir::Type::I64, 0);
+    const auto right = builder.constant(volt::ir::Type::I64, 5000000000LL);
+    const auto sum = builder.binary(volt::ir::cfg::Op::Add, volt::ir::Type::I64, left, right);
+    const auto doubled = builder.binary(volt::ir::cfg::Op::Multiply, volt::ir::Type::I64, sum, right);
+    builder.returnValue(volt::ir::Type::I64, doubled);
     const auto result = volt::backend::rv64::emitCfg(builder.finish());
-    require(!result.valid(), "unsupported i64 codegen must fail explicitly");
-    require(!result.diagnostics.empty(), "unsupported type must include a diagnostic");
+    require(result.valid(), "i64 parameters, constants, arithmetic and returns must emit RV64");
+    bool hasLd = false, hasSd = false, hasAdd = false, hasMul = false;
+    for (const auto word : result.instructions) {
+        const auto opcode = word & 0x7FU;
+        const auto funct3 = (word >> 12U) & 0x7U;
+        hasLd |= opcode == 0x03U && funct3 == 3U;
+        hasSd |= opcode == 0x23U && funct3 == 3U;
+        hasAdd |= opcode == 0x33U && funct3 == 0U && ((word >> 25U) & 0x7FU) == 0U;
+        hasMul |= opcode == 0x33U && funct3 == 0U && ((word >> 25U) & 0x7FU) == 1U;
+    }
+    require(hasLd && hasSd, "i64 SSA slots must use RV64 LD/SD");
+    require(hasAdd && hasMul, "i64 arithmetic must use full-width RV64 ADD/MUL, not ADDW/MULW");
 }
 
 void testSignedI32ImmediateMaterialization() {
@@ -227,7 +239,7 @@ int main() {
         testIfElseAndPhiCodegen();
         testLoopAndLoopControlCodegen();
         testAllScalarComparisonMachineOps();
-        testRejectsUnsupportedTypeAndMalformedCfg();
+        testI64ArithmeticAndAbiCodegen();
         testSignedI32ImmediateMaterialization();
         testMinimumSignedI32Codegen();
         testBooleanComparisonCodegen();

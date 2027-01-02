@@ -77,21 +77,22 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
     }
     for (const auto& block : function.blocks) {
         for (const auto& instruction : block.instructions) {
-            if (instruction.type != ir::Type::I32 && instruction.type != ir::Type::I1) {
-                result.diagnostics.push_back("VRCFG011: RV64 CFG codegen currently supports i32 and i1 values only");
+            if (instruction.type != ir::Type::I32 && instruction.type != ir::Type::I64 && instruction.type != ir::Type::I1) {
+                result.diagnostics.push_back("VRCFG011: RV64 CFG codegen currently supports i32, i64 and i1 values only");
                 return result;
             }
             const bool arithmetic = instruction.op == Op::Add || instruction.op == Op::Subtract ||
                 instruction.op == Op::Multiply || instruction.op == Op::Divide || instruction.op == Op::Remainder ||
                 instruction.op == Op::Negate;
-            if (arithmetic && instruction.type != ir::Type::I32) {
-                result.diagnostics.push_back("VRCFG013: RV64 CFG arithmetic currently requires i32 values");
+            if (arithmetic && instruction.type != ir::Type::I32 && instruction.type != ir::Type::I64) {
+                result.diagnostics.push_back("VRCFG013: RV64 CFG arithmetic requires i32 or i64 values");
                 return result;
             }
         }
         if (block.terminator.kind == TerminatorKind::Return &&
-            block.terminator.return_type != ir::Type::I32) {
-            result.diagnostics.push_back("VRCFG012: RV64 CFG entry codegen requires an i32 return value");
+            block.terminator.return_type != ir::Type::I32 &&
+            block.terminator.return_type != ir::Type::I64) {
+            result.diagnostics.push_back("VRCFG012: RV64 CFG returns require an i32 or i64 value");
             return result;
         }
     }
@@ -114,13 +115,13 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
     for (const auto& block : function.blocks) {
         std::uint32_t phiCount = 0;
         for (const auto& instruction : block.instructions) {
-            slots.emplace(instruction.result, outgoingArea + nextSlot++ * 4U);
+            slots.emplace(instruction.result, outgoingArea + nextSlot++ * 8U);
             if (instruction.op == Op::Phi) ++phiCount;
         }
         maxPhiCopies = std::max(maxPhiCopies, phiCount);
     }
-    const std::uint32_t scratchBase = outgoingArea + nextSlot * 4U;
-    const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 4U + 7U) & ~7U;
+    const std::uint32_t scratchBase = outgoingArea + nextSlot * 8U;
+    const std::uint32_t raOffset = (scratchBase + maxPhiCopies * 8U + 7U) & ~7U;
     const bool saveReturnAddress = returnsToCaller && hasCalls;
     const std::uint32_t rawFrame = raOffset + (saveReturnAddress ? 8U : 0U);
     const std::uint32_t frame = (rawFrame + 15U) & ~15U;
@@ -136,11 +137,11 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
     const auto emit = [&](std::uint32_t word) { code.push_back(word); };
     const auto emitLoad = [&](std::uint32_t reg, std::uint32_t offset) {
         if (offset > 2047U) throw std::runtime_error("VRCFG002: stack load offset exceeds signed 12-bit range");
-        emit(encodeI(static_cast<std::int32_t>(offset), kSp, 2U, reg, 0x03U));
+        emit(encodeI(static_cast<std::int32_t>(offset), kSp, 3U, reg, 0x03U));
     };
     const auto emitStore = [&](std::uint32_t reg, std::uint32_t offset) {
         if (offset > 2047U) throw std::runtime_error("VRCFG003: stack store offset exceeds signed 12-bit range");
-        emit(encodeS(static_cast<std::int32_t>(offset), reg, kSp, 2U, 0x23U));
+        emit(encodeS(static_cast<std::int32_t>(offset), reg, kSp, 3U, 0x23U));
     };
     const auto emitI32 = [&](std::uint32_t rd, std::int32_t value) {
         if (fitsSigned(value, 12)) {
@@ -151,6 +152,18 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
         const std::int64_t low = static_cast<std::int64_t>(value) - (high * 4096LL);
         emit((static_cast<std::uint32_t>(high) & 0xFFFFFU) << 12U | (rd << 7U) | 0x37U);
         emit(encodeI(static_cast<std::int32_t>(low), rd, 0U, rd, 0x1BU)); // addiw: sign-extend the 32-bit result
+    };
+    const auto emitI64 = [&](auto&& self, std::uint32_t rd, std::int64_t value) -> void {
+        if (fitsSigned(value, 32)) {
+            emitI32(rd, static_cast<std::int32_t>(value));
+            return;
+        }
+        std::int64_t low = value & 0xFFFLL;
+        if (low >= 0x800LL) low -= 0x1000LL;
+        const std::int64_t high = (value - low) >> 12U;
+        self(self, rd, high);
+        emit(encodeI(12, rd, 1U, rd, 0x13U)); // slli rd, rd, 12
+        if (low != 0) emit(encodeI(static_cast<std::int32_t>(low), rd, 0U, rd, 0x13U));
     };
     const auto emitJump = [&](BlockId target) {
         patches.push_back({code.size(), target, false});
@@ -171,10 +184,10 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
         }
         for (std::size_t i = 0; i < copies.size(); ++i) {
             emitLoad(kT0, copies[i].first);
-            emitStore(kT0, scratchBase + static_cast<std::uint32_t>(i) * 4U);
+            emitStore(kT0, scratchBase + static_cast<std::uint32_t>(i) * 8U);
         }
         for (std::size_t i = 0; i < copies.size(); ++i) {
-            emitLoad(kT0, scratchBase + static_cast<std::uint32_t>(i) * 4U);
+            emitLoad(kT0, scratchBase + static_cast<std::uint32_t>(i) * 8U);
             emitStore(kT0, copies[i].second);
         }
     };
@@ -189,7 +202,10 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                 if (instruction.op == Op::Phi) continue;
                 switch (instruction.op) {
                 case Op::Constant:
-                    emitI32(kT0, static_cast<std::int32_t>(instruction.immediate));
+                    if (instruction.type == ir::Type::I64)
+                        emitI64(emitI64, kT0, instruction.immediate);
+                    else
+                        emitI32(kT0, static_cast<std::int32_t>(instruction.immediate));
                     emitStore(kT0, slots.at(instruction.result));
                     break;
                 case Op::Parameter: {
@@ -221,19 +237,22 @@ CfgCodegenResult emitCfg(const Function& function, bool returnsToCaller) {
                     break;
                 case Op::Negate:
                     emitLoad(kT0, slots.at(instruction.lhs));
-                    emit(encodeR(0x20U, kT0, kZero, 0U, kT1, 0x3BU));
+                    emit(encodeR(0x20U, kT0, kZero, 0U, kT1,
+                        instruction.type == ir::Type::I64 ? 0x33U : 0x3BU));
                     emitStore(kT1, slots.at(instruction.result));
                     break;
-                case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder:
+                case Op::Add: case Op::Subtract: case Op::Multiply: case Op::Divide: case Op::Remainder: {
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
-                    if (instruction.op == Op::Add) emit(encodeR(0U, kT1, kT0, 0U, kT2, 0x3BU));
-                    if (instruction.op == Op::Subtract) emit(encodeR(0x20U, kT1, kT0, 0U, kT2, 0x3BU));
-                    if (instruction.op == Op::Multiply) emit(encodeR(1U, kT1, kT0, 0U, kT2, 0x3BU));
-                    if (instruction.op == Op::Divide) emit(encodeR(1U, kT1, kT0, 4U, kT2, 0x3BU));
-                    if (instruction.op == Op::Remainder) emit(encodeR(1U, kT1, kT0, 6U, kT2, 0x3BU));
+                    const std::uint32_t opcode = instruction.type == ir::Type::I64 ? 0x33U : 0x3BU;
+                    if (instruction.op == Op::Add) emit(encodeR(0U, kT1, kT0, 0U, kT2, opcode));
+                    if (instruction.op == Op::Subtract) emit(encodeR(0x20U, kT1, kT0, 0U, kT2, opcode));
+                    if (instruction.op == Op::Multiply) emit(encodeR(1U, kT1, kT0, 0U, kT2, opcode));
+                    if (instruction.op == Op::Divide) emit(encodeR(1U, kT1, kT0, 4U, kT2, opcode));
+                    if (instruction.op == Op::Remainder) emit(encodeR(1U, kT1, kT0, 6U, kT2, opcode));
                     emitStore(kT2, slots.at(instruction.result));
                     break;
+                }
                 case Op::CompareEqual: case Op::CompareNotEqual:
                     emitLoad(kT0, slots.at(instruction.lhs));
                     emitLoad(kT1, slots.at(instruction.rhs));
