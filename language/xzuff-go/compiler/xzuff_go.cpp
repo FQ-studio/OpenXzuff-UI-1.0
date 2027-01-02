@@ -1503,7 +1503,7 @@ int main(int argc, char** argv) {
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (semantic.valid() && isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
-                (void)volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                (void)volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main");
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
             }
             if (json) {
@@ -1540,7 +1540,7 @@ int main(int argc, char** argv) {
 #endif
         std::unique_ptr<AstExpression> parsedExpression;
 #ifndef XZUFF_CHECKER_MODE
-        std::optional<volt::ir::cfg::Function> cfgFunction;
+        std::optional<std::vector<volt::ir::cfg::Function>> cfgModule;
         const bool extendedBasicSource = source.find("@address_alias") == std::string::npos &&
             (source.find("module ") != std::string::npos ||
              source.find("import ") != std::string::npos ||
@@ -1574,7 +1574,7 @@ int main(int argc, char** argv) {
             dispatchPlugins(volt::plugin::Event::AfterSemanticAnalysis);
             if (isCfgBasicProgram(parsed.program)) {
                 dispatchPlugins(volt::plugin::Event::BeforeLowering);
-                cfgFunction = volt::ir::cfg::lowerAstToCfg(parsed.program, "main");
+                cfgModule = volt::ir::cfg::lowerAstModuleToCfg(parsed.program, "main");
                 dispatchPlugins(volt::plugin::Event::AfterLowering);
             } else {
                 parsedExpression = lowerBasicProgram(parsed.program);
@@ -1591,13 +1591,13 @@ int main(int argc, char** argv) {
         dispatchPlugins(volt::plugin::Event::AfterParse);
 #endif
 #ifndef XZUFF_CHECKER_MODE
-        if (cfgFunction.has_value()) {
+        if (cfgModule.has_value()) {
             if (checkOnly) {
                 std::cout << "Volt Compiler check: PASS (" << inputPath << ", verified CFG)\n";
                 return 0;
             }
             dispatchPlugins(volt::plugin::Event::BeforeCodeGeneration);
-            const auto emitted = volt::backend::rv64::emitCfg(*cfgFunction);
+            const auto emitted = volt::backend::rv64::emitModule(*cfgModule, "main");
             if (!emitted.valid()) {
                 throw std::runtime_error(emitted.diagnostics.empty()
                     ? "RV64 CFG code generation failed"
