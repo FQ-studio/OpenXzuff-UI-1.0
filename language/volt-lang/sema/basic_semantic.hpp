@@ -9,6 +9,8 @@
 #include <unordered_set>
 #include <vector>
 
+namespace volt::module { struct Resolution; }
+
 namespace volt::sema {
 
 struct ImportedFunctionSignature {
@@ -18,6 +20,9 @@ struct ImportedFunctionSignature {
     Type result;
     SourceLocation location;
 };
+
+[[nodiscard]] std::vector<ImportedFunctionSignature> collectImportedFunctionInterfaces(
+    const frontend::AstProgram& program, const module::Resolution& resolution);
 
 struct BasicSemanticOptions {
     std::vector<ImportedFunctionSignature> importedFunctions;
