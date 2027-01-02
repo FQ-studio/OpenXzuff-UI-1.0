@@ -605,15 +605,13 @@ std::vector<Function> lowerAstModuleToCfg(const frontend::AstProgram& program,
                                       const frontend::AstProgram& source,
                                       const std::unordered_map<std::string, const AstNode*>& localFunctions) {
         const AstNode* body = nullptr;
-        bool returnsI32 = false;
-        for (const auto& child : declaration.children) {
-            if (child->kind == AstKind::TypeExpr) returnsI32 = child->value == "i32";
-            else if (child->kind == AstKind::BlockStmt) body = child.get();
-        }
         Type resultType = Type::Invalid;
-        for (const auto& child : declaration.children)
+        for (const auto& child : declaration.children) {
             if (child->kind == AstKind::TypeExpr)
                 resultType = child->value == "i64" ? kI64 : child->value == "i32" ? kI32 : Type::Invalid;
+            else if (child->kind == AstKind::BlockStmt)
+                body = child.get();
+        }
         if ((resultType != kI32 && resultType != kI64) || body == nullptr)
             throw std::invalid_argument("VCFGLOW043: RV64 function ABI currently requires an i32/i64 result and a body");
         AstCfgLowerer functionLowerer(symbol, localFunctions, importedSymbolsFor(source, resolution));
