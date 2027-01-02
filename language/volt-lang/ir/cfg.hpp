@@ -70,6 +70,7 @@ public:
     [[nodiscard]] ValueId compare(Op op, ValueId lhs, ValueId rhs);
     [[nodiscard]] ValueId phi(Type type, std::vector<PhiIncoming> incoming);
     void setPhiIncoming(ValueId result, std::vector<PhiIncoming> incoming);
+    [[nodiscard]] Type valueType(ValueId value) const;
     void branch(BlockId target);
     void conditionalBranch(ValueId condition, BlockId ifTrue, BlockId ifFalse);
     void returnValue(Type type, ValueId value);

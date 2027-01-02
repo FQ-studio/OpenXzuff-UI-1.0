@@ -1,4 +1,5 @@
 #include "cfg_lowering.hpp"
+#include "../backend/rv64_cfg_codegen.hpp"
 #include "../frontend/lexer.hpp"
 #include "../frontend/parser.hpp"
 
@@ -106,6 +107,35 @@ void testBooleanLiteralComparisons() {
     const auto text = volt::ir::cfg::format(function);
     require(text.find("icmp.eq") != std::string::npos, "boolean equality must lower to CFG");
     require(text.find("icmp.ne") != std::string::npos, "boolean inequality must lower to CFG");
+}
+
+void testBooleanLocalsAndBranchConditions() {
+    auto parsed = parse(R"(@main {
+        variable ready: bool = false;
+        if not ready {
+            ready = true;
+        }
+        while ready {
+            ready = false;
+        }
+        if not ready {
+            return 1;
+        } else {
+            return 0;
+        }
+    })");
+    require(parsed.valid(), "bool local sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "bool local CFG must verify");
+    bool hasBoolPhi = false;
+    for (const auto& block : function.blocks)
+        for (const auto& instruction : block.instructions)
+            if (instruction.op == volt::ir::cfg::Op::Phi &&
+                instruction.type == volt::ir::Type::I1)
+                hasBoolPhi = true;
+    require(hasBoolPhi, "bool assignment across branches must merge through an i1 phi");
+    const auto emitted = volt::backend::rv64::emitCfg(function);
+    require(emitted.valid(), "RV64 backend must emit bool locals and conditions");
 }
 
 void testMinimumSignedI32Literal() {
@@ -257,6 +287,7 @@ int main() {
         testWhileBreakContinueAndLoopPhi();
         testNestedLoopTargets();
         testAllScalarComparisons();
+        testBooleanLocalsAndBranchConditions();
         testShortCircuitBooleanConditions();
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();

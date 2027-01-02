@@ -446,6 +446,7 @@ target_link_libraries(volt-rv64-cfg-codegen PUBLIC volt-ir-cfg)
 target_compile_options(volt-rv64-cfg-codegen PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
 
 add_executable(volt-rv64-cfg-codegen-test language/volt-lang/backend/rv64_cfg_codegen_test.cpp)
+target_link_libraries(volt-ir-cfg-lowering-test PRIVATE volt-rv64-cfg-codegen)
 target_link_libraries(volt-rv64-cfg-codegen-test PRIVATE
     volt-rv64-cfg-codegen volt-ir-cfg-lowering volt-basic-frontend)
 target_compile_options(volt-rv64-cfg-codegen-test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic;-Werror>)
