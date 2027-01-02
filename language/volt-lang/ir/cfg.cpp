@@ -157,15 +157,15 @@ Verification verify(const Function& function) {
                     report(out, "VCFG025", "constant value is invalid or outside its integer type range", block.id, i);
                 break;
             case Op::Parameter:
-                if (ins.type != Type::I32 || ins.immediate < 0 || ins.immediate >= 8 ||
+                if (ins.type != Type::I32 || ins.immediate < 0 || ins.immediate > 255 ||
                     ins.lhs != 0 || ins.rhs != 0 || !ins.arguments.empty() ||
                     !ins.callee.empty() || !ins.incoming.empty())
-                    report(out, "VCFG028", "parameter requires an i32 argument index from 0 to 7", block.id, i);
+                    report(out, "VCFG028", "parameter requires an i32 argument index from 0 to 255", block.id, i);
                 break;
             case Op::Call:
-                if (ins.type != Type::I32 || ins.callee.empty() || ins.arguments.size() > 8 ||
+                if (ins.type != Type::I32 || ins.callee.empty() || ins.arguments.size() > 256 ||
                     ins.lhs != 0 || ins.rhs != 0 || !ins.incoming.empty())
-                    report(out, "VCFG029", "call requires a named callee, at most eight arguments and an i32 result", block.id, i);
+                    report(out, "VCFG029", "call requires a named callee, at most 256 arguments and an i32 result", block.id, i);
                 break;
             case Op::Negate:
                 if (!integer(ins.type) || ins.lhs == 0 || ins.rhs != 0 || !ins.incoming.empty())
@@ -381,14 +381,14 @@ ValueId Builder::constant(Type type, std::int64_t value) {
 }
 
 ValueId Builder::parameter(Type type, std::uint32_t index) {
-    if (type != Type::I32 || index >= 8)
-        throw std::invalid_argument("CFG builder: parameters currently support i32 arguments 0 through 7");
+    if (type != Type::I32 || index > 255)
+        throw std::invalid_argument("CFG builder: parameters support i32 argument indices from 0 through 255");
     Instruction ins; ins.op = Op::Parameter; ins.type = type; ins.immediate = index;
     return define(std::move(ins));
 }
 ValueId Builder::call(Type type, std::string callee, std::vector<ValueId> arguments) {
-    if (type != Type::I32 || callee.empty() || arguments.size() > 8)
-        throw std::invalid_argument("CFG builder: calls currently require a named i32 function with at most eight arguments");
+    if (type != Type::I32 || callee.empty() || arguments.size() > 256)
+        throw std::invalid_argument("CFG builder: calls require a named i32 function with at most 256 arguments");
     for (ValueId argument : arguments) requireValue(argument, Type::I32);
     Instruction ins; ins.op = Op::Call; ins.type = type;
     ins.callee = std::move(callee); ins.arguments = std::move(arguments);
