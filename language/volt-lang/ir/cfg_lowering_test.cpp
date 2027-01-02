@@ -167,6 +167,41 @@ void testLexicalShadowingAndScopeExit() {
             "return must use the updated outer binding");
 }
 
+void testShadowedBindingOnLoopExit() {
+    auto parsed = parse(R"(@main {
+        variable result: i32 = 1;
+        while true {
+            {
+                variable result: i32 = 99;
+                break;
+            }
+        }
+        return result;
+    })");
+    require(parsed.valid(), "shadowed loop-exit sample must parse");
+    const auto function = volt::ir::cfg::lowerAstToCfg(parsed.program);
+    require(volt::ir::cfg::verify(function).valid(), "shadowed loop-exit CFG must verify");
+    bool returnsOuter = false;
+    for (const auto& block : function.blocks) {
+        if (block.terminator.kind != volt::ir::cfg::TerminatorKind::Return) continue;
+        for (const auto& instruction : block.instructions) {
+            if (instruction.op == volt::ir::cfg::Op::Phi &&
+                instruction.result == block.terminator.return_value) {
+                for (const auto& incoming : instruction.incoming) {
+                    const auto pred = std::find_if(function.blocks.begin(), function.blocks.end(),
+                        [&](const auto& candidate) { return candidate.id == incoming.predecessor; });
+                    if (pred == function.blocks.end()) continue;
+                    for (const auto& value : pred->instructions)
+                        if (value.result == incoming.value &&
+                            value.op == volt::ir::cfg::Op::Constant && value.immediate == 1)
+                            returnsOuter = true;
+                }
+            }
+        }
+    }
+    require(returnsOuter, "break edge must restore the outer binding rather than the shadow");
+}
+
 void testDuplicateDeclarationInSameScopeRejected() {
     auto parsed = parse(R"(@main {
         variable value: i32 = 1;
@@ -204,6 +239,7 @@ int main() {
         testMinimumSignedI32Literal();
         testBooleanLiteralComparisons();
         testLexicalShadowingAndScopeExit();
+        testShadowedBindingOnLoopExit();
         testDuplicateDeclarationInSameScopeRejected();
         testSemanticGateRejectsBreakOutsideLoop();
     } catch (const std::exception& error) {
