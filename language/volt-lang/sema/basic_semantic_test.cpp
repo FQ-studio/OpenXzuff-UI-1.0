@@ -205,6 +205,34 @@ function same(value: i32) returns i32 { return value + 1; }
     if (voidFunctionUsedAsValue.valid() || !hasCode(voidFunctionUsedAsValue, "VSEMA115"))
         return fail("void function result cannot initialize a value local");
 
+    const auto missingReturn = analyze(R"(function maybe(flag: bool) returns i32 {
+    if flag { return 1; }
+}
+@main { return 0; })");
+    if (missingReturn.valid() || !hasCode(missingReturn, "VSEMA140"))
+        return fail("non-void function must return on every reachable path");
+
+    const auto completeBranchReturn = analyze(R"(function choose(flag: bool) returns i32 {
+    if flag { return 1; } else { return 2; }
+}
+@main { return choose(true); })");
+    if (!completeBranchReturn.valid())
+        return fail("if/else with returns on both branches satisfies return completeness");
+
+    const auto loopOnlyReturn = analyze(R"(function maybe(flag: bool) returns i32 {
+    while flag { return 1; }
+}
+@main { return 0; })");
+    if (loopOnlyReturn.valid() || !hasCode(loopOnlyReturn, "VSEMA140"))
+        return fail("a loop that may execute zero times does not guarantee a return");
+
+    const auto voidFallthrough = analyze(R"(function notify() returns void {
+    if true { return; }
+}
+@main { return 0; })");
+    if (!voidFallthrough.valid())
+        return fail("void functions may fall through without an explicit return");
+
     std::cout << "Volt Basic semantic tests: PASS\n";
     return 0;
 }
